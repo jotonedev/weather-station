@@ -62,8 +62,8 @@ exclude = ["__init__.py"]
 line-length = 119
 
 [tool.ruff.lint]
-extend-select = ["I", "D", "PLC0415", "C901", "PLR0912", "PLR0915"]
-ignore = ["D417", "D107", "D105", "D100", "E731", "E722"]
+extend-select = ["I", "D", "B", "UP", "SIM", "PT", "PLC0415", "C901", "PLR0912", "PLR0915"]
+ignore = ["D417", "D107", "D105", "D100", "E731"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

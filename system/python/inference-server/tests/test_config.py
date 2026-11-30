@@ -99,7 +99,7 @@ def test_config_from_env_invalid_numeric_raises(
 ) -> None:
     """Test_config_from_env_invalid_numeric_raises verifies non-numeric env values raise ValueError."""
     monkeypatch.setenv(env_var, raw_value)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"invalid literal for int\(\)|could not convert string to float"):
         Config.from_env()
 
 
