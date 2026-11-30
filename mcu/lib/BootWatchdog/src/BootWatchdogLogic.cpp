@@ -1,0 +1,48 @@
+#include "BootWatchdogLogic.h"
+
+namespace boot_watchdog {
+
+BootLoadResult BootCounterState::load(uint32_t persistedBoots, uint8_t resetReason,
+                                      uint32_t crashThreshold) {
+    bootCount_ = persistedBoots + 1u;
+    lastResetReason_ = resetReason;
+    healthyMarked_ = false;
+    return {bootCount_, lastResetReason_, bootCount_ > crashThreshold};
+}
+
+bool BootCounterState::tryMarkHealthy() {
+    if (healthyMarked_) {
+        return false;
+    }
+    healthyMarked_ = true;
+    return true;
+}
+
+HeartbeatCheckResult HeartbeatMonitor::check(uint32_t nowMs, uint32_t timeoutMs,
+                                             const TaskHeartbeat* tasks, size_t count) {
+    HeartbeatCheckResult result;
+    if (tasks == nullptr) {
+        stallLogged_ = false;
+        return result;
+    }
+
+    const int32_t timeoutSigned = static_cast<int32_t>(timeoutMs);
+    for (size_t i = 0; i < count; ++i) {
+        const int32_t elapsed = static_cast<int32_t>(nowMs - tasks[i].lastHeartbeatMs);
+        if (elapsed > timeoutSigned) {
+            result.allHealthy = false;
+            result.stalledTaskName = tasks[i].name;
+            result.stalledErrorTag = tasks[i].errorTag;
+            if (!stallLogged_) {
+                result.newlyStalled = true;
+                stallLogged_ = true;
+            }
+            return result;
+        }
+    }
+
+    stallLogged_ = false;
+    return result;
+}
+
+} // namespace boot_watchdog

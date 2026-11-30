@@ -22,26 +22,7 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
     -exec clang-format --dry-run --Werror {} +
   ```
 
-- Run `clang-tidy` from `mcu/` against `mcu/.clang-tidy` with this command
-
-  ```sh
-  clang-tidy --config-file=.clang-tidy \
-    lib/ARQ/src/ARQ.cpp lib/ARQ/src/TxLink.cpp lib/Weather/src/Weather.cpp \
-    lib/Ingest/src/Ingest.cpp lib/Outbox/src/Outbox.cpp \
-    lib/AS5600/src/MagnetDiagnostics.cpp lib/Anemometer/src/AnemometerState.cpp \
-    lib/WindVane/src/WindVaneState.cpp lib/RainMeter/src/RainMeterLogic.cpp \
-    lib/Pms7003/src/PmsDutyCycle.cpp \
-    test/test_arq.cpp test/test_weather.cpp test/test_outbox.cpp test/test_ingest.cpp \
-    test/test_as5600.cpp test/test_anemometer.cpp test/test_wind_vane.cpp \
-    test/test_rain_meter.cpp test/test_aht20.cpp test/test_bmp180.cpp \
-    test/test_pms7003.cpp test/main.cpp \
-    -- -std=gnu++17 \
-    -Ilib/ARQ/src -Ilib/Weather/src -Ilib/Ingest/src -Ilib/Outbox/src \
-    -Ilib/AS5600/src -Ilib/Anemometer/src -Ilib/WindVane/src -Ilib/RainMeter/src \
-    -Ilib/Aht20/src -Ilib/Bmp180/src -Ilib/Pms7003/src \
-    -I.pio/libdeps/native/googletest/googletest/include \
-    -I.pio/libdeps/native/googletest/googlemock/include
-  ```
+- Run `clang-tidy` from `mcu/` against `mcu/.clang-tidy` using the dynamic source discovery in `.github/workflows/mcu.yml` with `-std=gnu++23`
 
 - If `clang-format` or `clang-tidy` is not installed locally, follow `mcu/.clang-format` manually and report that the check did not run
 
