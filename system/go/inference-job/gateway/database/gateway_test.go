@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
-	"weather-station/inference-job/internal/mocks"
+	"weather-station/common/mocks"
 )
 
 func TestConfig(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc/health/grpc_health_v1"
 
+	commonmocks "weather-station/common/mocks"
 	protoinferencev1 "weather-station/gen/go/weather/inference/v1"
 	"weather-station/inference-job/internal/mocks"
 )
@@ -253,7 +254,7 @@ func TestGatewayCheck(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		setup   func(healthMock *mocks.MockHealthClient)
+		setup   func(healthMock *commonmocks.MockHealthClient)
 		withNil bool
 		wantErr bool
 	}{
@@ -264,7 +265,7 @@ func TestGatewayCheck(t *testing.T) {
 		},
 		{
 			name: "serving status returns no error",
-			setup: func(healthMock *mocks.MockHealthClient) {
+			setup: func(healthMock *commonmocks.MockHealthClient) {
 				healthMock.EXPECT().
 					Check(gomock.Any(), gomock.Any()).
 					Return(&grpc_health_v1.HealthCheckResponse{
@@ -275,7 +276,7 @@ func TestGatewayCheck(t *testing.T) {
 		},
 		{
 			name: "not serving status returns error",
-			setup: func(healthMock *mocks.MockHealthClient) {
+			setup: func(healthMock *commonmocks.MockHealthClient) {
 				healthMock.EXPECT().
 					Check(gomock.Any(), gomock.Any()).
 					Return(&grpc_health_v1.HealthCheckResponse{
@@ -286,7 +287,7 @@ func TestGatewayCheck(t *testing.T) {
 		},
 		{
 			name: "rpc error returns error",
-			setup: func(healthMock *mocks.MockHealthClient) {
+			setup: func(healthMock *commonmocks.MockHealthClient) {
 				healthMock.EXPECT().
 					Check(gomock.Any(), gomock.Any()).
 					Return(nil, errors.New("rpc failed"))
@@ -299,7 +300,7 @@ func TestGatewayCheck(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var healthClient grpc_health_v1.HealthClient
 			if !tc.withNil {
-				healthMock := mocks.NewMockHealthClient(ctrl)
+				healthMock := commonmocks.NewMockHealthClient(ctrl)
 				if tc.setup != nil {
 					tc.setup(healthMock)
 				}
