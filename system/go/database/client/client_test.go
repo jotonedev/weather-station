@@ -137,3 +137,98 @@ func TestInitSchema_FreshDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateMaxMemory(t *testing.T) {
+	valid := []string{
+		"128MB",
+		"256mb",
+		"1GB",
+		"1.5GB",
+		"0.5GiB",
+		"512 MiB",
+		"1024B",
+		"2TB",
+		"64KiB",
+		"1PB",
+		"1PiB",
+	}
+	for _, v := range valid {
+		if err := validateMaxMemory(v); err != nil {
+			t.Errorf("validateMaxMemory(%q) unexpected error: %v", v, err)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"128",
+		"MB",
+		"0MB",
+		"0.0GB",
+		"-128MB",
+		"128XB",
+		" 128MB",
+		"128MB ",
+		"128  MB",
+		"128MB\n",
+		"128MB'",
+		"128MB'; DROP TABLE weather; --",
+	}
+	for _, v := range invalid {
+		if err := validateMaxMemory(v); err == nil {
+			t.Errorf("validateMaxMemory(%q) expected error, got nil", v)
+		}
+	}
+}
+
+func TestNewClient_MaxMemoryValidation(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("rejects invalid max_memory before PRAGMA", func(t *testing.T) {
+		lc := &testLifecycle{}
+		cfg := &Config{
+			Path:           ":memory:",
+			MaxMemory:      "128MB'; DROP TABLE weather; --",
+			Threads:        2,
+			ConnectTimeout: 5 * time.Second,
+		}
+		client, err := NewClient(lc, cfg, zap.NewNop())
+		if err != nil {
+			t.Fatalf("NewClient: %v", err)
+		}
+		defer client.DB().Close()
+
+		if err := lc.start(ctx); err == nil {
+			t.Fatal("expected lifecycle start to fail for invalid max_memory, got nil")
+		}
+	})
+
+	t.Run("accepts valid max_memory", func(t *testing.T) {
+		lc := &testLifecycle{}
+		cfg := &Config{
+			Path:           ":memory:",
+			MaxMemory:      "256MB",
+			Threads:        2,
+			ConnectTimeout: 5 * time.Second,
+		}
+		client, err := NewClient(lc, cfg, zap.NewNop())
+		if err != nil {
+			t.Fatalf("NewClient: %v", err)
+		}
+		if err := lc.start(ctx); err != nil {
+			t.Fatalf("lifecycle start: %v", err)
+		}
+		defer func() {
+			if err := lc.stop(ctx); err != nil {
+				t.Fatalf("lifecycle stop: %v", err)
+			}
+		}()
+
+		var gotMemory string
+		if err := client.DB().QueryRowContext(ctx, `SELECT current_setting('max_memory')`).Scan(&gotMemory); err != nil {
+			t.Fatalf("query max_memory: %v", err)
+		}
+		if gotMemory == "" {
+			t.Fatal("expected non-empty max_memory setting")
+		}
+	})
+}

@@ -6,11 +6,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	_ "github.com/duckdb/duckdb-go/v2"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 )
+
+var maxMemoryPattern = regexp.MustCompile(`(?i)\A([1-9][0-9]*(\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*) ?(B|KB|MB|GB|TB|PB|KIB|MIB|GIB|TIB|PIB)\z`)
+
+// validateMaxMemory checks that v is a valid positive DuckDB memory limit (e.g. "128MB", "1.5GB")
+// before interpolating it into a PRAGMA statement.
+func validateMaxMemory(v string) error {
+	if !maxMemoryPattern.MatchString(v) {
+		return fmt.Errorf("invalid DUCKDB_MAX_MEMORY %q: expected positive size with unit (e.g. 128MB, 1GB)", v)
+	}
+	return nil
+}
 
 // Client wraps an embedded DuckDB database connection, provides schema management,
 // and implements health.Checker for gRPC readiness probes.
@@ -49,6 +61,10 @@ func NewClient(lc fx.Lifecycle, cfg *Config, log *zap.Logger) (*Client, error) {
 			}
 
 			if cfg.MaxMemory != "" {
+				if err := validateMaxMemory(cfg.MaxMemory); err != nil {
+					c.log.Error("Invalid DuckDB max_memory configuration", zap.String("max_memory", cfg.MaxMemory), zap.Error(err))
+					return err
+				}
 				if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA max_memory = '%s';", cfg.MaxMemory)); err != nil {
 					c.log.Warn("failed to set duckdb max_memory pragma", zap.Error(err))
 				}
