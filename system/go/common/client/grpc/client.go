@@ -1,6 +1,6 @@
 package grpc
 
-//go:generate go run go.uber.org/mock/mockgen -package mocks -destination ../../internal/mocks/grpc_health_client.go google.golang.org/grpc/health/grpc_health_v1 HealthClient
+//go:generate go run go.uber.org/mock/mockgen -package mocks -destination ../../mocks/grpc_health_client.go google.golang.org/grpc/health/grpc_health_v1 HealthClient
 
 import (
 	"context"
