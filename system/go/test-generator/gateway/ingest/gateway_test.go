@@ -110,15 +110,19 @@ func TestGatewaySendReadings(t *testing.T) {
 					var body batchRequest
 					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 						t.Errorf("decode request body: %v", err)
-					} else if len(body.Readings) != len(tc.readings) {
+						w.WriteHeader(tc.statusCode)
+						return
+					}
+					if len(body.Readings) != len(tc.readings) {
 						t.Errorf("readings count = %d, want %d", len(body.Readings), len(tc.readings))
-					} else {
-						for index, want := range tc.readings {
-							got := body.Readings[index]
-							if got.NodeID != want.NodeID || !got.Timestamp.Equal(want.Timestamp) || got.Temperature != want.Temperature {
-								t.Errorf("reading %d = %+v, want node_id %q, timestamp %v, temperature %v",
-									index, got, want.NodeID, want.Timestamp, want.Temperature)
-							}
+						w.WriteHeader(tc.statusCode)
+						return
+					}
+					for index, want := range tc.readings {
+						got := body.Readings[index]
+						if got.NodeID != want.NodeID || !got.Timestamp.Equal(want.Timestamp) || got.Temperature != want.Temperature {
+							t.Errorf("reading %d = %+v, want node_id %q, timestamp %v, temperature %v",
+								index, got, want.NodeID, want.Timestamp, want.Temperature)
 						}
 					}
 				}

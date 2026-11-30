@@ -137,30 +137,36 @@ func (s *Simulator) NextReading(nodeID string, now time.Time) ingest.ReadingPayl
 	pm10 := int32(math.Round(clamp(pm25Value*(1.55-0.15*ratioWave), float64(pm25), 180.0)))
 
 	return ingest.ReadingPayload{
-		NodeID:           nodeID,
-		Timestamp:        utc,
-		WindSpeed:        float32(round2(windSpeed)),
-		WindAngle:        float32(roundAngle(windAngle)),
-		RawWindSpeed:     float32(round2(rawWindSpeed)),
-		RawWindAngle:     float32(roundAngle(rawWindAngle)),
-		Temperature:      float32(round2(temperature)),
-		Humidity:         float32(round2(humidity)),
-		Pressure:         float32(round2(pressure)),
-		Rain1h:           float32(round2(rain1h)),
-		Rain24h:          float32(round2(rain24h)),
-		RainRate:         float32(round2(rainRate)),
-		PM1_0:            pm1,
-		PM2_5:            pm25,
-		PM10_0:           pm10,
-		AnemoStatus:      32,
-		AnemoAGC:         int32(126 + rng.IntN(6)),
+		NodeID:       nodeID,
+		Timestamp:    utc,
+		WindSpeed:    float32(round2(windSpeed)),
+		WindAngle:    float32(roundAngle(windAngle)),
+		RawWindSpeed: float32(round2(rawWindSpeed)),
+		RawWindAngle: float32(roundAngle(rawWindAngle)),
+		Temperature:  float32(round2(temperature)),
+		Humidity:     float32(round2(humidity)),
+		Pressure:     float32(round2(pressure)),
+		Rain1h:       float32(round2(rain1h)),
+		Rain24h:      float32(round2(rain24h)),
+		RainRate:     float32(round2(rainRate)),
+		PM1_0:        pm1,
+		PM2_5:        pm25,
+		PM10_0:       pm10,
+		AnemoStatus:  32,
+		//nolint:gosec // G115: bounded small positive AGC values.
+		AnemoAGC: int32(126 + rng.IntN(6)),
+		//nolint:gosec // G115: bounded small positive AGC variance values.
 		AnemoAGCVariance: int32(rng.IntN(3)),
 		VaneStatus:       32,
-		VaneAGC:          int32(124 + rng.IntN(6)),
-		VaneAGCVariance:  int32(rng.IntN(3)),
-		RainStatus:       32,
-		RainAGC:          int32(128 + rng.IntN(5)),
-		RainAGCVariance:  int32(rng.IntN(2)),
+		//nolint:gosec // G115: bounded small positive AGC values.
+		VaneAGC: int32(124 + rng.IntN(6)),
+		//nolint:gosec // G115: bounded small positive AGC variance values.
+		VaneAGCVariance: int32(rng.IntN(3)),
+		RainStatus:      32,
+		//nolint:gosec // G115: bounded small positive AGC values.
+		RainAGC: int32(128 + rng.IntN(5)),
+		//nolint:gosec // G115: bounded small positive AGC variance values.
+		RainAGCVariance: int32(rng.IntN(2)),
 	}
 }
 
@@ -179,6 +185,7 @@ func newNodeState(nodeID string, now time.Time) *nodeState {
 	hasher := fnv.New64a()
 	_, _ = hasher.Write([]byte(nodeID))
 	seed := hasher.Sum64()
+	//nolint:gosec // G404: deterministic seeded PRNG for synthetic weather simulation.
 	rng := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 
 	return &nodeState{

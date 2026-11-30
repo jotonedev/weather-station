@@ -93,6 +93,7 @@ func (g *Gateway) SendReadings(ctx context.Context, readings []ReadingPayload) e
 		return fmt.Errorf("marshal readings batch: %w", err)
 	}
 
+	//nolint:gosec // G107,G704: URL is from trusted service configuration.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.cfg.URL, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("create ingest request: %w", err)
@@ -106,7 +107,7 @@ func (g *Gateway) SendReadings(ctx context.Context, readings []ReadingPayload) e
 	if err != nil {
 		return fmt.Errorf("post readings to ingest: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		respText, _ := io.ReadAll(io.LimitReader(resp.Body, 512))

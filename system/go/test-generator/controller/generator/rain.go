@@ -94,6 +94,7 @@ func (c *rainCalendar) cloudCoverAt(t time.Time, before, after time.Duration) fl
 }
 
 func dayNormal(day int64) float64 {
+	//nolint:gosec // G404,G115: deterministic seeded PRNG for synthetic weather simulation.
 	rng := rand.New(rand.NewPCG(regionSeed, uint64(day)^0xa5a5a5a5a5a5a5a5))
 	return rng.NormFloat64()
 }
@@ -114,6 +115,7 @@ func generateRainWindows(day int64) []rainWindow {
 		return nil
 	}
 
+	//nolint:gosec // G404,G115: deterministic seeded PRNG for synthetic weather simulation.
 	rng := rand.New(rand.NewPCG(regionSeed, uint64(day)))
 	trough := clamp(-sw/10.0, 0.0, 1.3)
 
