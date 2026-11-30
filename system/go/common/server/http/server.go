@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"time"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -14,7 +15,11 @@ import (
 const NET_PROTOCOL = "tcp"
 
 func NewHTTPServer(lc fx.Lifecycle, mux *http.ServeMux, log *zap.Logger, cfg Config) *http.Server {
-	srv := &http.Server{Addr: cfg.Address, Handler: mux}
+	srv := &http.Server{
+		Addr:              cfg.Address,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {

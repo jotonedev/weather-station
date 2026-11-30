@@ -29,7 +29,7 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("connect to %q: %w", *addr, err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	client := grpc_health_v1.NewHealthClient(conn)
 	resp, err := client.Check(ctx, &grpc_health_v1.HealthCheckRequest{Service: *service})
@@ -46,7 +46,7 @@ func run(args []string) error {
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintf(os.Stderr, "health check failed: %v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "health check failed: %v\n", err)
 		os.Exit(1)
 	}
 	os.Exit(0)
