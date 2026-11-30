@@ -13,7 +13,7 @@ import (
 	"weather-station/common/auth/basic"
 	"weather-station/data-ingest/controller/weatherstation"
 	"weather-station/data-ingest/gateway/database"
-	"weather-station/data-ingest/internal/mocks"
+	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 

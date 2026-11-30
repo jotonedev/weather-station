@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc"
 
 	"weather-station/data-ingest/gateway/database"
-	"weather-station/data-ingest/internal/mocks"
+	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
