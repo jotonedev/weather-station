@@ -13,7 +13,7 @@ import (
 	homepage "weather-station/frontend/controller/homepage"
 	"weather-station/frontend/controller/weatherdata"
 	"weather-station/frontend/gateway/database"
-	"weather-station/frontend/internal/mocks"
+	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 

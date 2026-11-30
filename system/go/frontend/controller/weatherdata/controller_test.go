@@ -11,7 +11,7 @@ import (
 
 	"weather-station/common/pb"
 	"weather-station/frontend/gateway/database"
-	"weather-station/frontend/internal/mocks"
+	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
