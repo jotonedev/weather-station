@@ -6,6 +6,11 @@ linters:
     - ineffassign
     - staticcheck
     - misspell
+    - errcheck
+    - errorlint
+    - bodyclose
+    - gosec
+    - gocritic
 formatters:
   enable:
     - gofmt
