@@ -80,20 +80,31 @@ jobs:
       - name: Run clang-tidy
         run: |
           set -o pipefail
+          mapfile -t LIB_SOURCES < <(
+            find lib -type f -name '*.cpp' \
+              ! -path 'lib/CC1101/*' ! -path 'lib/RadioAdapter/*' \
+              ! -path 'lib/AS5600/src/AS5600.*' \
+              ! -path 'lib/Aht20/src/Adafruit_AHTX0.*' \
+              ! -path 'lib/Bmp180/src/Adafruit_BMP085.*' \
+              ! -path 'lib/Pms7003/src/PMS.*' | sort
+          )
+          HOST_SOURCES=()
+          for src in "${LIB_SOURCES[@]}"; do
+            if ! head -n 1 "$src" | grep -qx '#ifdef ARDUINO'; then
+              HOST_SOURCES+=("$src")
+            fi
+          done
+          mapfile -t TEST_SOURCES < <(find test -maxdepth 1 -type f -name '*.cpp' | sort)
+          INCLUDE_FLAGS=()
+          for dir in lib/*/src; do
+            if [ -d "$dir" ]; then
+              INCLUDE_FLAGS+=("-I$dir")
+            fi
+          done
           clang-tidy --config-file=.clang-tidy \
-            lib/ARQ/src/ARQ.cpp lib/ARQ/src/TxLink.cpp lib/Weather/src/Weather.cpp \
-            lib/Ingest/src/Ingest.cpp lib/Outbox/src/Outbox.cpp \
-            lib/AS5600/src/MagnetDiagnostics.cpp lib/Anemometer/src/AnemometerState.cpp \
-            lib/WindVane/src/WindVaneState.cpp lib/RainMeter/src/RainMeterLogic.cpp \
-            lib/Pms7003/src/PmsDutyCycle.cpp \
-            test/test_arq.cpp test/test_weather.cpp test/test_outbox.cpp test/test_ingest.cpp \
-            test/test_as5600.cpp test/test_anemometer.cpp test/test_wind_vane.cpp \
-            test/test_rain_meter.cpp test/test_aht20.cpp test/test_bmp180.cpp \
-            test/test_pms7003.cpp test/main.cpp \
-            -- -std=gnu++17 \
-            -Ilib/ARQ/src -Ilib/Weather/src -Ilib/Ingest/src -Ilib/Outbox/src \
-            -Ilib/AS5600/src -Ilib/Anemometer/src -Ilib/WindVane/src -Ilib/RainMeter/src \
-            -Ilib/Aht20/src -Ilib/Bmp180/src -Ilib/Pms7003/src \
+            "${HOST_SOURCES[@]}" "${TEST_SOURCES[@]}" \
+            -- -std=gnu++23 \
+            "${INCLUDE_FLAGS[@]}" \
             -I.pio/libdeps/native/googletest/googletest/include \
             -I.pio/libdeps/native/googletest/googlemock/include \
             2>&1 | tee tidy.log
