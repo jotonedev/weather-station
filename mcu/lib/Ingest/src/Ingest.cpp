@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <utility>
 
 namespace {
 
@@ -160,7 +161,7 @@ int formatFloat(char* out, size_t capacity, float value) {
         value = 0.0f;
     }
     int n = snprintf(out, capacity, "%.2f", value);
-    if (n <= 0 || static_cast<size_t>(n) >= capacity) {
+    if (n <= 0 || std::cmp_greater_equal(n, capacity)) {
         return 0;
     }
     char const* dot = strchr(out, '.');
@@ -228,7 +229,7 @@ int buildSinglePayload(const IngestReading& reading, const char* nodeId, char* o
     if (nodeId == nullptr || out == nullptr || capacity == 0) {
         return 0;
     }
-    BufferWriter writer{out, capacity};
+    BufferWriter writer{.data = out, .capacity = capacity};
     if (!appendJsonReading(writer, reading, nodeId)) {
         return 0;
     }
@@ -240,7 +241,7 @@ int buildBatchPayload(const IngestReading* readings, size_t count, const char* n
     if (readings == nullptr || count == 0 || nodeId == nullptr || out == nullptr || capacity == 0) {
         return 0;
     }
-    BufferWriter writer{out, capacity};
+    BufferWriter writer{.data = out, .capacity = capacity};
     if (!writer.append("[")) {
         return 0;
     }

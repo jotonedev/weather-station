@@ -7,7 +7,11 @@ BootLoadResult BootCounterState::load(uint32_t persistedBoots, uint8_t resetReas
     bootCount_ = persistedBoots + 1u;
     lastResetReason_ = resetReason;
     healthyMarked_ = false;
-    return {bootCount_, lastResetReason_, bootCount_ > crashThreshold};
+    return {
+        .bootCount = bootCount_,
+        .resetReason = lastResetReason_,
+        .crashLoop = bootCount_ > crashThreshold,
+    };
 }
 
 bool BootCounterState::tryMarkHealthy() {
@@ -26,9 +30,9 @@ HeartbeatCheckResult HeartbeatMonitor::check(uint32_t nowMs, uint32_t timeoutMs,
         return result;
     }
 
-    const int32_t timeoutSigned = static_cast<int32_t>(timeoutMs);
+    const auto timeoutSigned = static_cast<int32_t>(timeoutMs);
     for (size_t i = 0; i < count; ++i) {
-        const int32_t elapsed = static_cast<int32_t>(nowMs - tasks[i].lastHeartbeatMs);
+        const auto elapsed = static_cast<int32_t>(nowMs - tasks[i].lastHeartbeatMs);
         if (elapsed > timeoutSigned) {
             result.allHealthy = false;
             result.stalledTaskName = tasks[i].name;

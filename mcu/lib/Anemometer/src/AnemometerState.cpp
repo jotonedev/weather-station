@@ -84,7 +84,7 @@ void AnemometerState::step(const AnemometerSample& sample) {
                 static_cast<int32_t>((filteredRpm_ * 4096.0f / 60.0f) * coastDtSec);
             cumulativeCounts_ += projectedStep;
 
-            history_[historyIdx_] = {cumulativeCounts_, sample.nowUs};
+            history_[historyIdx_] = {.counts = cumulativeCounts_, .timeUs = sample.nowUs};
             historyIdx_ = (historyIdx_ + 1) % kWindowSize;
             if (historyCount_ < kWindowSize) {
                 historyCount_++;
@@ -124,7 +124,7 @@ void AnemometerState::step(const AnemometerSample& sample) {
         cumulativeCounts_ = 0;
         historyIdx_ = 0;
         historyCount_ = 1;
-        history_[0] = {cumulativeCounts_, sample.nowUs};
+        history_[0] = {.counts = cumulativeCounts_, .timeUs = sample.nowUs};
         standstillTracking_ = false;
         isStandstill_ = false;
         lastStepMicros_ = sample.nowUs;
@@ -140,7 +140,7 @@ void AnemometerState::step(const AnemometerSample& sample) {
     cumulativeCounts_ += delta;
     lastRawAngle_ = angle;
 
-    history_[historyIdx_] = {cumulativeCounts_, sample.nowUs};
+    history_[historyIdx_] = {.counts = cumulativeCounts_, .timeUs = sample.nowUs};
     historyIdx_ = (historyIdx_ + 1) % kWindowSize;
     if (historyCount_ < kWindowSize) {
         historyCount_++;
