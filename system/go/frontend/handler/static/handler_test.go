@@ -39,7 +39,7 @@ func decompressGzip(t *testing.T, data []byte) []byte {
 	if err != nil {
 		t.Fatalf("failed to create gzip reader: %v", err)
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	decompressed, err := io.ReadAll(reader)
 	if err != nil {
 		t.Fatalf("failed to decompress gzip data: %v", err)
