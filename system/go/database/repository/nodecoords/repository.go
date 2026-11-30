@@ -12,12 +12,13 @@ import (
 
 // Repository persists node coordinate metadata to the embedded DuckDB node_coordinates table.
 type Repository struct {
-	client *duckdb.Client
-	log    *zap.Logger
+	client      *duckdb.Client
+	predictions *prediction.Repository
+	log         *zap.Logger
 }
 
-func New(client *duckdb.Client, log *zap.Logger) *Repository {
-	return &Repository{client: client, log: log}
+func New(client *duckdb.Client, predictions *prediction.Repository, log *zap.Logger) *Repository {
+	return &Repository{client: client, predictions: predictions, log: log}
 }
 
 // UpsertNodeCoordinates inserts or updates node coordinate rows keyed by node_id and returns rows affected.
@@ -135,7 +136,9 @@ func (r *Repository) DeleteNode(ctx context.Context, nodeID string) error {
 		return err
 	}
 
-	prediction.DeleteNode(nodeID)
+	if r.predictions != nil {
+		r.predictions.DeleteNode(nodeID)
+	}
 
 	r.log.Debug("deleted node and associated records", zap.String("node_id", nodeID))
 	return nil

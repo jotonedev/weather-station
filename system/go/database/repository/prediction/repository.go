@@ -22,11 +22,6 @@ type dailyBatch struct {
 	predictions []DailyPrediction
 }
 
-var (
-	reposMu sync.RWMutex
-	repos   = make(map[*Repository]struct{})
-)
-
 // Repository stores the latest hourly and daily forecast predictions per node in memory.
 type Repository struct {
 	log    *zap.Logger
@@ -36,15 +31,11 @@ type Repository struct {
 }
 
 func New(_ *duckdb.Client, log *zap.Logger) *Repository {
-	r := &Repository{
+	return &Repository{
 		log:    log,
 		hourly: make(map[string]hourlyBatch),
 		daily:  make(map[string]dailyBatch),
 	}
-	reposMu.Lock()
-	repos[r] = struct{}{}
-	reposMu.Unlock()
-	return r
 }
 
 // StoreHourlyPredictions stores the latest hourly prediction batch per node in memory and returns the number of items processed.
@@ -189,16 +180,4 @@ func (r *Repository) DeleteNode(nodeID string) {
 	delete(r.hourly, nodeID)
 	delete(r.daily, nodeID)
 	r.mu.Unlock()
-}
-
-// DeleteNode evicts stored predictions for nodeID across all registered prediction repositories.
-func DeleteNode(nodeID string) {
-	if nodeID == "" {
-		return
-	}
-	reposMu.RLock()
-	for r := range repos {
-		r.DeleteNode(nodeID)
-	}
-	reposMu.RUnlock()
 }
