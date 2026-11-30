@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '.github/workflows/go-test.yml'
+      - 'system/.golangci.yml'
       - 'system/go/**'
       - 'system/proto/gen/go/**'
       - 'system/go.work'
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/go-test.yml'
+      - 'system/.golangci.yml'
       - 'system/go/**'
       - 'system/proto/gen/go/**'
       - 'system/go.work'
@@ -45,5 +47,12 @@ jobs:
       - name: Run go vet
         run: go vet ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
 
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          working-directory: system
+          args: ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
+
       - name: Run Go tests
-        run: go test -v -cover ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
+        run: go test -race -v -cover ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
