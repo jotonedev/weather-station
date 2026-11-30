@@ -64,6 +64,7 @@ func BlendTodayPrediction(
 	utcIssue := issueTime.UTC().Truncate(time.Hour)
 	dayStart := utcIssue.Truncate(24 * time.Hour)
 	threeHourCutoff := utcIssue.Truncate(3 * time.Hour)
+	//nolint:gosec // G115: hoursElapsed is between 0 and 23.
 	hoursElapsed := int32(utcIssue.Sub(dayStart) / time.Hour)
 	hoursRemaining := 24 - hoursElapsed
 
