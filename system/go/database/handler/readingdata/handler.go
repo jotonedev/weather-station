@@ -51,7 +51,8 @@ func (h *Handler) StoreReadings(ctx context.Context, req *protodatabasev1.StoreR
 	if err != nil {
 		return nil, err
 	}
-	return &protodatabasev1.StoreReadingsResponse{Stored: uint64(stored)}, nil
+	//nolint:gosec // G115: stored count is clamped to non-negative.
+	return &protodatabasev1.StoreReadingsResponse{Stored: uint64(max(0, stored))}, nil
 }
 
 // GetReadings streams raw readings for a node over a time range.
@@ -70,6 +71,7 @@ func (h *Handler) GetReadings(req *protodatabasev1.GetReadingsRequest, stream gr
 
 // GetLatestReadings returns the most recent raw readings for a node.
 func (h *Handler) GetLatestReadings(ctx context.Context, req *protodatabasev1.GetLatestReadingsRequest) (*protodatabasev1.GetLatestReadingsResponse, error) {
+	//nolint:gosec // G115: req.Limit is a small query limit fitting in int.
 	readings, err := h.con.GetLatestReadings(ctx, req.NodeId, int(req.Limit))
 	if err != nil {
 		return nil, err

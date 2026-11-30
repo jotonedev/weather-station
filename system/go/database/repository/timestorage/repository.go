@@ -42,14 +42,14 @@ func (r *Repository) StoreReadings(ctx context.Context, readings []Reading) (int
 		r.log.Error("failed to start transaction for weather readings", zap.Error(err))
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	stmt, err := tx.PrepareContext(ctx, insertReadingSQL)
 	if err != nil {
 		r.log.Error("failed to prepare insert statement for weather readings", zap.Error(err))
 		return 0, err
 	}
-	defer stmt.Close()
+	defer func() { _ = stmt.Close() }()
 
 	var stored int64
 	for _, reading := range readings {
@@ -84,7 +84,7 @@ func (r *Repository) GetReadings(ctx context.Context, nodeID string, start, end 
 		r.log.Error("failed to query weather readings", zap.String("node_id", nodeID), zap.Error(err))
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var readings []Reading
 	for rows.Next() {
@@ -114,7 +114,7 @@ func (r *Repository) GetLatestReadings(ctx context.Context, nodeID string, limit
 		r.log.Error("failed to query latest weather readings", zap.String("node_id", nodeID), zap.Error(err))
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var readings []Reading
 	for rows.Next() {

@@ -108,7 +108,7 @@ func (r *Repository) GetClimateAggregates(ctx context.Context, nodeID string, st
 		r.log.Error("failed to query climate aggregates", zap.String("node_id", nodeID), zap.Error(err))
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var aggregates []ClimateAggregate
 	for rows.Next() {
@@ -158,7 +158,7 @@ func (r *Repository) GetAirQualityAggregates(ctx context.Context, nodeID string,
 		r.log.Error("failed to query air quality aggregates", zap.String("node_id", nodeID), zap.Error(err))
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var aggregates []AirQualityAggregate
 	for rows.Next() {

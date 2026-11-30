@@ -35,7 +35,7 @@ func TestDeleteNode_WithoutPredictionTables(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTestClient: %v", err)
 	}
-	defer dbClient.DB().Close()
+	defer func() { _ = dbClient.DB().Close() }()
 
 	predRepo := prediction.New(dbClient, zap.NewNop())
 	repo := New(dbClient, predRepo, zap.NewNop())
@@ -127,7 +127,7 @@ func TestDeleteNode_NonExistentNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTestClient: %v", err)
 	}
-	defer dbClient.DB().Close()
+	defer func() { _ = dbClient.DB().Close() }()
 
 	predRepo := prediction.New(dbClient, zap.NewNop())
 	repo := New(dbClient, predRepo, zap.NewNop())

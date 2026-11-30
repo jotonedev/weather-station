@@ -104,7 +104,7 @@ func TestStoreAndGetHourlyPredictions(testingT *testing.T) {
 	if clientErr != nil {
 		testingT.Fatalf("failed to create test database client: %v", clientErr)
 	}
-	defer dbClient.DB().Close()
+	defer func() { _ = dbClient.DB().Close() }()
 
 	repo := New(dbClient, zap.NewNop())
 	issueTime := time.Date(2026, 10, 22, 13, 0, 0, 0, time.UTC)
@@ -173,7 +173,7 @@ func TestStoreAndGetDailyPredictions(testingT *testing.T) {
 	if clientErr != nil {
 		testingT.Fatalf("failed to create test database client: %v", clientErr)
 	}
-	defer dbClient.DB().Close()
+	defer func() { _ = dbClient.DB().Close() }()
 
 	repo := New(dbClient, zap.NewNop())
 	issueTime := time.Date(2026, 10, 22, 13, 0, 0, 0, time.UTC)

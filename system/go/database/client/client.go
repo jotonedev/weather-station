@@ -35,7 +35,7 @@ type Client struct {
 func NewClient(lc fx.Lifecycle, cfg *Config, log *zap.Logger) (*Client, error) {
 	if cfg.Path != "" && cfg.Path != ":memory:" {
 		dir := filepath.Dir(cfg.Path)
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("failed to create duckdb directory %q: %w", dir, err)
 		}
 	}
@@ -65,11 +65,13 @@ func NewClient(lc fx.Lifecycle, cfg *Config, log *zap.Logger) (*Client, error) {
 					c.log.Error("Invalid DuckDB max_memory configuration", zap.String("max_memory", cfg.MaxMemory), zap.Error(err))
 					return err
 				}
+				//nolint:gosec // G201: cfg.MaxMemory is validated by validateMaxMemory above.
 				if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA max_memory = '%s';", cfg.MaxMemory)); err != nil {
 					c.log.Warn("failed to set duckdb max_memory pragma", zap.Error(err))
 				}
 			}
 			if cfg.Threads > 0 {
+				//nolint:gosec // G201: cfg.Threads is a positive integer.
 				if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA threads = %d;", cfg.Threads)); err != nil {
 					c.log.Warn("failed to set duckdb threads pragma", zap.Error(err))
 				}

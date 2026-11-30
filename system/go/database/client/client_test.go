@@ -66,7 +66,7 @@ func TestNewClient_WalAutocheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open reference duckdb: %v", err)
 	}
-	defer refDB.Close()
+	defer func() { _ = refDB.Close() }()
 
 	var defaultSetting string
 	if err := refDB.QueryRowContext(ctx, `SELECT current_setting('wal_autocheckpoint')`).Scan(&defaultSetting); err != nil {
@@ -119,7 +119,7 @@ func TestInitSchema_FreshDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTestClient: %v", err)
 	}
-	defer client.DB().Close()
+	defer func() { _ = client.DB().Close() }()
 
 	for _, table := range []string{"weather", "node_coordinates"} {
 		if count := countTable(t, client.DB(), table); count != 1 {
@@ -195,7 +195,7 @@ func TestNewClient_MaxMemoryValidation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewClient: %v", err)
 		}
-		defer client.DB().Close()
+		defer func() { _ = client.DB().Close() }()
 
 		if err := lc.start(ctx); err == nil {
 			t.Fatal("expected lifecycle start to fail for invalid max_memory, got nil")

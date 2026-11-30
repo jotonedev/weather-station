@@ -50,7 +50,8 @@ func (h *Handler) StoreHourlyPredictions(ctx context.Context, req *protodatabase
 	if err != nil {
 		return nil, err
 	}
-	return &protodatabasev1.StoreHourlyPredictionsResponse{Stored: uint64(stored)}, nil
+	//nolint:gosec // G115: stored count is clamped to non-negative.
+	return &protodatabasev1.StoreHourlyPredictionsResponse{Stored: uint64(max(0, stored))}, nil
 }
 
 // StoreDailyPredictions stores a batch of daily forecast predictions.
@@ -63,7 +64,8 @@ func (h *Handler) StoreDailyPredictions(ctx context.Context, req *protodatabasev
 	if err != nil {
 		return nil, err
 	}
-	return &protodatabasev1.StoreDailyPredictionsResponse{Stored: uint64(stored)}, nil
+	//nolint:gosec // G115: stored count is clamped to non-negative.
+	return &protodatabasev1.StoreDailyPredictionsResponse{Stored: uint64(max(0, stored))}, nil
 }
 
 // GetForecast returns the latest hourly and daily forecast predictions for a node.

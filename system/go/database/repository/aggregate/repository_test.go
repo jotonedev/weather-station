@@ -34,7 +34,7 @@ func TestGetClimateAggregates_HourlyLateRainAndNullHandling(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTestClient: %v", err)
 	}
-	defer client.DB().Close()
+	defer func() { _ = client.DB().Close() }()
 
 	repo := New(client, zap.NewNop())
 	base := time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC)
@@ -76,7 +76,7 @@ func TestGetClimateAggregates_DailyMultiHourStorm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTestClient: %v", err)
 	}
-	defer client.DB().Close()
+	defer func() { _ = client.DB().Close() }()
 
 	repo := New(client, zap.NewNop())
 	dayStart := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
@@ -115,7 +115,7 @@ func TestGetClimateAggregates_SubHourlyFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTestClient: %v", err)
 	}
-	defer client.DB().Close()
+	defer func() { _ = client.DB().Close() }()
 
 	repo := New(client, zap.NewNop())
 	base := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)

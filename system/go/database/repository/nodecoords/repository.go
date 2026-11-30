@@ -60,7 +60,7 @@ func (r *Repository) GetNodeCoordinates(ctx context.Context, nodeID string) (*No
 		r.log.Error("failed to query node coordinates", zap.String("node_id", nodeID), zap.Error(err))
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
@@ -88,7 +88,7 @@ func (r *Repository) ListNodeCoordinates(ctx context.Context) ([]NodeCoordinates
 		r.log.Error("failed to query all node coordinates", zap.Error(err))
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var nodes []NodeCoordinates
 	for rows.Next() {
@@ -117,7 +117,7 @@ func (r *Repository) DeleteNode(ctx context.Context, nodeID string) error {
 		r.log.Error("failed to start transaction for node deletion", zap.String("node_id", nodeID), zap.Error(err))
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	statements := []string{
 		`DELETE FROM weather WHERE node_id = ?;`,
