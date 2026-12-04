@@ -48,7 +48,7 @@ jobs:
         run: go vet ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
 
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v7
+        uses: golangci/golangci-lint-action@v9
         with:
           version: latest
           working-directory: system
