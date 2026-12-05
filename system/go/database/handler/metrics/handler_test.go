@@ -13,6 +13,7 @@ import (
 	"github.com/prometheus/common/model"
 	"go.uber.org/zap"
 
+	"weather-station/common/metrics"
 	duckdb "weather-station/database/client"
 	"weather-station/database/repository/timestorage"
 )
@@ -70,16 +71,16 @@ func gaugeSample(t *testing.T, families map[string]*dto.MetricFamily, family str
 
 func TestFaultActive(t *testing.T) {
 	healthy := int32(0x07) // AHT20, BMP180, and rain calibrated with no jam or PMS errors.
-	for _, fault := range sensorFaults {
-		if faultActive(fault, healthy) {
-			t.Errorf("faultActive(%q, 0x07) = true, want false", fault.name)
+	for _, fault := range metrics.SensorFaults {
+		if metrics.IsActive(fault, healthy) {
+			t.Errorf("IsActive(%q, 0x07) = true, want false", fault.Name)
 		}
 	}
 
 	allFaults := int32(0x38) // Every OK bit clear and every fault bit set.
-	for _, fault := range sensorFaults {
-		if !faultActive(fault, allFaults) {
-			t.Errorf("faultActive(%q, 0x38) = false, want true", fault.name)
+	for _, fault := range metrics.SensorFaults {
+		if !metrics.IsActive(fault, allFaults) {
+			t.Errorf("IsActive(%q, 0x38) = false, want true", fault.Name)
 		}
 	}
 
@@ -90,9 +91,9 @@ func TestFaultActive(t *testing.T) {
 		"aht20": false, "bmp180": true, "rain_calibration": true,
 		"rain_jam": true, "pms_timeout": false, "pms_error": false,
 	}
-	for _, fault := range sensorFaults {
-		if got := faultActive(fault, mixed); got != wantActive[fault.name] {
-			t.Errorf("faultActive(%q, 0x09) = %v, want %v", fault.name, got, wantActive[fault.name])
+	for _, fault := range metrics.SensorFaults {
+		if got := metrics.IsActive(fault, mixed); got != wantActive[fault.Name] {
+			t.Errorf("IsActive(%q, 0x09) = %v, want %v", fault.Name, got, wantActive[fault.Name])
 		}
 	}
 }
@@ -182,15 +183,15 @@ func TestHandlerServeHTTP(t *testing.T) {
 	if !ok {
 		t.Fatalf("metrics output missing sensor_fault family in:\n%s", body)
 	}
-	if len(faultFamily.GetMetric()) != 3*len(sensorFaults) {
+	if len(faultFamily.GetMetric()) != 3*len(metrics.SensorFaults) {
 		t.Errorf("sensor_fault family has %d samples, want %d (three nodes with health flags)",
-			len(faultFamily.GetMetric()), 3*len(sensorFaults))
+			len(faultFamily.GetMetric()), 3*len(metrics.SensorFaults))
 	}
-	for _, fault := range sensorFaults {
+	for _, fault := range metrics.SensorFaults {
 		healthyValue := gaugeSample(t, families, metricNamePrefix+"sensor_fault",
-			map[string]string{"node_id": "station-beta", "fault": fault.name}).GetGauge().GetValue()
+			map[string]string{"node_id": "station-beta", "fault": fault.Name}).GetGauge().GetValue()
 		if healthyValue != 0 {
-			t.Errorf("sensor_fault{%s} for a healthy node = %v, want 0", fault.name, healthyValue)
+			t.Errorf("sensor_fault{%s} for a healthy node = %v, want 0", fault.Name, healthyValue)
 		}
 	}
 	wantFaulty := map[string]float64{"bmp180": 1, "rain_calibration": 1, "rain_jam": 1, "aht20": 0, "pms_timeout": 0, "pms_error": 0}
