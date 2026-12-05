@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"time"
+
+	"weather-station/common/errs"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -16,9 +17,9 @@ import (
 
 var (
 	// ErrNilHTTPClient is returned when no HTTP client is supplied.
-	ErrNilHTTPClient = errors.New("http client is required")
+	ErrNilHTTPClient = errs.New(errs.CodeInternal, "http client is required")
 	// ErrUnexpectedStatus is returned when data-ingest responds with a non-2xx HTTP status.
-	ErrUnexpectedStatus = errors.New("unexpected http status from ingest")
+	ErrUnexpectedStatus = errs.New(errs.CodeUnavailable, "unexpected http status from ingest")
 )
 
 // ReadingPayload represents a synthetic sensor reading sent to data-ingest.
