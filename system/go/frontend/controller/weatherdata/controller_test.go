@@ -3,7 +3,6 @@ package weatherdata
 import (
 	"context"
 	"errors"
-	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -338,18 +337,6 @@ func TestGetDashboardData(t *testing.T) {
 				if len(data.LatestReading.HealthFaults) != 0 {
 					t.Fatalf("HealthFaults = %v, want none", data.LatestReading.HealthFaults)
 				}
-				if data.LatestReading.ResetReason != "Power On" || data.LatestReading.ResetReasonCrash {
-					t.Fatalf("ResetReason = %q crash=%v, want Power On crash=false", data.LatestReading.ResetReason, data.LatestReading.ResetReasonCrash)
-				}
-				if data.LatestReading.RxRssi != "-70 dBm" || data.LatestReading.AckLqi != "65" {
-					t.Fatalf("RX = %q ACK LQI = %q, want -70 dBm and 65", data.LatestReading.RxRssi, data.LatestReading.AckLqi)
-				}
-				if !data.LatestReading.AnemoAGCOutOfRange {
-					t.Fatal("AnemoAGCOutOfRange = false, want true for AGC 145")
-				}
-				if !data.LatestReading.AnemoAGCVarHigh {
-					t.Fatal("AnemoAGCVarHigh = false, want true for variance 35")
-				}
 				if data.LatestPM == nil {
 					t.Fatal("expected LatestPM to not be nil")
 				}
@@ -569,9 +556,6 @@ func TestGetDashboardData(t *testing.T) {
 				}
 				if data.TodayHigh != "24.5 °C" || data.TodayLow != "12.0 °C" {
 					t.Fatalf("TodayHigh/TodayLow = %q %q, want 24.5 °C and 12.0 °C", data.TodayHigh, data.TodayLow)
-				}
-				if !data.DailyForecast[0].HasTempRange || math.Abs(data.DailyForecast[0].TempMaxPct-100) > 0.01 || data.DailyForecast[0].TempMinPct < 10 {
-					t.Fatalf("DailyForecast[0] range = %+v, want a wide bar ending at 100%%", data.DailyForecast[0])
 				}
 				if !data.HasTempSpark || data.TempSparkPoints == "" {
 					t.Fatal("expected a temperature sparkline from aggregates")

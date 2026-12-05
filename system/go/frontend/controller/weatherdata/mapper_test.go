@@ -180,85 +180,6 @@ func TestDecodeHealthFlags(t *testing.T) {
 	}
 }
 
-func TestDecodeAs5600Status(t *testing.T) {
-	id := func(code int32) *int32 { return &code }
-
-	tests := []struct {
-		name   string
-		status *int32
-		want   string
-	}{
-		{"nil status", nil, "Unknown"},
-		{"no magnet", id(0x00), "No Magnet"},
-		{"magnet detected", id(0x20), "OK"},
-		{"magnet too strong", id(0x28), "Too Strong"},
-		{"magnet too weak", id(0x30), "Too Weak"},
-		{"i2c error", id(0x80), "I2C Error"},
-		{"invalid sentinel", id(0xFF), "Invalid"},
-		{"unknown code", id(0x40), "Unknown"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := decodeAs5600Status(tt.status); got != tt.want {
-				t.Errorf("decodeAs5600Status(%v) = %q, want %q", tt.status, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAgcDiagnostics(t *testing.T) {
-	id := func(value int32) *int32 { return &value }
-
-	if agcOutOfWindow(id(127)) {
-		t.Error("AGC 127 should stay inside the 3.3V window")
-	}
-	if !agcOutOfWindow(id(129)) {
-		t.Error("AGC 129 should be flagged out of the 3.3V window")
-	}
-	if agcOutOfWindow(nil) {
-		t.Error("nil AGC should not be flagged")
-	}
-
-	if agcVarianceHigh(id(20)) {
-		t.Error("variance 20 should not be flagged high")
-	}
-	if !agcVarianceHigh(id(21)) {
-		t.Error("variance 21 should be flagged high")
-	}
-	if agcVarianceHigh(nil) {
-		t.Error("nil variance should not be flagged")
-	}
-}
-
-func TestDecodeResetReason(t *testing.T) {
-	id := func(code int32) *int32 { return &code }
-
-	tests := []struct {
-		name      string
-		reason    *int32
-		wantLabel string
-		wantCrash bool
-	}{
-		{"nil reason", nil, "Unknown", false},
-		{"power on", id(1), "Power On", false},
-		{"panic is a crash", id(4), "Panic", true},
-		{"task watchdog is a crash", id(6), "Task Watchdog", true},
-		{"brownout is a crash", id(9), "Brownout", true},
-		{"deep sleep is not a crash", id(8), "Deep Sleep", false},
-		{"unknown out of range", id(99), "Unknown", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			label, crash := decodeResetReason(tt.reason)
-			if label != tt.wantLabel || crash != tt.wantCrash {
-				t.Errorf("decodeResetReason(%v) = (%q, %v), want (%q, %v)", tt.reason, label, crash, tt.wantLabel, tt.wantCrash)
-			}
-		})
-	}
-}
-
 func TestApparentTemperature(t *testing.T) {
 	f32 := func(v float32) *float32 { return &v }
 
@@ -319,31 +240,6 @@ func TestDegreesToCardinal(t *testing.T) {
 			if label != testCase.wantLabel || rotDeg != testCase.wantRotDeg || has != testCase.wantHas {
 				t.Fatalf("degreesToCardinal(%v) = (%q, %d, %v), want (%q, %d, %v)",
 					testCase.angle, label, rotDeg, has, testCase.wantLabel, testCase.wantRotDeg, testCase.wantHas)
-			}
-		})
-	}
-}
-
-func TestPressureNeedleDeg(t *testing.T) {
-	f32 := func(v float32) *float32 { return &v }
-
-	testCases := []struct {
-		name     string
-		pressure *float32
-		wantDeg  float64
-	}{
-		{"no pressure stays centered", nil, 0},
-		{"gauge low end", f32(980), -90},
-		{"gauge middle", f32(1010), 0},
-		{"gauge high end", f32(1040), 90},
-		{"below range clamps to low end", f32(960), -90},
-		{"above range clamps to high end", f32(1070), 90},
-	}
-
-	for _, tt := range testCases {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := pressureNeedleDeg(tt.pressure); got != tt.wantDeg {
-				t.Errorf("pressureNeedleDeg(%v) = %v, want %v", tt.pressure, got, tt.wantDeg)
 			}
 		})
 	}

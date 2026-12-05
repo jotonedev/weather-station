@@ -50,9 +50,8 @@ func formatIssueTime(ts *timestamppb.Timestamp) (string, string) {
 func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID string) DashboardData {
 	now := time.Now().UTC()
 	data := DashboardData{
-		Title:    "Weather Station Dashboard",
-		SunArc:   semicirclePath(100, 90, 90),
-		GaugeArc: semicirclePath(90, 92, 78),
+		Title:  "Weather Station Dashboard",
+		SunArc: semicirclePath(100, 90, 90),
 	}
 
 	selectedNodeID := requestedNodeID
@@ -207,11 +206,11 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 			data.Sunset = sunset.Format("15:04 UTC")
 			data.SunsetISO = sunset.Format(time.RFC3339)
 			dayLength := sunset.Sub(sunrise)
-			if dayLength > 0 {
+			if !now.Before(sunrise) && now.Before(sunset) && dayLength > 0 {
+				data.SunIsDay = true
 				data.SunArcProgress = math.Max(0, math.Min(1, float64(now.Sub(sunrise))/float64(dayLength)))
 				data.SunArcDotX, data.SunArcDotY = sunArcDot(data.SunArcProgress)
-			} else {
-				data.SunArcDotX, data.SunArcDotY = sunArcDot(0)
+				data.SunElapsedArc = sunElapsedPath(100, 90, 90, data.SunArcProgress)
 			}
 		}
 	}
@@ -242,7 +241,6 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 			}
 			daily = append(daily, pbDailyToView(pred))
 		}
-		fillDailyTempBars(daily)
 		for _, item := range daily {
 			if item.TimeSubLabel == "Today" {
 				data.TodayHigh = item.MaxTemperature

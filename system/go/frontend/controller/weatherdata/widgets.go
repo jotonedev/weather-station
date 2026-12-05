@@ -1,26 +1,6 @@
 package weatherdata
 
-import (
-	"math"
-	"strings"
-)
-
-// Pressure gauge bounds in hPa. Values outside the range clamp to the ends.
-const (
-	pressureGaugeMinHpa = 980.0
-	pressureGaugeMaxHpa = 1040.0
-)
-
-// pressureNeedleDeg returns the gauge needle rotation for a pressure reading,
-// from -90 degrees (low end) to +90 degrees (high end), clamped to the range.
-func pressureNeedleDeg(pressureHpa *float32) float64 {
-	if pressureHpa == nil {
-		return 0
-	}
-	p := math.Max(pressureGaugeMinHpa, math.Min(pressureGaugeMaxHpa, float64(*pressureHpa)))
-	fraction := (p - pressureGaugeMinHpa) / (pressureGaugeMaxHpa - pressureGaugeMinHpa)
-	return -90.0 + fraction*180.0
-}
+import "strings"
 
 // nightIcon returns the wi-night-* counterpart of a daytime Weather Icons
 // condition class, falling back to the input for classes without a night icon.

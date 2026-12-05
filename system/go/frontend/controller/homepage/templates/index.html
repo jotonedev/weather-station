@@ -19,27 +19,27 @@
 {{ end }}
 
 {{ define "daily-forecast-card" }}
-<div class="daily-row">
-  {{ if .TargetTimeISO }}
-  <time class="forecast-time" datetime="{{ .TargetTimeISO }}" data-time-format="date">{{ .HorizonLabel }}</time>
-  {{ else }}
-  <span class="forecast-time">{{ .HorizonLabel }}</span>
-  {{ end }}
+<div class="daily-card">
+  <div class="daily-card-top">
+    {{ if .TargetTimeISO }}
+    <time class="forecast-time" datetime="{{ .TargetTimeISO }}" data-time-format="date">{{ .HorizonLabel }}</time>
+    {{ else }}
+    <span class="forecast-time">{{ .HorizonLabel }}</span>
+    {{ end }}
+    <span class="forecast-horizon-badge"><span class="visually-hidden">Horizon: </span>{{ .TimeSubLabel }}</span>
+  </div>
   <div class="forecast-icon-wrap">
     <i class="wi {{ .ConditionIcon }} wx-icon" aria-hidden="true"></i>
-    <span class="visually-hidden">{{ .ConditionLabel }}</span>
   </div>
   <span class="forecast-cond-label">{{ .ConditionLabel }}</span>
-  {{ if .HasTempRange }}
-  <div class="temp-range-row">
-    <span class="range-edge">{{ .MinTemperature }}</span>
-    <span class="temp-range-track" aria-hidden="true"><span class="temp-range-bar" style="inset-inline-start: {{ printf "%.1f" .TempMinPct }}%; inline-size: {{ printf "%.1f" .TempWidthPct }}%"></span></span>
-    <span class="range-edge">{{ .MaxTemperature }}</span>
+  <div class="daily-temps">
+    <span class="forecast-temp-high"><span class="visually-hidden">High </span>{{ .MaxTemperature }}</span>
+    <span class="forecast-temp-min"><span class="visually-hidden">Low </span>{{ .MinTemperature }}</span>
   </div>
-  {{ else }}
-  <span class="forecast-temp">{{ .MaxTemperature }} <span class="forecast-temp-min">{{ .MinTemperature }}</span></span>
-  {{ end }}
-  <span class="daily-rain"><span class="visually-hidden">Rain chance: </span>{{ .RainProbability }}</span>
+  <span class="forecast-rain">
+    <span class="rain-bar-track" aria-hidden="true"><span class="rain-bar" style="inline-size: {{ .RainProbabilityPct }}%"></span></span>
+    <span class="rain-pct"><span class="visually-hidden">Rain chance: </span>{{ .RainProbability }}</span>
+  </span>
 </div>
 {{ end }}<!DOCTYPE html>
 <html lang="en">
@@ -205,27 +205,16 @@
             </div>
 
             <div class="widget">
-              <h3 class="widget-title">Pressure</h3>
-              <div class="widget-body">
-                <svg class="widget-svg widget-gauge" viewBox="0 0 180 100" role="img">
-                  <title>Pressure {{ .LatestReading.Pressure }}</title>
-                  <path class="gauge-arc" d="{{ $.GaugeArc }}"></path>
-                  <g class="gauge-needle-wrap" transform="rotate({{ printf "%.1f" .LatestReading.PressureNeedleDeg }} 90 92)">
-                    <line class="gauge-needle" x1="90" y1="92" x2="90" y2="40"></line>
-                  </g>
-                  <circle class="gauge-pivot" cx="90" cy="92" r="4"></circle>
-                </svg>
-                <div class="widget-meta">
-                  <span class="widget-value widget-value-lg">{{ .LatestReading.Pressure }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="widget">
               <h3 class="widget-title">Humidity</h3>
               <div class="widget-body">
                 <svg class="widget-svg widget-humidity" viewBox="0 0 120 120" role="img">
                   <title>Humidity {{ .LatestReading.Humidity }}</title>
+                  <defs>
+                    <clipPath id="humidity-droplet-clip">
+                      <path d="M60 14c-16 19-34 40-34 66a34 34 0 0 0 68 0c0-26-18-47-34-66Z"></path>
+                    </clipPath>
+                  </defs>
+                  <rect class="droplet-fill" x="24" y="14" width="72" height="100" clip-path="url(#humidity-droplet-clip)" style="transform: scaleY(calc({{ printf "%.1f" .LatestReading.HumidityPct }} / 100))"></rect>
                   <path class="droplet" d="M60 14c-16 19-34 40-34 66a34 34 0 0 0 68 0c0-26-18-47-34-66Z"></path>
                 </svg>
                 <div class="widget-meta">
@@ -239,12 +228,17 @@
             <div class="widget">
               <h3 class="widget-title">Sun</h3>
               <div class="widget-body">
-                <svg class="widget-svg widget-sun" viewBox="0 0 200 100" role="img">
-                  <title>Sunrise {{ $.Sunrise }}, sunset {{ $.Sunset }}{{ if $.IsNight }}, currently night{{ end }}</title>
+                <svg class="widget-svg widget-sun" viewBox="0 -10 200 112" role="img">
+                  <title>Sunrise {{ $.Sunrise }}, sunset {{ $.Sunset }}{{ if not $.SunIsDay }}, currently night{{ end }}</title>
+                  <line class="sun-horizon" x1="4" y1="90" x2="196" y2="90"></line>
                   <path class="sun-arc" d="{{ $.SunArc }}"></path>
+                  {{ if $.SunIsDay }}
+                  {{ if $.SunElapsedArc }}<path class="sun-arc-elapsed" d="{{ $.SunElapsedArc }}"></path>{{ end }}
                   <circle class="sun-dot" cx="{{ printf "%.1f" $.SunArcDotX }}" cy="{{ printf "%.1f" $.SunArcDotY }}" r="7"></circle>
+                  {{ end }}
                 </svg>
-                <div class="widget-meta widget-meta-split">
+                <div class="widget-meta">
+                  {{ if not $.SunIsDay }}<span class="widget-badge-night">Night</span>{{ end }}
                   <span class="widget-subvalue">Sunrise <strong><time datetime="{{ $.SunriseISO }}" data-time-format="time">{{ $.Sunrise }}</time></strong></span>
                   <span class="widget-subvalue">Sunset <strong><time datetime="{{ $.SunsetISO }}" data-time-format="time">{{ $.Sunset }}</time></strong></span>
                 </div>
@@ -283,7 +277,7 @@
           </div>
 
           {{ if .DailyForecast }}
-          <div class="forecast-list-daily">
+          <div class="forecast-grid-daily">
             {{ range .DailyForecast }}
             {{ template "daily-forecast-card" . }}
             {{ end }}
@@ -308,7 +302,14 @@
               </div>
               <svg class="sparkline" viewBox="0 0 300 60" role="img">
                 <title>Temperature over the last 24 hours, latest {{ $.TempSparkLatest }}</title>
-                <polyline class="spark-line" points="{{ $.TempSparkPoints }}"></polyline>
+                <defs>
+                  <linearGradient id="temp-spark-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="var(--sun)" stop-opacity="0.24"></stop>
+                    <stop offset="100%" stop-color="var(--sun)" stop-opacity="0"></stop>
+                  </linearGradient>
+                </defs>
+                <polygon fill="url(#temp-spark-fill)" points="4.0,56.0 {{ $.TempSparkPoints }} 296.0,56.0"></polygon>
+                <polyline class="spark-line spark-line-temp" points="{{ $.TempSparkPoints }}"></polyline>
               </svg>
               <div class="trend-minmax">
                 <span>Low {{ $.TempSparkMin }}</span>
@@ -316,30 +317,34 @@
               </div>
             </div>
             {{ end }}
-            {{ if $.HasPressureSpark }}
+            {{ if or $.HasPressureSpark $.HasPressureTrend }}
             <div class="trend">
               <div class="trend-header">
                 <h3 class="card-title">Pressure</h3>
-                <span class="trend-latest">{{ $.PressureSparkLatest }}</span>
+                <div class="trend-header-meta">
+                  {{ if $.HasPressureTrend }}<span class="pressure-trend {{ $.PressureTrendClass }}">{{ $.PressureTrend }}</span>{{ end }}
+                  {{ if $.HasPressureSpark }}<span class="trend-latest">{{ $.PressureSparkLatest }}</span>{{ end }}
+                </div>
               </div>
+              {{ if $.HasPressureSpark }}
               <svg class="sparkline" viewBox="0 0 300 60" role="img">
                 <title>Pressure over the last 24 hours, latest {{ $.PressureSparkLatest }}</title>
+                <defs>
+                  <linearGradient id="pressure-spark-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="var(--pressure)" stop-opacity="0.24"></stop>
+                    <stop offset="100%" stop-color="var(--pressure)" stop-opacity="0"></stop>
+                  </linearGradient>
+                </defs>
+                <polygon fill="url(#pressure-spark-fill)" points="4.0,56.0 {{ $.PressureSparkPoints }} 296.0,56.0"></polygon>
                 <polyline class="spark-line spark-line-pressure" points="{{ $.PressureSparkPoints }}"></polyline>
               </svg>
               <div class="trend-minmax">
                 <span>Low {{ $.PressureSparkMin }}</span>
                 <span>High {{ $.PressureSparkMax }}</span>
               </div>
-            </div>
-            {{ end }}
-            {{ if $.HasPressureTrend }}
-            <div class="trend">
-              <div class="trend-header">
-                <h3 class="card-title">Pressure</h3>
-                <span class="section-subtitle">3 hour</span>
-              </div>
-              <p><span class="pressure-trend {{ $.PressureTrendClass }}">{{ $.PressureTrend }}</span></p>
+              {{ else }}
               <p class="section-subtitle">Trend from the last three hours of climate aggregates.</p>
+              {{ end }}
             </div>
             {{ end }}
           </div>
@@ -386,48 +391,6 @@
             </div>
           </div>
         </div>
-
-        <details class="diagnostics-panel">
-          <summary>Sensor Diagnostics &amp; Raw Telemetry</summary>
-          <div class="diagnostics-grid">
-            {{ if .LatestReading.HealthFaults }}
-            <div class="metric">
-              <span class="metric-label">Active Faults</span>
-              <span class="metric-value">
-                {{ range .LatestReading.HealthFaults }}<span class="warn-chip">{{ . }}</span>{{ end }}
-              </span>
-            </div>
-            {{ end }}
-            <div class="metric">
-              <span class="metric-label">Raw Wind Speed / Angle</span>
-              <span class="metric-value">{{ .LatestReading.RawWindSpeed }} / {{ .LatestReading.RawWindAngle }}</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">Anemometer Status / AGC</span>
-              <span class="metric-value">{{ .LatestReading.AnemoStatus }} ({{ .LatestReading.AnemoStatusLabel }}) / {{ .LatestReading.AnemoAGC }}{{ if .LatestReading.AnemoAGCOutOfRange }} <span class="warn-chip">AGC out of range</span>{{ end }} (var {{ .LatestReading.AnemoAGCVar }}{{ if .LatestReading.AnemoAGCVarHigh }} <span class="warn-chip">high</span>{{ end }})</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">Wind Vane Status / AGC</span>
-              <span class="metric-value">{{ .LatestReading.VaneStatus }} ({{ .LatestReading.VaneStatusLabel }}) / {{ .LatestReading.VaneAGC }}{{ if .LatestReading.VaneAGCOutOfRange }} <span class="warn-chip">AGC out of range</span>{{ end }} (var {{ .LatestReading.VaneAGCVar }}{{ if .LatestReading.VaneAGCVarHigh }} <span class="warn-chip">high</span>{{ end }})</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">Rain Meter Status / AGC</span>
-              <span class="metric-value">{{ .LatestReading.RainStatus }} ({{ .LatestReading.RainStatusLabel }}) / {{ .LatestReading.RainAGC }}{{ if .LatestReading.RainAGCOutOfRange }} <span class="warn-chip">AGC out of range</span>{{ end }} (var {{ .LatestReading.RainAGCVar }}{{ if .LatestReading.RainAGCVarHigh }} <span class="warn-chip">high</span>{{ end }})</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">CC1101 Link RX / ACK</span>
-              <span class="metric-value"><span title="Received signal strength / link quality">RX</span> {{ .LatestReading.RxRssi }} / {{ .LatestReading.RxLqi }} · <span class="visually-hidden">ACK </span>{{ .LatestReading.AckRssi }} / {{ .LatestReading.AckLqi }}</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">ESP32 Reset / Boots</span>
-              <span class="metric-value">{{ .LatestReading.ResetReason }} / {{ .LatestReading.BootCount }} boots{{ if .LatestReading.ResetReasonCrash }} <span class="warn-chip">crash streak</span>{{ end }}</span>
-            </div>
-            <div class="metric">
-              <span class="metric-label">Buffer Dropped</span>
-              <span class="metric-value">{{ .LatestReading.BufferDropped }}</span>
-            </div>
-          </div>
-        </details>
         {{ end }}
 
       {{ else if .NoNodes }}

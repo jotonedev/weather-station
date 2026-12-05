@@ -20,17 +20,15 @@ type ReadingView struct {
 	Pressure    string
 
 	// Derived comfort values
-	FeelsLike         string
-	DewPoint          string
-	PressureNeedleDeg float64
+	FeelsLike   string
+	DewPoint    string
+	HumidityPct float64
 
 	// Wind
 	WindSpeed       string
 	WindCardinal    string
 	WindRotationDeg int
 	HasWindAngle    bool
-	RawWindSpeed    string
-	RawWindAngle    string
 
 	// Air Quality
 	PM1_0           string
@@ -43,36 +41,6 @@ type ReadingView struct {
 	Rain1h   string
 	Rain24h  string
 	RainRate string
-
-	// Diagnostics
-	AnemoStatus        string
-	AnemoStatusLabel   string
-	AnemoAGC           string
-	AnemoAGCOutOfRange bool
-	AnemoAGCVar        string
-	AnemoAGCVarHigh    bool
-	VaneStatus         string
-	VaneStatusLabel    string
-	VaneAGC            string
-	VaneAGCOutOfRange  bool
-	VaneAGCVar         string
-	VaneAGCVarHigh     bool
-	RainStatus         string
-	RainStatusLabel    string
-	RainAGC            string
-	RainAGCOutOfRange  bool
-	RainAGCVar         string
-	RainAGCVarHigh     bool
-
-	// Link and system health
-	AckRssi          string
-	AckLqi           string
-	RxRssi           string
-	RxLqi            string
-	ResetReason      string
-	ResetReasonCrash bool
-	BootCount        string
-	BufferDropped    string
 }
 
 // ForecastItemView represents a single horizon forecast prediction for display.
@@ -89,15 +57,6 @@ type ForecastItemView struct {
 	Rainfall           string
 	RainProbability    string
 	RainProbabilityPct int
-
-	// Numeric temperatures for the daily range bar.
-	MinTempC     float64
-	MaxTempC     float64
-	HasTempRange bool
-	// Range bar position as percents of the widest day span.
-	TempMinPct   float64
-	TempMaxPct   float64
-	TempWidthPct float64
 }
 
 // DashboardData represents the weather data context retrieved from the database.
@@ -124,12 +83,13 @@ type DashboardData struct {
 	SunsetISO      string
 	IsNight        bool
 	HasSunTimes    bool
+	SunIsDay       bool
 	SunArcProgress float64
 	SunArcDotX     float64
 	SunArcDotY     float64
-	// SVG geometry shared by the widgets.
-	SunArc   string
-	GaugeArc string
+	// SVG geometry for the sun widget.
+	SunArc        string
+	SunElapsedArc string
 
 	// Today high and low from the daily forecast.
 	TodayHigh string

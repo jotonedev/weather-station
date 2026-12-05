@@ -117,35 +117,3 @@ func pressureTrend(buckets []*protodatabasev1.ClimateAggregate, now time.Time) (
 	delta = fmt.Sprintf("%+.1f hPa / %.0fh", change, spanHours)
 	return label, delta
 }
-
-// fillDailyTempBars computes each day's range bar position as percents of the
-// widest min-to-max span across the daily forecast.
-func fillDailyTempBars(daily []ForecastItemView) {
-	minV := math.Inf(1)
-	maxV := math.Inf(-1)
-	for i := range daily {
-		if !daily[i].HasTempRange {
-			continue
-		}
-		minV = math.Min(minV, daily[i].MinTempC)
-		maxV = math.Max(maxV, daily[i].MaxTempC)
-	}
-	if math.IsInf(minV, 1) {
-		return
-	}
-	span := maxV - minV
-	for i := range daily {
-		if !daily[i].HasTempRange {
-			continue
-		}
-		if span == 0 {
-			daily[i].TempMinPct = 0
-			daily[i].TempMaxPct = 100
-			daily[i].TempWidthPct = 100
-		} else {
-			daily[i].TempMinPct = 100 * (daily[i].MinTempC - minV) / span
-			daily[i].TempMaxPct = 100 * (daily[i].MaxTempC - minV) / span
-			daily[i].TempWidthPct = daily[i].TempMaxPct - daily[i].TempMinPct
-		}
-	}
-}

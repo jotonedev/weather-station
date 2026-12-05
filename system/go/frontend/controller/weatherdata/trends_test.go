@@ -1,7 +1,6 @@
 package weatherdata
 
 import (
-	"math"
 	"testing"
 	"time"
 
@@ -126,35 +125,5 @@ func TestPressureTrend(t *testing.T) {
 
 	if label, delta := pressureTrend(nil, now); label != "" || delta != "" {
 		t.Fatalf("empty buckets should produce no trend, got %q %q", label, delta)
-	}
-}
-
-func TestFillDailyTempBars(t *testing.T) {
-	daily := []ForecastItemView{
-		{MinTempC: 8, MaxTempC: 14, HasTempRange: true},
-		{MinTempC: 10, MaxTempC: 18, HasTempRange: true},
-		{MinTempC: 6, MaxTempC: 12, HasTempRange: true},
-		{MinTempC: 9, MaxTempC: 11, HasTempRange: false},
-	}
-	fillDailyTempBars(daily)
-
-	if math.Abs(daily[0].TempMinPct-16.67) > 0.01 || math.Abs(daily[0].TempMaxPct-66.67) > 0.01 || math.Abs(daily[0].TempWidthPct-50) > 0.01 {
-		t.Fatalf("day 0 bar = %+v, want 16.67..66.67 wide 50", daily[0])
-	}
-	if math.Abs(daily[1].TempMinPct-33.33) > 0.01 || daily[1].TempMaxPct != 100 {
-		t.Fatalf("day 1 bar = %+v, want 33.33..100", daily[1])
-	}
-	if daily[2].TempMinPct != 0 || math.Abs(daily[2].TempMaxPct-50) > 0.01 {
-		t.Fatalf("day 2 bar = %+v, want 0..50", daily[2])
-	}
-	if daily[3].HasTempRange {
-		t.Fatal("day without temperatures must stay out of the bar layout")
-	}
-
-	fillDailyTempBars(nil)
-	flat := []ForecastItemView{{MinTempC: 10, MaxTempC: 10, HasTempRange: true}}
-	fillDailyTempBars(flat)
-	if flat[0].TempMinPct != 0 || flat[0].TempMaxPct != 100 {
-		t.Fatalf("flat span should fill the track, got %+v", flat[0])
 	}
 }

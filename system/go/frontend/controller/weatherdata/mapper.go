@@ -69,95 +69,6 @@ func decodeHealthFlags(flags *int32) []string {
 	return faults
 }
 
-// AS5600 status code meanings match the control-node magnet diagnostics in
-// mcu/lib/AS5600/src/MagnetDiagnostics.h.
-const (
-	as5600StatusNoMagnet int32 = 0x00 // No magnet detected.
-	as5600StatusDetect   int32 = 0x20 // Magnet detected and in range.
-	as5600StatusHigh     int32 = 0x28 // Magnet detected but too strong.
-	as5600StatusLow      int32 = 0x30 // Magnet detected but too weak.
-	as5600StatusI2cError int32 = 0x80 // I2C read failed.
-	as5600StatusInvalid  int32 = 0xFF // No measurement yet.
-)
-
-// decodeAs5600Status returns a display label for an AS5600 magnet status code.
-func decodeAs5600Status(status *int32) string {
-	if status == nil {
-		return "Unknown"
-	}
-	switch *status {
-	case as5600StatusNoMagnet:
-		return "No Magnet"
-	case as5600StatusDetect:
-		return "OK"
-	case as5600StatusHigh:
-		return "Too Strong"
-	case as5600StatusLow:
-		return "Too Weak"
-	case as5600StatusI2cError:
-		return "I2C Error"
-	case as5600StatusInvalid:
-		return "Invalid"
-	default:
-		return "Unknown"
-	}
-}
-
-// as5600AGCMax33v is the top of the nominal AS5600 AGC window at 3.3V.
-const as5600AGCMax33v int32 = 128
-
-// agcOutOfWindow reports an AS5600 AGC value outside the nominal 3.3V bounds.
-func agcOutOfWindow(agc *int32) bool {
-	return agc != nil && *agc > as5600AGCMax33v
-}
-
-// agcVarianceHighThreshold mirrors the wobble check span of the anemometer
-// assembly tool in mcu/src/anemometer-test/main.cpp.
-const agcVarianceHighThreshold int32 = 20
-
-// agcVarianceHigh reports an AGC variance above the wobble threshold.
-func agcVarianceHigh(variance *int32) bool {
-	return variance != nil && *variance > agcVarianceHighThreshold
-}
-
-// resetReasonLabels maps the ESP32 esp_reset_reason_t enum values persisted as
-// reset_reason by the base-station firmware (mcu/lib/BootWatchdog) to labels.
-var resetReasonLabels = [...]string{
-	"Unknown",            // 0 ESP_RST_UNKNOWN
-	"Power On",           // 1 ESP_RST_POWERON
-	"External Pin",       // 2 ESP_RST_EXT
-	"Software Reset",     // 3 ESP_RST_SW
-	"Panic",              // 4 ESP_RST_PANIC
-	"Interrupt Watchdog", // 5 ESP_RST_INT_WDT
-	"Task Watchdog",      // 6 ESP_RST_TASK_WDT
-	"Watchdog",           // 7 ESP_RST_WDT
-	"Deep Sleep",         // 8 ESP_RST_DEEPSLEEP
-	"Brownout",           // 9 ESP_RST_BROWNOUT
-	"SDIO",               // 10 ESP_RST_SDIO
-	"USB",                // 11 ESP_RST_USB
-	"JTAG",               // 12 ESP_RST_JTAG
-	"EFuse",              // 13 ESP_RST_EFUSE
-	"Power Glitch",       // 14 ESP_RST_PWR_GLITCH
-	"CPU Lockup",         // 15 ESP_RST_CPU_LOCKUP
-}
-
-// crashResetReasons marks abnormal reset reasons that keep the firmware boot
-// counter growing, so boot_count reads as a crash streak.
-var crashResetReasons = map[int32]struct{}{
-	4: {}, 5: {}, 6: {}, 7: {}, 9: {}, 14: {}, 15: {},
-}
-
-// decodeResetReason returns the reset reason label and whether it signals a
-// crash. Codes come from the ESP-IDF esp_reset_reason_t enum.
-func decodeResetReason(reason *int32) (string, bool) {
-	if reason == nil || *reason < 0 || int(*reason) >= len(resetReasonLabels) {
-		return "Unknown", false
-	}
-	resetCode := *reason
-	_, crash := crashResetReasons[resetCode]
-	return resetReasonLabels[resetCode], crash
-}
-
 const (
 	// stationOnlineMaxAge is the newest reading age that keeps a station online.
 	stationOnlineMaxAge = 5 * time.Minute
@@ -400,7 +311,10 @@ func pbReadingToView(reading *protodatabasev1.Reading) ReadingView {
 	condIcon, condLabel := classifyWeatherCondition(rainIndicator)
 	windCardinal, windRot, hasWind := degreesToCardinal(reading.WindAngle)
 	aqLabel, aqLevel := classifyAirQuality(reading.Pm25, reading.Pm10)
-	resetReason, resetCrash := decodeResetReason(reading.ResetReason)
+	var humidityPct float64
+	if reading.Humidity != nil {
+		humidityPct = math.Max(0, math.Min(100, float64(*reading.Humidity)))
+	}
 
 	return ReadingView{
 		TimestampISO:   timestampISO,
@@ -412,16 +326,14 @@ func pbReadingToView(reading *protodatabasev1.Reading) ReadingView {
 		Humidity:    formatFloat(reading.Humidity, "%.1f", "%"),
 		Pressure:    formatFloat(reading.Pressure, "%.1f", "hPa"),
 
-		FeelsLike:         apparentTemperatureC(reading.Temperature, reading.Humidity, reading.WindSpeed),
-		DewPoint:          dewPointC(reading.Temperature, reading.Humidity),
-		PressureNeedleDeg: pressureNeedleDeg(reading.Pressure),
+		FeelsLike:   apparentTemperatureC(reading.Temperature, reading.Humidity, reading.WindSpeed),
+		DewPoint:    dewPointC(reading.Temperature, reading.Humidity),
+		HumidityPct: humidityPct,
 
 		WindSpeed:       formatWindSpeedKmH(reading.WindSpeed),
 		WindCardinal:    windCardinal,
 		WindRotationDeg: windRot,
 		HasWindAngle:    hasWind,
-		RawWindSpeed:    formatWindSpeedKmH(reading.RawWindSpeed),
-		RawWindAngle:    formatFloat(reading.RawWindAngle, "%.0f", "°"),
 
 		PM1_0:           formatInt(reading.Pm1, "µg/m³"),
 		PM2_5:           formatInt(reading.Pm25, "µg/m³"),
@@ -432,34 +344,6 @@ func pbReadingToView(reading *protodatabasev1.Reading) ReadingView {
 		Rain1h:   formatFloat(reading.Rain1H, "%.1f", "mm"),
 		Rain24h:  formatFloat(reading.Rain24H, "%.1f", "mm"),
 		RainRate: formatFloat(reading.RainRate, "%.1f", "mm/h"),
-
-		AnemoStatus:        formatInt(reading.AnemoStatus, ""),
-		AnemoStatusLabel:   decodeAs5600Status(reading.AnemoStatus),
-		AnemoAGC:           formatInt(reading.AnemoAgc, ""),
-		AnemoAGCOutOfRange: agcOutOfWindow(reading.AnemoAgc),
-		AnemoAGCVar:        formatInt(reading.AnemoAgcVariance, ""),
-		AnemoAGCVarHigh:    agcVarianceHigh(reading.AnemoAgcVariance),
-		VaneStatus:         formatInt(reading.VaneStatus, ""),
-		VaneStatusLabel:    decodeAs5600Status(reading.VaneStatus),
-		VaneAGC:            formatInt(reading.VaneAgc, ""),
-		VaneAGCOutOfRange:  agcOutOfWindow(reading.VaneAgc),
-		VaneAGCVar:         formatInt(reading.VaneAgcVariance, ""),
-		VaneAGCVarHigh:     agcVarianceHigh(reading.VaneAgcVariance),
-		RainStatus:         formatInt(reading.RainStatus, ""),
-		RainStatusLabel:    decodeAs5600Status(reading.RainStatus),
-		RainAGC:            formatInt(reading.RainAgc, ""),
-		RainAGCOutOfRange:  agcOutOfWindow(reading.RainAgc),
-		RainAGCVar:         formatInt(reading.RainAgcVariance, ""),
-		RainAGCVarHigh:     agcVarianceHigh(reading.RainAgcVariance),
-
-		AckRssi:          formatInt(reading.AckRssi, "dBm"),
-		AckLqi:           formatInt(reading.AckLqi, ""),
-		RxRssi:           formatInt(reading.RxRssi, "dBm"),
-		RxLqi:            formatInt(reading.RxLqi, ""),
-		ResetReason:      resetReason,
-		ResetReasonCrash: resetCrash,
-		BootCount:        formatInt(reading.BootCount, ""),
-		BufferDropped:    formatInt(reading.BufferDropped, ""),
 	}
 }
 
@@ -508,7 +392,6 @@ func pbDailyToView(pred *protodatabasev1.DailyPrediction) ForecastItemView {
 	probText, probPct := formatProbability(pred.RainProbability)
 
 	var minTemp, maxTemp string
-	hasRange := pred.MinTemperatureC != nil && pred.MaxTemperatureC != nil
 	if pred.MinTemperatureC != nil {
 		minTemp = formatFloat(pred.MinTemperatureC, "%.1f", "°C")
 	}
@@ -516,7 +399,7 @@ func pbDailyToView(pred *protodatabasev1.DailyPrediction) ForecastItemView {
 		maxTemp = formatFloat(pred.MaxTemperatureC, "%.1f", "°C")
 	}
 
-	view := ForecastItemView{
+	return ForecastItemView{
 		HorizonLabel:       horizonLabel,
 		TimeSubLabel:       subLabel,
 		TargetTimeISO:      targetTimeISO,
@@ -528,10 +411,4 @@ func pbDailyToView(pred *protodatabasev1.DailyPrediction) ForecastItemView {
 		RainProbability:    probText,
 		RainProbabilityPct: probPct,
 	}
-	if hasRange {
-		view.MinTempC = float64(*pred.MinTemperatureC)
-		view.MaxTempC = float64(*pred.MaxTemperatureC)
-		view.HasTempRange = true
-	}
-	return view
 }

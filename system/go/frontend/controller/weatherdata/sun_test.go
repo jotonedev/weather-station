@@ -187,6 +187,7 @@ func TestSunArcDot(t *testing.T) {
 		wantY    float64
 	}{
 		{"sunrise sits on the left end", 0, 10, 90},
+		{"quarter day sits at 45 degrees along the arc", 0.25, 100 - 90*math.Cos(math.Pi/4), 90 - 90*math.Sin(math.Pi/4)},
 		{"sunset sits on the right end", 1, 190, 90},
 		{"noon sits at the top", 0.5, 100, 0},
 		{"past sunset clamps to the right end", 1.4, 190, 90},
@@ -200,6 +201,20 @@ func TestSunArcDot(t *testing.T) {
 				t.Fatalf("sunArcDot(%v) = (%v, %v), want (%v, %v)", testCase.progress, x, y, testCase.wantX, testCase.wantY)
 			}
 		})
+	}
+}
+
+func TestSunElapsedPath(t *testing.T) {
+	if got := sunElapsedPath(100, 90, 90, 0); got != "" {
+		t.Fatalf("sunElapsedPath(0) = %q, want empty", got)
+	}
+	half := sunElapsedPath(100, 90, 90, 0.5)
+	if !strings.HasPrefix(half, "M 10.0 90.0") || !strings.HasSuffix(half, "100.0 0.0") {
+		t.Fatalf("sunElapsedPath(0.5) = %q, want start 10.0 90.0 and end 100.0 0.0", half)
+	}
+	full := sunElapsedPath(100, 90, 90, 1.0)
+	if !strings.HasPrefix(full, "M 10.0 90.0") || !strings.HasSuffix(full, "190.0 90.0") {
+		t.Fatalf("sunElapsedPath(1.0) = %q, want start 10.0 90.0 and end 190.0 90.0", full)
 	}
 }
 

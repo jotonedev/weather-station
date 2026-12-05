@@ -123,14 +123,38 @@ func sunEventUTCHour(lngHour, dayOfYear, cosHourAngle float64, sunrise bool) flo
 }
 
 // sunArcDot maps the fraction of the day elapsed between sunrise and sunset
-// to a point on a top semicircle arc drawn from left to right.
+// to a point on a top semicircle arc drawn at uniform angular speed from left
+// to right.
 func sunArcDot(progress float64) (x, y float64) {
 	progress = math.Max(0, math.Min(1, progress))
 	radius := 90.0
-	x = 10.0 + progress*180.0
-	dx := x - 100.0
-	y = 90.0 - math.Sqrt(radius*radius-dx*dx)
+	angle := math.Pi * (1.0 - progress)
+	x = 100.0 + radius*math.Cos(angle)
+	y = 90.0 - radius*math.Sin(angle)
 	return x, y
+}
+
+// sunElapsedPath returns an SVG path drawing the elapsed portion of a top
+// semicircle arc from left (sunrise) up to progress in [0, 1].
+func sunElapsedPath(cx, cy, radius, progress float64) string {
+	progress = math.Max(0, math.Min(1, progress))
+	if progress <= 0 {
+		return ""
+	}
+	segments := max(1, int(math.Ceil(24*progress)))
+	var b strings.Builder
+	for i := 0; i <= segments; i++ {
+		frac := progress * float64(i) / float64(segments)
+		angle := math.Pi * (1.0 - frac)
+		x := cx + radius*math.Cos(angle)
+		y := cy - radius*math.Sin(angle)
+		command := "L"
+		if i == 0 {
+			command = "M"
+		}
+		fmt.Fprintf(&b, "%s %.1f %.1f ", command, x, y)
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // semicirclePath returns an SVG path drawing a top semicircle with the given
