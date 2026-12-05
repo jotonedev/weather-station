@@ -8,8 +8,9 @@ import (
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 
+	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
-	"weather-station/frontend/gateway/database"
+	database "weather-station/frontend/gateway/database"
 
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
@@ -35,7 +36,7 @@ func TestRenderUnregisteredStations(t *testing.T) {
 
 	gateway, err := database.New(database.GatewayParams{
 		Logger:        zap.NewNop(),
-		Config:        database.Config{Address: "127.0.0.1:8090"},
+		Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 		ReadingClient: readingClient,
 		NodeClient:    nodeClient,
 	})
@@ -80,7 +81,7 @@ func TestRenderWithoutUnregisteredStations(t *testing.T) {
 
 	gateway, err := database.New(database.GatewayParams{
 		Logger:        zap.NewNop(),
-		Config:        database.Config{Address: "127.0.0.1:8090"},
+		Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 		ReadingClient: readingClient,
 		NodeClient:    nodeClient,
 	})

@@ -11,8 +11,9 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
+	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
-	"weather-station/data-ingest/gateway/database"
+	database "weather-station/data-ingest/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -106,7 +107,7 @@ func TestControllerStoreReading(t *testing.T) {
 
 			dbGateway, err := database.New(database.GatewayParams{
 				Logger: zap.NewNop(),
-				Config: database.Config{Address: "127.0.0.1:8090"},
+				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: mockClient,
 			})
 			if err != nil {
@@ -209,7 +210,7 @@ func TestControllerStoreReadings(t *testing.T) {
 
 			dbGateway, err := database.New(database.GatewayParams{
 				Logger: zap.NewNop(),
-				Config: database.Config{Address: "127.0.0.1:8090"},
+				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: mockClient,
 			})
 			if err != nil {
@@ -373,7 +374,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 
 			dbGateway, err := database.New(database.GatewayParams{
 				Logger: zap.NewNop(),
-				Config: database.Config{Address: "127.0.0.1:8090"},
+				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: mockClient,
 			})
 			if err != nil {
@@ -411,7 +412,7 @@ func TestControllerStoreReadingsRejectsOutOfRange(t *testing.T) {
 
 	dbGateway, err := database.New(database.GatewayParams{
 		Logger: zap.NewNop(),
-		Config: database.Config{Address: "127.0.0.1:8090"},
+		Config: commonDB.Config{Address: "127.0.0.1:8090"},
 		Client: mockClient,
 	})
 	if err != nil {

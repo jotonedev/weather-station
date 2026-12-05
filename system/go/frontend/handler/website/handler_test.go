@@ -10,10 +10,11 @@ import (
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 
+	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
 	homepage "weather-station/frontend/controller/homepage"
 	"weather-station/frontend/controller/weatherdata"
-	"weather-station/frontend/gateway/database"
+	database "weather-station/frontend/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -95,7 +96,7 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 
 			dbGateway, err := database.New(database.GatewayParams{
 				Logger:        zap.NewNop(),
-				Config:        database.Config{Address: "127.0.0.1:8090"},
+				Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient: mockClient,
 				NodeClient:    nodeClient,
 			})
