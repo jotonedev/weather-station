@@ -11,6 +11,8 @@ import (
 )
 
 // BatchSender abstracts periodic generation and transmission of synthetic readings.
+//
+//go:generate go run go.uber.org/mock/mockgen -source runner.go -destination ../internal/mocks/runner.go -package mocks -self_package weather-station/test-generator/internal/mocks
 type BatchSender interface {
 	Interval() time.Duration
 	GenerateAndSend(ctx context.Context) error
