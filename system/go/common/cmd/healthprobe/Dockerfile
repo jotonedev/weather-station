@@ -10,14 +10,18 @@ ARG TARGETARCH
 
 ENV GOWORK=off
 
-WORKDIR /workspace/go/common
-COPY go/common/go.mod go/common/go.sum ./
+WORKDIR /workspace
+COPY go/common/go.mod go/common/go.sum ./go/common/
+COPY proto/gen/go/go.mod proto/gen/go/go.sum ./proto/gen/go/
 
 RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
+    (cd proto/gen/go && go mod download) && \
+    (cd go/common && go mod download)
 
-COPY go/common/ ./
+COPY go/common/ ./go/common/
+COPY proto/gen/go/ ./proto/gen/go/
 
+WORKDIR /workspace/go/common
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
