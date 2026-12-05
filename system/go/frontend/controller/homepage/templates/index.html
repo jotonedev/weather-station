@@ -138,91 +138,54 @@
             </div>
           </div>
 
-          <div class="hero-widgets">
-            <div class="widget widget-compact">
-              <h3 class="widget-title">Wind</h3>
-              <div class="widget-body">
+          <div class="hero-pills">
+            <div class="hero-pill">
+              <span class="hero-pill-label">Humidity</span>
+              <span class="hero-pill-value">{{ .LatestReading.Humidity }}</span>
+            </div>
+            <div class="hero-pill">
+              <span class="hero-pill-label">Dew Point</span>
+              <span class="hero-pill-value">{{ .LatestReading.DewPoint }}</span>
+            </div>
+            <div class="hero-pill">
+              <span class="hero-pill-label">Wind</span>
+              <span class="hero-pill-value">
+                {{ .LatestReading.WindSpeed }}
                 {{ if .LatestReading.HasWindAngle }}
-                <svg class="widget-svg widget-compass" viewBox="0 0 120 120" role="img">
-                  <title>Wind from {{ .LatestReading.WindCardinal }} ({{ .LatestReading.WindRotationDeg }} degrees)</title>
-                  <circle class="compass-ring" cx="60" cy="60" r="54"></circle>
-                  <g class="compass-ticks">
-                    <line class="compass-tick" x1="60" y1="6" x2="60" y2="12"></line>
-                    <line class="compass-tick" x1="60" y1="108" x2="60" y2="114"></line>
-                    <line class="compass-tick" x1="6" y1="60" x2="12" y2="60"></line>
-                    <line class="compass-tick" x1="108" y1="60" x2="114" y2="60"></line>
-                  </g>
-                  <g class="compass-label-group">
-                    <text class="compass-label" x="60" y="22">N</text>
-                    <text class="compass-label" x="60" y="99">S</text>
-                    <text class="compass-label" x="19" y="60">W</text>
-                    <text class="compass-label" x="101" y="60">E</text>
-                  </g>
-                  <g class="compass-needle" transform="rotate({{ .LatestReading.WindRotationDeg }} 60 60)">
-                    <line class="compass-needle-line" x1="60" y1="60" x2="60" y2="16"></line>
-                    <circle class="compass-pivot" cx="60" cy="60" r="4"></circle>
-                  </g>
-                </svg>
+                <i class="wi wi-wind towards-{{ .LatestReading.WindRotationDeg }}-deg wind-arrow" aria-hidden="true"></i>
+                <span>{{ .LatestReading.WindCardinal }}</span>
+                <span class="visually-hidden">({{ .LatestReading.WindRotationDeg }} degrees)</span>
                 {{ end }}
-                <div class="widget-meta">
-                  <span class="widget-value">{{ .LatestReading.WindSpeed }}</span>
-                  <span class="widget-subvalue"><span class="visually-hidden">Direction </span>{{ .LatestReading.WindCardinal }}</span>
-                </div>
-              </div>
+              </span>
             </div>
-
-            <div class="widget widget-compact">
-              <h3 class="widget-title">Humidity</h3>
-              <div class="widget-body">
-                <svg class="widget-svg widget-humidity" viewBox="0 0 120 120" role="img">
-                  <title>Humidity {{ .LatestReading.Humidity }}</title>
-                  <defs>
-                    <clipPath id="humidity-droplet-clip">
-                      <path d="M60 14c-16 19-34 40-34 66a34 34 0 0 0 68 0c0-26-18-47-34-66Z"></path>
-                    </clipPath>
-                  </defs>
-                  <rect class="droplet-fill" x="24" y="14" width="72" height="100" clip-path="url(#humidity-droplet-clip)" style="transform: scaleY(calc({{ printf "%.1f" .LatestReading.HumidityPct }} / 100))"></rect>
-                  <path class="droplet" d="M60 14c-16 19-34 40-34 66a34 34 0 0 0 68 0c0-26-18-47-34-66Z"></path>
-                </svg>
-                <div class="widget-meta">
-                  <span class="widget-value">{{ .LatestReading.Humidity }}</span>
-                  <span class="widget-subvalue">Dew point <strong>{{ .LatestReading.DewPoint }}</strong></span>
-                </div>
-              </div>
+            <div class="hero-pill">
+              <span class="hero-pill-label">Rain Rate</span>
+              <span class="hero-pill-value">{{ .LatestReading.RainRate }}</span>
             </div>
-
+            <div class="hero-pill">
+              <span class="hero-pill-label">Air Quality</span>
+              <span class="hero-pill-value">
+                <span class="aq-badge aq-{{ $pm.AirQualityLevel }}">{{ $pm.AirQualityLabel }}</span>
+              </span>
+            </div>
             {{ if $.HasSunTimes }}
-            <div class="widget widget-compact">
-              <h3 class="widget-title">Sun</h3>
-              <div class="widget-body">
-                <svg class="widget-svg widget-sun" viewBox="0 -10 200 112" role="img">
-                  <title>Sunrise {{ $.Sunrise }}, sunset {{ $.Sunset }}{{ if not $.SunIsDay }}, currently night{{ end }}</title>
-                  <line class="sun-horizon" x1="4" y1="90" x2="196" y2="90"></line>
-                  <path class="sun-arc" d="{{ $.SunArc }}"></path>
-                  {{ if $.SunIsDay }}
-                  {{ if $.SunElapsedArc }}<path class="sun-arc-elapsed" d="{{ $.SunElapsedArc }}"></path>{{ end }}
-                  <circle class="sun-dot" cx="{{ printf "%.1f" $.SunArcDotX }}" cy="{{ printf "%.1f" $.SunArcDotY }}" r="7"></circle>
-                  {{ end }}
-                </svg>
-                <div class="widget-meta">
-                  {{ if not $.SunIsDay }}<span class="widget-badge-night">Night</span>{{ end }}
-                  <span class="widget-subvalue">Sunrise <strong><time datetime="{{ $.SunriseISO }}" data-time-format="time">{{ $.Sunrise }}</time></strong></span>
-                  <span class="widget-subvalue">Sunset <strong><time datetime="{{ $.SunsetISO }}" data-time-format="time">{{ $.Sunset }}</time></strong></span>
-                </div>
+            <div class="hero-pill">
+              <div class="hero-pill-head">
+                <span class="hero-pill-label">Sun</span>
+                {{ if not $.SunIsDay }}<span class="widget-badge-night">Night</span>{{ end }}
+              </div>
+              <div class="sun-times-row">
+                <span class="sun-time-item">
+                  <i class="wi wi-sunrise sun-icon" aria-hidden="true"></i>
+                  <span><strong><time datetime="{{ $.SunriseISO }}" data-time-format="time">{{ $.Sunrise }}</time></strong></span>
+                </span>
+                <span class="sun-time-item">
+                  <i class="wi wi-sunset sun-icon" aria-hidden="true"></i>
+                  <span><strong><time datetime="{{ $.SunsetISO }}" data-time-format="time">{{ $.Sunset }}</time></strong></span>
+                </span>
               </div>
             </div>
             {{ end }}
-
-            <div class="widget widget-compact widget-summary-pair">
-              <div class="summary-stat">
-                <h3 class="widget-title">Rain Rate</h3>
-                <span class="widget-value">{{ .LatestReading.RainRate }}</span>
-              </div>
-              <div class="summary-stat">
-                <h3 class="widget-title">Air Quality</h3>
-                <span class="widget-value"><span class="aq-badge aq-{{ $pm.AirQualityLevel }}">{{ $pm.AirQualityLabel }}</span></span>
-              </div>
-            </div>
           </div>
         </section>
         {{ end }}
