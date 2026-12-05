@@ -1,22 +1,20 @@
 #include "boot_watchdog.h"
 
 #include <Arduino.h>
-#include <BootWatchdog.h>
 #include <esp_pm.h>
 
 #include "constants.h"
 
-namespace {
-
-boot_watchdog::BootWatchdog s_watchdog({
-    NVS_NAMESPACE,
-    NVS_KEY_BOOTS,
-    NVS_KEY_LAST_ERR,
-    WATCHDOG_TIMEOUT_MS,
-    BOOT_CRASH_THRESHOLD,
-});
-
-} // namespace
+boot_watchdog::BootWatchdog& nodeWatchdog() {
+    static boot_watchdog::BootWatchdog s_watchdog({
+        .nvsNamespace = NVS_NAMESPACE,
+        .keyBoots = NVS_KEY_BOOTS,
+        .keyLastErr = NVS_KEY_LAST_ERR,
+        .watchdogTimeoutMs = WATCHDOG_TIMEOUT_MS,
+        .crashThreshold = BOOT_CRASH_THRESHOLD,
+    });
+    return s_watchdog;
+}
 
 void setupPowerManagement() {
     esp_pm_config_t pmConfig = {
@@ -36,35 +34,11 @@ void setupPowerManagement() {
     }
 }
 
-void setupWatchdog() {
-    s_watchdog.setupWatchdog();
-}
-
-void loadBootCounter() {
-    s_watchdog.loadBootCounter();
-}
-
-void markHealthyBoot() {
-    s_watchdog.markHealthyBoot();
-}
-
-void storeLastError(const char* tag) {
-    s_watchdog.storeLastError(tag);
-}
-
-uint32_t getBootCount() {
-    return s_watchdog.bootCount();
-}
-
-uint8_t getLastResetReason() {
-    return s_watchdog.lastResetReason();
-}
-
 bool tasksHealthy(uint32_t anemoHb, uint32_t vaneHb, uint32_t rainHb) {
     const boot_watchdog::TaskHeartbeat tasks[3] = {
-        {"Anemometer", "anemo_wdt", anemoHb},
-        {"WindVane", "vane_wdt", vaneHb},
-        {"RainMeter", "rain_wdt", rainHb},
+        {.name = "Anemometer", .errorTag = "anemo_wdt", .lastHeartbeatMs = anemoHb},
+        {.name = "WindVane", .errorTag = "vane_wdt", .lastHeartbeatMs = vaneHb},
+        {.name = "RainMeter", .errorTag = "rain_wdt", .lastHeartbeatMs = rainHb},
     };
-    return s_watchdog.tasksHealthy(tasks, 3);
+    return nodeWatchdog().tasksHealthy(tasks, 3);
 }

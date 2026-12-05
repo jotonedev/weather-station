@@ -43,18 +43,18 @@ void statusHeartbeatTask(void* param) {
         }
 
         BaseCounters snap = counters.snapshot();
-        int const len =
-            snprintf(payload, sizeof(payload),
-                     "{\"node_id\":\"%s\",\"boot_count\":%lu,\"reset_reason\":%u,"
-                     "\"radio_resyncs\":%lu,\"frames_invalid\":%lu,\"dropped\":%lu,"
-                     "\"buffer_dropped\":%lu,\"last_http_code\":%d,"
-                     "\"frames_missed\":%lu}",
-                     nodeId, static_cast<unsigned long>(getBootCount()), getLastResetReason(),
-                     static_cast<unsigned long>(snap.radioResyncs),
-                     static_cast<unsigned long>(snap.framesInvalid),
-                     static_cast<unsigned long>(snap.dropped),
-                     static_cast<unsigned long>(snap.bufferDropped), snap.lastHttpCode,
-                     static_cast<unsigned long>(framesMissed.load(std::memory_order_relaxed)));
+        int const len = snprintf(
+            payload, sizeof(payload),
+            "{\"node_id\":\"%s\",\"boot_count\":%lu,\"reset_reason\":%u,"
+            "\"radio_resyncs\":%lu,\"frames_invalid\":%lu,\"dropped\":%lu,"
+            "\"buffer_dropped\":%lu,\"last_http_code\":%d,"
+            "\"frames_missed\":%lu}",
+            nodeId, static_cast<unsigned long>(nodeWatchdog().bootCount()),
+            nodeWatchdog().lastResetReason(), static_cast<unsigned long>(snap.radioResyncs),
+            static_cast<unsigned long>(snap.framesInvalid),
+            static_cast<unsigned long>(snap.dropped),
+            static_cast<unsigned long>(snap.bufferDropped), snap.lastHttpCode,
+            static_cast<unsigned long>(framesMissed.load(std::memory_order_relaxed)));
         if (len <= 0 || static_cast<size_t>(len) >= sizeof(payload)) {
             Serial.println("[WARN] Status payload too large");
             delayWithHeartbeat(heartbeatMs, STATUS_HEARTBEAT_INTERVAL_MS);

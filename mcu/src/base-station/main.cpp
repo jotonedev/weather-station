@@ -98,7 +98,7 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     bool pushed = rtcOutbox.pushReading(entry, clockSynced, nowEpoch, evicted);
     countersNvs.incrementReceived(!pushed || evicted);
     countersNvs.setLastNodeHealth(data.health);
-    markHealthyBoot();
+    nodeWatchdog().markHealthyBoot();
 }
 
 void reinitRadio() {
@@ -109,10 +109,10 @@ void reinitRadio() {
     countersNvs.incrementRadioResyncs();
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio re-init failed, status %d\n", radioStatus);
-        storeLastError("radio_reinit");
+        nodeWatchdog().storeLastError("radio_reinit");
     } else if (arq.startReceiveData(weather::kBaseStationAddr) != ARQ::STATUS_OK) {
         Serial.println("[ERROR] Failed to restart receiving");
-        storeLastError("radio_rx");
+        nodeWatchdog().storeLastError("radio_rx");
     } else {
         Serial.println("[OK] Radio re-initialized and listening");
     }
@@ -129,8 +129,8 @@ void setup() {
     // Disable Bluetooth to save power and reduce 2.4 GHz coexistence interference.
     btStop();
 
-    setupWatchdog();
-    loadBootCounter();
+    nodeWatchdog().setupWatchdog();
+    nodeWatchdog().loadBootCounter();
 
     if (!sanitizeNodeId(NODE_ID, nodeId, sizeof(nodeId))) {
         snprintf(nodeId, sizeof(nodeId), "station");
@@ -152,12 +152,12 @@ void setup() {
     ARQ::Status radioStatus = arq.initializeCC1101();
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio initialization failed, status %d\n", radioStatus);
-        storeLastError("radio_init");
+        nodeWatchdog().storeLastError("radio_init");
     } else {
         Serial.println("[OK] Radio initialized");
         if (arq.startReceiveData(weather::kBaseStationAddr) != ARQ::STATUS_OK) {
             Serial.println("[ERROR] Failed to start receiving");
-            storeLastError("radio_rx");
+            nodeWatchdog().storeLastError("radio_rx");
         } else {
             Serial.println("[OK] Listening mode active");
         }
@@ -205,11 +205,11 @@ void loop() {
         Serial.printf(
             "[Diag] up=%lu boots=%lu outbox=%u rssi=%d lqi=%u state=%d resyncs=%lu http=%d | "
             "recv=%lu sent=%lu drop=%lu inv=%lu bufdrop=%lu missed=%lu\n",
-            now / 1000uL, static_cast<unsigned long>(getBootCount()), static_cast<unsigned>(queued),
-            arq.getLastRSSI(), arq.getLastLQI(), static_cast<int>(arq.getState()),
-            static_cast<unsigned long>(snap.radioResyncs), snap.lastHttpCode,
-            static_cast<unsigned long>(snap.received), static_cast<unsigned long>(snap.sent),
-            static_cast<unsigned long>(snap.dropped),
+            now / 1000uL, static_cast<unsigned long>(nodeWatchdog().bootCount()),
+            static_cast<unsigned>(queued), arq.getLastRSSI(), arq.getLastLQI(),
+            static_cast<int>(arq.getState()), static_cast<unsigned long>(snap.radioResyncs),
+            snap.lastHttpCode, static_cast<unsigned long>(snap.received),
+            static_cast<unsigned long>(snap.sent), static_cast<unsigned long>(snap.dropped),
             static_cast<unsigned long>(snap.framesInvalid),
             static_cast<unsigned long>(snap.bufferDropped),
             static_cast<unsigned long>(framesMissed.load(std::memory_order_relaxed)));

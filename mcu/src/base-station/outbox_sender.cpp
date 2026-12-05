@@ -107,7 +107,7 @@ void outboxSenderTask(void* param) {
             outbox.popCount(batchCount);
             counters.recordSent(static_cast<uint32_t>(batchCount), httpCode);
             retryIndex = 0;
-            markHealthyBoot();
+            nodeWatchdog().markHealthyBoot();
         } else if (isTransientHttpStatus(httpCode)) {
             counters.setLastHttpCode(httpCode);
             // Keep the batch buffered and retry with backoff.

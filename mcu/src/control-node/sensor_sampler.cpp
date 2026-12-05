@@ -141,10 +141,10 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
         healthFlags |= weather::kHealthFlagPmsError;
     }
 
-    const uint32_t boots = getBootCount();
+    const uint32_t boots = nodeWatchdog().bootCount();
     const bool hasAck = txLink.sentOk() > 0;
     reading.health.flags = healthFlags;
-    reading.health.resetReason = getLastResetReason();
+    reading.health.resetReason = nodeWatchdog().lastResetReason();
     reading.health.bootCount = (boots > 0xFFFFuL) ? 0xFFFFu : static_cast<uint16_t>(boots);
     reading.health.lastAckRssi = hasAck ? arq.getLastRSSI() : 0;
     reading.health.lastAckLqi = hasAck ? arq.getLastLQI() : weather::kInvalidLqi;

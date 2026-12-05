@@ -60,7 +60,7 @@ void reinitRadio() {
     txLink.noteRadioResync();
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio re-init failed, status %d\n", radioStatus);
-        storeLastError("radio_reinit");
+        nodeWatchdog().storeLastError("radio_reinit");
     } else {
         Serial.println("[OK] Radio re-initialized");
         arq.sleep();
@@ -81,8 +81,8 @@ void setup() {
 #endif
 
     setupPowerManagement();
-    setupWatchdog();
-    loadBootCounter();
+    nodeWatchdog().setupWatchdog();
+    nodeWatchdog().loadBootCounter();
 
     wireMutex = xSemaphoreCreateMutex();
     recoverI2cBusPins(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, true);
@@ -114,7 +114,7 @@ void setup() {
     ARQ::Status radioStatus = arq.initializeCC1101();
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio init failed, status %d\n", radioStatus);
-        storeLastError("radio_init");
+        nodeWatchdog().storeLastError("radio_init");
     } else {
         Serial.println("[OK] Radio initialized");
         arq.sleep();
@@ -123,7 +123,7 @@ void setup() {
 
 void printDiagnostics(uint32_t nowMs) {
     Serial.printf("[Diag] up=%lu boots=%lu txok=%lu txdrop=%lu resyncs=%lu state=%d rssi=%d\n",
-                  nowMs / 1000uL, getBootCount(), txLink.sentOk(), txLink.sentDropped(),
+                  nowMs / 1000uL, nodeWatchdog().bootCount(), txLink.sentOk(), txLink.sentDropped(),
                   txLink.radioResyncs(), static_cast<int>(arq.getState()), arq.getLastRSSI());
     Serial.printf("[Diag] anemo=%d vane=%d rain=%d aht=%d bmp=%d pmsState=%d\n",
                   anemometer.ready() ? 1 : 0, windVane.ready() ? 1 : 0, rainMeter.ready() ? 1 : 0,
@@ -154,7 +154,7 @@ void loop() {
             pms.markReportDelivered();
             pendingHasPms = false;
         }
-        markHealthyBoot();
+        nodeWatchdog().markHealthyBoot();
     } else if (txResult.dropped) {
         pendingHasPms = false;
         Serial.printf("[WARN] Reading dropped: %s\n",
