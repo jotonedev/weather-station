@@ -138,41 +138,8 @@
             </div>
           </div>
 
-          <div class="hero-pills">
-            <div class="hero-pill">
-              <span class="hero-pill-label">Humidity</span>
-              <span class="hero-pill-value">{{ .LatestReading.Humidity }}</span>
-            </div>
-            <div class="hero-pill">
-              <span class="hero-pill-label">Rain Rate</span>
-              <span class="hero-pill-value">{{ .LatestReading.RainRate }}</span>
-            </div>
-            <div class="hero-pill">
-              <span class="hero-pill-label">Wind</span>
-              <span class="hero-pill-value">
-                {{ .LatestReading.WindSpeed }}
-                {{ if .LatestReading.HasWindAngle }}
-                <i class="wi wi-wind towards-{{ .LatestReading.WindRotationDeg }}-deg wind-arrow" aria-hidden="true"></i>
-                <span>{{ .LatestReading.WindCardinal }}</span>
-                <span class="visually-hidden">({{ .LatestReading.WindRotationDeg }} degrees)</span>
-                {{ end }}
-              </span>
-            </div>
-            <div class="hero-pill">
-              <span class="hero-pill-label">Air Quality</span>
-              <span class="hero-pill-value">
-                <span class="aq-badge aq-{{ $pm.AirQualityLevel }}">{{ $pm.AirQualityLabel }}</span>
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <section class="section-card">
-          <div class="section-header">
-            <h2 class="section-title">Live Conditions</h2>
-          </div>
-          <div class="widget-grid">
-            <div class="widget">
+          <div class="hero-widgets">
+            <div class="widget widget-compact">
               <h3 class="widget-title">Wind</h3>
               <div class="widget-body">
                 {{ if .LatestReading.HasWindAngle }}
@@ -204,7 +171,7 @@
               </div>
             </div>
 
-            <div class="widget">
+            <div class="widget widget-compact">
               <h3 class="widget-title">Humidity</h3>
               <div class="widget-body">
                 <svg class="widget-svg widget-humidity" viewBox="0 0 120 120" role="img">
@@ -218,14 +185,14 @@
                   <path class="droplet" d="M60 14c-16 19-34 40-34 66a34 34 0 0 0 68 0c0-26-18-47-34-66Z"></path>
                 </svg>
                 <div class="widget-meta">
-                  <span class="widget-value widget-value-lg">{{ .LatestReading.Humidity }}</span>
+                  <span class="widget-value">{{ .LatestReading.Humidity }}</span>
                   <span class="widget-subvalue">Dew point <strong>{{ .LatestReading.DewPoint }}</strong></span>
                 </div>
               </div>
             </div>
 
             {{ if $.HasSunTimes }}
-            <div class="widget">
+            <div class="widget widget-compact">
               <h3 class="widget-title">Sun</h3>
               <div class="widget-body">
                 <svg class="widget-svg widget-sun" viewBox="0 -10 200 112" role="img">
@@ -245,6 +212,17 @@
               </div>
             </div>
             {{ end }}
+
+            <div class="widget widget-compact widget-summary-pair">
+              <div class="summary-stat">
+                <h3 class="widget-title">Rain Rate</h3>
+                <span class="widget-value">{{ .LatestReading.RainRate }}</span>
+              </div>
+              <div class="summary-stat">
+                <h3 class="widget-title">Air Quality</h3>
+                <span class="widget-value"><span class="aq-badge aq-{{ $pm.AirQualityLevel }}">{{ $pm.AirQualityLabel }}</span></span>
+              </div>
+            </div>
           </div>
         </section>
         {{ end }}
@@ -372,9 +350,6 @@
             <div class="card-header">
               <h3 class="card-title">Air Quality</h3>
             </div>
-            {{ if .LatestPM }}
-            <p class="section-subtitle">Latest PM sample: {{ if .LatestPM.TimestampISO }}<time datetime="{{ .LatestPM.TimestampISO }}" data-time-format="datetime">{{ .LatestPM.FormattedTime }}</time>{{ else }}{{ .LatestPM.FormattedTime }}{{ end }}</p>
-            {{ end }}
             <div class="metrics">
               <div class="metric">
                 <span class="metric-label">PM2.5</span>
