@@ -475,3 +475,29 @@ def test_server_idle_eviction_loop(caplog: pytest.LogCaptureFixture) -> None:
             server._idle_thread.join(timeout=1.0)
 
     assert any("idle model successfully evicted from memory" in record.message for record in caplog.records)
+
+
+def test_grpc_predict_hourly_weather_rejects_unrepresentable_issue_time(
+    grpc_service: inference_pb2_grpc.InferenceServiceStub,
+) -> None:
+    """Test_grpc_predict_hourly_weather_rejects_unrepresentable_issue_time maps overflow to INVALID_ARGUMENT."""
+    request = _build_hourly_request()
+    request.issue_time.seconds = 253402300800  # one second past year 9999
+
+    with pytest.raises(grpc.RpcError) as exc_info:
+        grpc_service.PredictHourlyWeather(request)
+
+    assert cast(grpc.Call, exc_info.value).code() == grpc.StatusCode.INVALID_ARGUMENT
+
+
+def test_grpc_predict_hourly_weather_rejects_unrepresentable_observation_time(
+    grpc_service: inference_pb2_grpc.InferenceServiceStub,
+) -> None:
+    """Test_grpc_predict_hourly_weather_rejects_unrepresentable_observation_time maps overflow to INVALID_ARGUMENT."""
+    request = _build_hourly_request()
+    request.history[0].timestamp.seconds = 253402300800
+
+    with pytest.raises(grpc.RpcError) as exc_info:
+        grpc_service.PredictHourlyWeather(request)
+
+    assert cast(grpc.Call, exc_info.value).code() == grpc.StatusCode.INVALID_ARGUMENT

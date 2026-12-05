@@ -76,62 +76,66 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
             return inference_pb2.PredictHourlyWeatherResponse()
 
         prediction_length = request.horizon_hours
-        issue_time_dt = floor_to_hour(request.issue_time.ToDatetime().replace(tzinfo=UTC))
-        aligned_issue_time = Timestamp()
-        aligned_issue_time.FromDatetime(issue_time_dt)
-
-        sorted_observations = sort_observations(request.history)
-        observation_df = extract_observation_dataframe(
-            sorted_observations,
-            step=timedelta(hours=1),
-            issue_time=issue_time_dt,
-        )
-
-        prepared = prepare_context_and_covariates(observation_df, is_daily=False)
-        past_timestamps = observation_df["timestamp"].tolist()
-        future_timestamps = generate_hourly_future_timestamps(issue_time_dt, prediction_length)
-        lat, lon, elev = _extract_location(request)
-
-        known_past = hourly_known_covariates(past_timestamps, latitude=lat, longitude=lon, elevation_m=elev)
-        known_future = hourly_known_covariates(future_timestamps, latitude=lat, longitude=lon, elevation_m=elev)
-        past_covariates = {**prepared.past_covariates, **known_past}
-
-        logger.info(
-            "hourly forecast node=%s context_steps=%d horizon=%d targets=%s past_covariates=%s known_covariates=%s",
-            request.node_id,
-            len(past_timestamps),
-            prediction_length,
-            prepared.target_columns,
-            list(prepared.past_covariates.keys()),
-            list(known_future.keys()),
-        )
-        self._warn_if_horizon_exceeds_cap(prediction_length)
-
         try:
+            issue_time_dt = floor_to_hour(request.issue_time.ToDatetime().replace(tzinfo=UTC))
+            aligned_issue_time = Timestamp()
+            aligned_issue_time.FromDatetime(issue_time_dt)
+
+            sorted_observations = sort_observations(request.history)
+            observation_df = extract_observation_dataframe(
+                sorted_observations,
+                step=timedelta(hours=1),
+                issue_time=issue_time_dt,
+            )
+
+            prepared = prepare_context_and_covariates(observation_df, is_daily=False)
+            past_timestamps = observation_df["timestamp"].tolist()
+            future_timestamps = generate_hourly_future_timestamps(issue_time_dt, prediction_length)
+            lat, lon, elev = _extract_location(request)
+
+            known_past = hourly_known_covariates(past_timestamps, latitude=lat, longitude=lon, elevation_m=elev)
+            known_future = hourly_known_covariates(future_timestamps, latitude=lat, longitude=lon, elevation_m=elev)
+            past_covariates = {**prepared.past_covariates, **known_past}
+
+            logger.info(
+                "hourly forecast node=%s context_steps=%d horizon=%d targets=%s past_covariates=%s known_covariates=%s",
+                request.node_id,
+                len(past_timestamps),
+                prediction_length,
+                prepared.target_columns,
+                list(prepared.past_covariates.keys()),
+                list(known_future.keys()),
+            )
+            self._warn_if_horizon_exceeds_cap(prediction_length)
+
             quantiles, quantile_levels = self.backend.predict(
                 target=prepared.target,
                 past_covariates=past_covariates,
                 future_covariates=known_future,
                 prediction_length=prediction_length,
             )
+
+            predictions = format_hourly_predictions(
+                node_id=request.node_id,
+                issue_time=aligned_issue_time,
+                horizon_hours=prediction_length,
+                quantiles=quantiles,
+                target_columns=prepared.target_columns,
+                quantile_levels=quantile_levels,
+            )
+
+            now = datetime.now(UTC)
+            computed_at = Timestamp()
+            computed_at.FromDatetime(now)
+        except ValidationError as validation_err:
+            context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+            context.set_details(str(validation_err))
+            return inference_pb2.PredictHourlyWeatherResponse()
         except Exception as inference_err:
             logger.exception("inference execution failed")
             context.set_code(grpc.StatusCode.INTERNAL)
             context.set_details(f"inference execution failed: {inference_err}")
             return inference_pb2.PredictHourlyWeatherResponse()
-
-        predictions = format_hourly_predictions(
-            node_id=request.node_id,
-            issue_time=aligned_issue_time,
-            horizon_hours=prediction_length,
-            quantiles=quantiles,
-            target_columns=prepared.target_columns,
-            quantile_levels=quantile_levels,
-        )
-
-        now = datetime.now(UTC)
-        computed_at = Timestamp()
-        computed_at.FromDatetime(now)
 
         return inference_pb2.PredictHourlyWeatherResponse(
             predictions=predictions,
@@ -151,89 +155,93 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
             context.set_details(str(validation_err))
             return inference_pb2.PredictDailyWeatherResponse()
 
-        issue_time_dt = floor_to_hour(request.issue_time.ToDatetime().replace(tzinfo=UTC))
-        aligned_issue_time = Timestamp()
-        aligned_issue_time.FromDatetime(issue_time_dt)
-
-        grid_issue_dt, prediction_length, eod_step_indices = compute_daily_substep_plan(
-            issue_time_dt,
-            request.horizon_days,
-            DAILY_BUCKET_STEP,
-        )
-
-        sorted_observations = sort_observations(request.history)
-        observation_df = extract_observation_dataframe(
-            sorted_observations,
-            step=DAILY_BUCKET_STEP,
-            issue_time=grid_issue_dt,
-        )
-
-        prepared = prepare_context_and_covariates(
-            observation_df,
-            is_daily=True,
-            steps_per_day=DAILY_BUCKETS_PER_DAY,
-        )
-        past_timestamps = observation_df["timestamp"].tolist()
-        future_timestamps = generate_step_future_timestamps(grid_issue_dt, prediction_length, DAILY_BUCKET_STEP)
-        lat, lon, elev = _extract_location(request)
-
-        known_past = hourly_known_covariates(
-            past_timestamps,
-            latitude=lat,
-            longitude=lon,
-            elevation_m=elev,
-            step=DAILY_BUCKET_STEP,
-        )
-        known_future = hourly_known_covariates(
-            future_timestamps,
-            latitude=lat,
-            longitude=lon,
-            elevation_m=elev,
-            step=DAILY_BUCKET_STEP,
-        )
-        past_covariates = {**prepared.past_covariates, **known_past}
-
-        logger.info(
-            "daily forecast node=%s context_steps=%d horizon_days=%d substep_horizon=%d "
-            "targets=%s past_covariates=%s known_covariates=%s",
-            request.node_id,
-            len(past_timestamps),
-            request.horizon_days,
-            prediction_length,
-            prepared.target_columns,
-            list(prepared.past_covariates.keys()),
-            list(known_future.keys()),
-        )
-        self._warn_if_horizon_exceeds_cap(prediction_length)
-
         try:
+            issue_time_dt = floor_to_hour(request.issue_time.ToDatetime().replace(tzinfo=UTC))
+            aligned_issue_time = Timestamp()
+            aligned_issue_time.FromDatetime(issue_time_dt)
+
+            grid_issue_dt, prediction_length, eod_step_indices = compute_daily_substep_plan(
+                issue_time_dt,
+                request.horizon_days,
+                DAILY_BUCKET_STEP,
+            )
+
+            sorted_observations = sort_observations(request.history)
+            observation_df = extract_observation_dataframe(
+                sorted_observations,
+                step=DAILY_BUCKET_STEP,
+                issue_time=grid_issue_dt,
+            )
+
+            prepared = prepare_context_and_covariates(
+                observation_df,
+                is_daily=True,
+                steps_per_day=DAILY_BUCKETS_PER_DAY,
+            )
+            past_timestamps = observation_df["timestamp"].tolist()
+            future_timestamps = generate_step_future_timestamps(grid_issue_dt, prediction_length, DAILY_BUCKET_STEP)
+            lat, lon, elev = _extract_location(request)
+
+            known_past = hourly_known_covariates(
+                past_timestamps,
+                latitude=lat,
+                longitude=lon,
+                elevation_m=elev,
+                step=DAILY_BUCKET_STEP,
+            )
+            known_future = hourly_known_covariates(
+                future_timestamps,
+                latitude=lat,
+                longitude=lon,
+                elevation_m=elev,
+                step=DAILY_BUCKET_STEP,
+            )
+            past_covariates = {**prepared.past_covariates, **known_past}
+
+            logger.info(
+                "daily forecast node=%s context_steps=%d horizon_days=%d substep_horizon=%d "
+                "targets=%s past_covariates=%s known_covariates=%s",
+                request.node_id,
+                len(past_timestamps),
+                request.horizon_days,
+                prediction_length,
+                prepared.target_columns,
+                list(prepared.past_covariates.keys()),
+                list(known_future.keys()),
+            )
+            self._warn_if_horizon_exceeds_cap(prediction_length)
+
             quantiles, quantile_levels = self.backend.predict(
                 target=prepared.target,
                 past_covariates=past_covariates,
                 future_covariates=known_future,
                 prediction_length=prediction_length,
             )
+
+            valid_eod = [idx for idx in eod_step_indices if idx < quantiles.shape[1]]
+            daily_quantiles = quantiles[:, valid_eod, :]
+
+            predictions = format_daily_predictions(
+                node_id=request.node_id,
+                issue_time=aligned_issue_time,
+                horizon_days=request.horizon_days,
+                quantiles=daily_quantiles,
+                target_columns=prepared.target_columns,
+                quantile_levels=quantile_levels,
+            )
+
+            now = datetime.now(UTC)
+            computed_at = Timestamp()
+            computed_at.FromDatetime(now)
+        except ValidationError as validation_err:
+            context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+            context.set_details(str(validation_err))
+            return inference_pb2.PredictDailyWeatherResponse()
         except Exception as inference_err:
             logger.exception("inference execution failed")
             context.set_code(grpc.StatusCode.INTERNAL)
             context.set_details(f"inference execution failed: {inference_err}")
             return inference_pb2.PredictDailyWeatherResponse()
-
-        valid_eod = [idx for idx in eod_step_indices if idx < quantiles.shape[1]]
-        daily_quantiles = quantiles[:, valid_eod, :]
-
-        predictions = format_daily_predictions(
-            node_id=request.node_id,
-            issue_time=aligned_issue_time,
-            horizon_days=request.horizon_days,
-            quantiles=daily_quantiles,
-            target_columns=prepared.target_columns,
-            quantile_levels=quantile_levels,
-        )
-
-        now = datetime.now(UTC)
-        computed_at = Timestamp()
-        computed_at.FromDatetime(now)
 
         return inference_pb2.PredictDailyWeatherResponse(
             predictions=predictions,

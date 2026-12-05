@@ -415,3 +415,21 @@ def test_validate_request_early_outage_multi_gap_and_unrecoverable() -> None:
                 history=unrecoverable_observations,
             )
         )
+
+
+def test_validator_rejects_unrepresentable_issue_time() -> None:
+    """Test_validator_rejects_unrepresentable_issue_time bounds issue_time to the protobuf range."""
+    request = create_valid_hourly_request()
+    request.issue_time.seconds = 253402300800  # one second past year 9999
+
+    with pytest.raises(ValidationError):
+        validate_hourly_request(request)
+
+
+def test_validator_rejects_unrepresentable_observation_time() -> None:
+    """Test_validator_rejects_unrepresentable_observation_time bounds history timestamps."""
+    request = create_valid_hourly_request()
+    request.history[0].timestamp.seconds = 253402300800
+
+    with pytest.raises(ValidationError):
+        validate_hourly_request(request)

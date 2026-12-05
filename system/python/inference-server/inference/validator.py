@@ -9,6 +9,9 @@ from weather.inference.v1.inference_pb2 import (
 MAX_MISSING_RATIO = 0.50
 HOURLY_STEP_SECONDS = 3600
 DAILY_STEP_SECONDS = 10800
+# Protobuf timestamps represent years 1..9999; larger seconds values cannot
+# convert with google.protobuf and would surface as broken requests.
+MAX_TIMESTAMP_SECONDS = 253402300799
 HOURLY_REQUIRED_FIELDS: tuple[str, ...] = ("temperature_c", "humidity_pct")
 DAILY_REQUIRED_FIELDS: tuple[str, ...] = (
     "min_temperature_c",
@@ -122,6 +125,13 @@ def _deduplicate_completed_history(
     return list(deduped_by_bucket.values())
 
 
+def _validate_history_timestamps(request: PredictHourlyWeatherRequest | PredictDailyWeatherRequest) -> None:
+    """_validate_history_timestamps bounds observation timestamps to the protobuf range."""
+    for obs in request.history:
+        if obs.timestamp.seconds > MAX_TIMESTAMP_SECONDS:
+            raise ValidationError("observation timestamp is out of the representable range")
+
+
 def _validate_common_request(
     request: PredictHourlyWeatherRequest | PredictDailyWeatherRequest,
     step_seconds: int = HOURLY_STEP_SECONDS,
@@ -132,9 +142,13 @@ def _validate_common_request(
 
     if not request.HasField("issue_time") or request.issue_time.seconds <= 0:
         raise ValidationError("valid issue_time is required")
+    if request.issue_time.seconds > MAX_TIMESTAMP_SECONDS:
+        raise ValidationError("issue_time is out of the representable range")
 
     if len(request.history) == 0:
         raise ValidationError("history observations cannot be empty")
+
+    _validate_history_timestamps(request)
 
     sorted_history = sorted(
         request.history,
