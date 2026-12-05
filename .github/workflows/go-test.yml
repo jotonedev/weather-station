@@ -47,6 +47,11 @@ jobs:
       - name: Run go vet
         run: go vet ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
 
+      - name: Check generated mocks are up to date
+        run: |
+          go generate ./go/common/... ./go/inference-job/... ./go/test-generator/...
+          git diff --exit-code
+
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:

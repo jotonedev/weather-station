@@ -102,4 +102,5 @@
 
 - Write Go tests as table-driven tests, a slice of `{name, input, want}` cases run as `t.Run` subtests in a loop. One `TestXxx` per unit, cases (happy path, edge cases, invalid input) as rows, not separate `TestXxxYyy` functions.
 - Set per-case env with `t.Setenv`, assert `wantErr` cases with `t.Fatal` on missing error.
-- Use `go.uber.org/mock/gomock` (`mockgen`) for mocking interfaces in new tests, and do not add hand-rolled mocks with function fields. Existing test doubles are exempt.
+- Use `go.uber.org/mock/gomock` (`mockgen`) for mocking interfaces. Tests use generated mocks only, never hand-rolled mocks with function fields. Real-behavior harnesses in tests (in-process servers, DI lifecycle fakes, plain handler stubs) may be written by hand since they are not mocks.
+- Regenerate mocks after changing a mocked interface with `go generate ./...` from the owning module, and keep the `//go:generate` directive up to date.
