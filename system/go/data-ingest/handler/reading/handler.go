@@ -1,7 +1,6 @@
 package reading
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -9,8 +8,8 @@ import (
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	commonhttp "weather-station/common/server/http"
 	"weather-station/data-ingest/controller/weatherstation"
-	"weather-station/data-ingest/handler/bodylimit"
 )
 
 // Handler handles incoming HTTP requests for weather readings.
@@ -43,11 +42,10 @@ func (*Handler) Pattern() string {
 	return "/reading"
 }
 
-// maxReadingBodyBytes bounds a single reading request body.
-const maxReadingBodyBytes = 64 << 10
-
-// maxBatchBodyBytes bounds a batch readings request body.
-const maxBatchBodyBytes = 1 << 20
+// MaxBodyBytes returns the maximum allowed request body size for a single reading.
+func (*Handler) MaxBodyBytes() int64 {
+	return 64 << 10
+}
 
 // ServeHTTP parses incoming weather readings and forwards them to the controller.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -60,15 +58,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxReadingBodyBytes)
-
 	var reading weatherstation.Reading
-	if err := json.NewDecoder(r.Body).Decode(&reading); err != nil {
-		if bodylimit.IsBodyTooLarge(err) {
-			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "invalid json payload", http.StatusBadRequest)
+	if err := commonhttp.DecodeJSON(r, &reading); err != nil {
+		commonhttp.WriteError(w, err)
 		return
 	}
 

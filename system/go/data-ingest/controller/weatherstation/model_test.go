@@ -145,6 +145,13 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 			},
 		},
 		{
+			name:    "boolean health fields map into HealthFlags bitmask",
+			payload: `{"node_id":"station-bool","aht_ok":true,"bmp_ok":false,"rain_calibrated":true,"rain_jammed":false,"pms_timeout":true,"pms_error":false}`,
+			check: func(t *testing.T, reading Reading) {
+				assertReadingInt32Ptr(t, "HealthFlags", reading.HealthFlags, 0x15)
+			},
+		},
+		{
 			name: "primary keys including zero values take precedence over alias keys",
 			payload: `{
 				"node_id": "station-precedence",

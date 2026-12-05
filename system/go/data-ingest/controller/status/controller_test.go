@@ -68,3 +68,53 @@ func TestStoreKeepsLatestHeartbeatPerNode(t *testing.T) {
 		t.Fatalf("stored BootCount = %v, want latest %d", snapshot[0].BootCount, second)
 	}
 }
+
+func TestStoreCopiesPointerValues(t *testing.T) {
+	store := NewStore()
+	bootCount := int32(10)
+	store.Update(Heartbeat{NodeID: "n1", BootCount: &bootCount})
+
+	// Mutating caller's pointer must not affect the stored value.
+	bootCount = 99
+
+	snap1 := store.Snapshot()
+	if len(snap1) != 1 || *snap1[0].BootCount != 10 {
+		t.Fatalf("stored BootCount = %v, want 10", snap1[0].BootCount)
+	}
+
+	// Mutating snapshot's pointer must not affect subsequent snapshots.
+	*snap1[0].BootCount = 77
+	snap2 := store.Snapshot()
+	if *snap2[0].BootCount != 10 {
+		t.Fatalf("stored BootCount after snapshot mutation = %d, want 10", *snap2[0].BootCount)
+	}
+}
+
+func TestStoreEvictsByMaxEntriesAndTTL(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	store := NewStoreWithLimits(2, time.Minute, func() time.Time { return now })
+
+	store.Update(Heartbeat{NodeID: "n1", ReceivedAt: now})
+	store.Update(Heartbeat{NodeID: "n2", ReceivedAt: now.Add(10 * time.Second)})
+	// Inserting n3 should evict n1 (oldest).
+	store.Update(Heartbeat{NodeID: "n3", ReceivedAt: now.Add(20 * time.Second)})
+
+	snap := store.Snapshot()
+	if len(snap) != 2 {
+		t.Fatalf("Snapshot() length = %d, want 2", len(snap))
+	}
+	seen := map[string]bool{}
+	for _, hb := range snap {
+		seen[hb.NodeID] = true
+	}
+	if seen["n1"] || !seen["n2"] || !seen["n3"] {
+		t.Fatalf("unexpected nodes after cap eviction: %v", seen)
+	}
+
+	// Advance clock past n2's TTL (now+10s + 60s = now+70s), before n3's TTL (now+80s).
+	now = now.Add(75 * time.Second)
+	snap = store.Snapshot()
+	if len(snap) != 1 || snap[0].NodeID != "n3" {
+		t.Fatalf("Snapshot() after TTL = %v, want only n3", snap)
+	}
+}

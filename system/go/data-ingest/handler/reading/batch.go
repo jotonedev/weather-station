@@ -4,15 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	commonhttp "weather-station/common/server/http"
 	"weather-station/data-ingest/controller/weatherstation"
-	"weather-station/data-ingest/handler/bodylimit"
 )
 
 // BatchHandler handles incoming HTTP requests containing multiple weather readings.
@@ -45,6 +44,11 @@ func (*BatchHandler) Pattern() string {
 	return "/readings"
 }
 
+// MaxBodyBytes returns the maximum allowed request body size for a batch of readings.
+func (*BatchHandler) MaxBodyBytes() int64 {
+	return 1 << 20
+}
+
 // ServeHTTP parses a batch of weather readings and forwards them to the controller.
 func (h *BatchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -56,15 +60,9 @@ func (h *BatchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxBatchBodyBytes)
-
-	bodyBytes, err := io.ReadAll(r.Body)
+	bodyBytes, err := commonhttp.ReadBody(r)
 	if err != nil {
-		if bodylimit.IsBodyTooLarge(err) {
-			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "failed to read body", http.StatusBadRequest)
+		commonhttp.WriteError(w, err)
 		return
 	}
 

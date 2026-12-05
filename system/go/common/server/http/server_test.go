@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -168,6 +169,63 @@ func TestHTTPServerLifecycle(t *testing.T) {
 			if closedResp, err := client.Get(targetURL); err == nil {
 				_ = closedResp.Body.Close()
 				t.Fatal("Get() after stop want error, got nil")
+			}
+		})
+	}
+}
+
+type bodyLimitedTestRoute struct {
+	pattern  string
+	maxBytes int64
+	decode   bool
+}
+
+func (r *bodyLimitedTestRoute) Pattern() string { return r.pattern }
+func (r *bodyLimitedTestRoute) MaxBodyBytes() int64 {
+	return r.maxBytes
+}
+func (r *bodyLimitedTestRoute) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if r.decode {
+		var dst map[string]any
+		if err := DecodeJSON(req, &dst); err != nil {
+			WriteError(w, err)
+			return
+		}
+	} else {
+		if _, err := ReadBody(req); err != nil {
+			WriteError(w, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func TestBodyLimitedRouteAndErrors(t *testing.T) {
+	mux := NewHTTPMux([]Route{
+		&bodyLimitedTestRoute{pattern: "/read", maxBytes: 8, decode: false},
+		&bodyLimitedTestRoute{pattern: "/json", maxBytes: 16, decode: true},
+	})
+
+	testCases := []struct {
+		name       string
+		path       string
+		body       string
+		wantStatus int
+	}{
+		{name: "read within limit", path: "/read", body: "12345678", wantStatus: http.StatusOK},
+		{name: "read exceeds limit", path: "/read", body: strings.Repeat("a", 9), wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "json within limit", path: "/json", body: `{"a":1}`, wantStatus: http.StatusOK},
+		{name: "json exceeds limit", path: "/json", body: `{"a":"` + strings.Repeat("b", 20) + `"}`, wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "json invalid", path: "/json", body: `{bad`, wantStatus: http.StatusBadRequest},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
 			}
 		})
 	}

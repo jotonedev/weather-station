@@ -14,6 +14,7 @@ import (
 
 	"weather-station/common/auth/basic"
 	"weather-station/common/mocks"
+	commonhttp "weather-station/common/server/http"
 	"weather-station/data-ingest/controller/weatherstation"
 	"weather-station/data-ingest/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
@@ -237,7 +238,7 @@ func TestBatchHandlerServeHTTP(t *testing.T) {
 			}
 			recorder := httptest.NewRecorder()
 
-			handler.ServeHTTP(recorder, request)
+			commonhttp.NewHTTPMux([]commonhttp.Route{handler}).ServeHTTP(recorder, request)
 
 			if recorder.Code != testCase.wantStatusCode {
 				t.Fatalf("ServeHTTP() status = %d, want %d", recorder.Code, testCase.wantStatusCode)

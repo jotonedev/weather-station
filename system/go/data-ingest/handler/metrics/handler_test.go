@@ -14,11 +14,11 @@ import (
 )
 
 func TestHandlerServeHTTP(t *testing.T) {
-	store := status.NewStore()
+	receivedAt := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
+	store := status.NewStoreWithLimits(256, 24*time.Hour, func() time.Time { return receivedAt })
 	bootCount := int32(12)
 	radioResyncs := int32(1)
 	bufferDropped := int32(0)
-	receivedAt := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 	// The node id contains a quote and a backslash to exercise label escaping.
 	nodeID := "station \"alpha\"\\beta"
 

@@ -23,43 +23,43 @@ var (
 
 // ReadingPayload represents a synthetic sensor reading sent to data-ingest.
 type ReadingPayload struct {
-	NodeID           string    `json:"node_id" yaml:"node_id"`
-	Timestamp        time.Time `json:"timestamp" yaml:"timestamp"`
-	WindSpeed        float32   `json:"wind_speed" yaml:"wind_speed"`
-	WindAngle        float32   `json:"wind_angle" yaml:"wind_angle"`
-	RawWindSpeed     float32   `json:"raw_wind_speed" yaml:"raw_wind_speed"`
-	RawWindAngle     float32   `json:"raw_wind_angle" yaml:"raw_wind_angle"`
-	Temperature      float32   `json:"temperature" yaml:"temperature"`
-	Humidity         float32   `json:"humidity" yaml:"humidity"`
-	Pressure         float32   `json:"pressure" yaml:"pressure"`
-	Rain1h           float32   `json:"rain_1h" yaml:"rain_1h"`
-	Rain24h          float32   `json:"rain_24h" yaml:"rain_24h"`
-	RainRate         float32   `json:"rain_rate" yaml:"rain_rate"`
-	PM1_0            int32     `json:"pm1_0" yaml:"pm1_0"`
-	PM2_5            int32     `json:"pm2_5" yaml:"pm2_5"`
-	PM10_0           int32     `json:"pm10_0" yaml:"pm10_0"`
-	AnemoStatus      int32     `json:"anemo_status" yaml:"anemo_status"`
-	AnemoAGC         int32     `json:"anemo_agc" yaml:"anemo_agc"`
-	AnemoAGCVariance int32     `json:"anemo_agc_variance" yaml:"anemo_agc_variance"`
-	VaneStatus       int32     `json:"vane_status" yaml:"vane_status"`
-	VaneAGC          int32     `json:"vane_agc" yaml:"vane_agc"`
-	VaneAGCVariance  int32     `json:"vane_agc_variance" yaml:"vane_agc_variance"`
-	RainStatus       int32     `json:"rain_status" yaml:"rain_status"`
-	RainAGC          int32     `json:"rain_agc" yaml:"rain_agc"`
-	RainAGCVariance  int32     `json:"rain_agc_variance" yaml:"rain_agc_variance"`
-	HealthFlags      int32     `json:"health_flags" yaml:"health_flags"`
-	ResetReason      int32     `json:"reset_reason" yaml:"reset_reason"`
-	BootCount        int32     `json:"boot_count" yaml:"boot_count"`
-	AckRSSI          int32     `json:"ack_rssi" yaml:"ack_rssi"`
-	AckLQI           int32     `json:"ack_lqi" yaml:"ack_lqi"`
-	RxRSSI           int32     `json:"rx_rssi" yaml:"rx_rssi"`
-	RxLQI            int32     `json:"rx_lqi" yaml:"rx_lqi"`
-	BufferDropped    int32     `json:"buffer_dropped" yaml:"buffer_dropped"`
+	NodeID           string    `json:"node_id"`
+	Timestamp        time.Time `json:"timestamp"`
+	WindSpeed        float32   `json:"wind_speed"`
+	WindAngle        float32   `json:"wind_angle"`
+	RawWindSpeed     float32   `json:"raw_wind_speed"`
+	RawWindAngle     float32   `json:"raw_wind_angle"`
+	Temperature      float32   `json:"temperature"`
+	Humidity         float32   `json:"humidity"`
+	Pressure         float32   `json:"pressure"`
+	Rain1h           float32   `json:"rain_1h"`
+	Rain24h          float32   `json:"rain_24h"`
+	RainRate         float32   `json:"rain_rate"`
+	PM1_0            int32     `json:"pm1_0"`
+	PM2_5            int32     `json:"pm2_5"`
+	PM10_0           int32     `json:"pm10_0"`
+	AnemoStatus      int32     `json:"anemo_status"`
+	AnemoAGC         int32     `json:"anemo_agc"`
+	AnemoAGCVariance int32     `json:"anemo_agc_variance"`
+	VaneStatus       int32     `json:"vane_status"`
+	VaneAGC          int32     `json:"vane_agc"`
+	VaneAGCVariance  int32     `json:"vane_agc_variance"`
+	RainStatus       int32     `json:"rain_status"`
+	RainAGC          int32     `json:"rain_agc"`
+	RainAGCVariance  int32     `json:"rain_agc_variance"`
+	HealthFlags      int32     `json:"health_flags"`
+	ResetReason      int32     `json:"reset_reason"`
+	BootCount        int32     `json:"boot_count"`
+	AckRSSI          int32     `json:"ack_rssi"`
+	AckLQI           int32     `json:"ack_lqi"`
+	RxRSSI           int32     `json:"rx_rssi"`
+	RxLQI            int32     `json:"rx_lqi"`
+	BufferDropped    int32     `json:"buffer_dropped"`
 }
 
 // batchRequest wraps a slice of readings for the /readings endpoint.
 type batchRequest struct {
-	Readings []ReadingPayload `json:"readings" yaml:"readings"`
+	Readings []ReadingPayload `json:"readings"`
 }
 
 // Gateway sends generated weather readings to the data-ingest HTTP service.

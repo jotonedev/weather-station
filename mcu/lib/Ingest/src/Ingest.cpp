@@ -74,6 +74,10 @@ void appendUint(BufferWriter& writer, bool& first, const char* name, unsigned lo
     appendRaw(writer, first, "\"%s\":%lu", name, value);
 }
 
+void appendBool(BufferWriter& writer, bool& first, const char* name, bool value) {
+    appendRaw(writer, first, "\"%s\":%s", name, value ? "true" : "false");
+}
+
 // Emit the magnet status group for one sensor.
 void appendMagnetStatus(BufferWriter& writer, bool& first, const char* prefix,
                         const MagnetStatus& status) {
@@ -153,7 +157,13 @@ bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const
     }
 
     const SystemHealthData& health = reading.data.health;
-    appendUint(writer, first, "health_flags", health.flags);
+    appendBool(writer, first, "aht_ok", (health.flags & weather::kHealthFlagAhtOk) != 0);
+    appendBool(writer, first, "bmp_ok", (health.flags & weather::kHealthFlagBmpOk) != 0);
+    appendBool(writer, first, "rain_calibrated",
+               (health.flags & weather::kHealthFlagRainCalibrated) != 0);
+    appendBool(writer, first, "rain_jammed", (health.flags & weather::kHealthFlagRainJammed) != 0);
+    appendBool(writer, first, "pms_timeout", (health.flags & weather::kHealthFlagPmsTimeout) != 0);
+    appendBool(writer, first, "pms_error", (health.flags & weather::kHealthFlagPmsError) != 0);
     appendUint(writer, first, "reset_reason", health.resetReason);
     appendUint(writer, first, "boot_count", health.bootCount);
     // lastAckLqi uses kInvalidLqi until the control node receives a valid ACK

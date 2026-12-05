@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	commonhttp "weather-station/common/server/http"
 	controllerstatus "weather-station/data-ingest/controller/status"
 )
 
@@ -98,7 +99,7 @@ func TestHandlerServeHTTP(t *testing.T) {
 			}
 			recorder := httptest.NewRecorder()
 
-			handler.ServeHTTP(recorder, request)
+			commonhttp.NewHTTPMux([]commonhttp.Route{handler}).ServeHTTP(recorder, request)
 
 			if recorder.Code != testCase.wantStatusCode {
 				t.Fatalf("ServeHTTP() status = %d, want %d", recorder.Code, testCase.wantStatusCode)

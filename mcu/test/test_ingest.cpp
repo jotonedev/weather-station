@@ -164,17 +164,21 @@ TEST(Ingest, SinglePayloadFullFields) {
                           "\"humidity\":55.2,\"pressure\":1013.5,\"rain_1h\":0.25,"
                           "\"rain_24h\":3.21,\"rain_rate\":12,\"rain_status\":32,\"rain_agc\":130,"
                           "\"rain_agc_variance\":0,\"pm1_0\":8,\"pm2_5\":14,\"pm10_0\":22,"
-                          "\"health_flags\":0,\"reset_reason\":0,\"boot_count\":0,"
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
                           "\"rx_rssi\":-67,\"rx_lqi\":81,\"buffer_dropped\":0}");
 }
 
 TEST(Ingest, SinglePayloadOmitsAbsentSensorFieldsAndTimestampWhenNoEpoch) {
     IngestReading const reading = {.data = sentinelReading(), .epoch = 0};
 
-    char payload[256];
+    char payload[512];
     int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload));
     ASSERT_GT(len, 0);
-    EXPECT_STREQ(payload, "{\"node_id\":\"weather-mast\",\"health_flags\":0,"
+    EXPECT_STREQ(payload, "{\"node_id\":\"weather-mast\","
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
                           "\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 }
@@ -184,10 +188,12 @@ TEST(Ingest, SinglePayloadOmitsAbsentSensorFieldsAndTimestampWhenNoEpoch) {
 TEST(Ingest, SinglePayloadSerializesBufferDroppedAboveInt32Range) {
     IngestReading const reading = {.data = sentinelReading(), .bufferDropped = 3000000000u};
 
-    char payload[256];
+    char payload[512];
     int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload));
     ASSERT_GT(len, 0);
-    EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"health_flags\":0,"
+    EXPECT_STREQ(payload, "{\"node_id\":\"n1\","
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
                           "\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":3000000000}");
 }
@@ -197,12 +203,14 @@ TEST(Ingest, SinglePayloadSerializesWindVaneMagnetStatus) {
     data.windData.windVaneMagnetStatus = {.status = 32, .agc = 110, .agcVariance = 5};
     IngestReading const reading = {.data = data, .epoch = 0};
 
-    char payload[256];
+    char payload[512];
     int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload));
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"vane_status\":32,\"vane_agc\":110,"
-                          "\"vane_agc_variance\":5,\"health_flags\":0,\"reset_reason\":0,"
-                          "\"boot_count\":0,"
+                          "\"vane_agc_variance\":5,"
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 }
 
@@ -215,10 +223,14 @@ TEST(Ingest, BatchPayload) {
     char payload[512];
     int const len = buildBatchPayload(readings, 2, "n1", payload, sizeof(payload));
     ASSERT_GT(len, 0);
-    EXPECT_STREQ(payload, "[{\"node_id\":\"n1\",\"health_flags\":0,\"reset_reason\":0,"
-                          "\"boot_count\":0,"
+    EXPECT_STREQ(payload, "[{\"node_id\":\"n1\","
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0},{\"node_id\":\"n1\","
-                          "\"timestamp\":\"1970-01-01T00:00:01Z\",\"health_flags\":0,"
+                          "\"timestamp\":\"1970-01-01T00:00:01Z\","
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
                           "\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}]");
 }
@@ -244,10 +256,14 @@ TEST(Ingest, BatchPayloadSerializesHealthAndLinkFields) {
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "[{\"node_id\":\"weather-mast\","
                           "\"timestamp\":\"2023-11-14T22:13:20Z\",\"temperature\":19,"
-                          "\"health_flags\":63,\"reset_reason\":5,\"boot_count\":12,"
+                          "\"aht_ok\":true,\"bmp_ok\":true,\"rain_calibrated\":true,"
+                          "\"rain_jammed\":true,\"pms_timeout\":true,\"pms_error\":true,"
+                          "\"reset_reason\":5,\"boot_count\":12,"
                           "\"ack_rssi\":-45,\"ack_lqi\":200,\"rx_rssi\":-62,\"rx_lqi\":77,"
                           "\"buffer_dropped\":3},{\"node_id\":\"weather-mast\","
-                          "\"health_flags\":0,\"reset_reason\":0,\"boot_count\":0,"
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
                           "\"rx_rssi\":-61,\"rx_lqi\":78,\"buffer_dropped\":4}]");
 }
 
@@ -267,18 +283,20 @@ TEST(Ingest, BatchRejectsMidBatchOverflow) {
         {.data = sentinelReading(), .epoch = 0},
         {.data = sentinelReading(), .epoch = 0},
     };
+    constexpr char kExpected[] =
+        R"([{"node_id":"n1","aht_ok":false,"bmp_ok":false,"rain_calibrated":false,"rain_jammed":false,"pms_timeout":false,"pms_error":false,"reset_reason":0,"boot_count":0,"buffer_dropped":0},{"node_id":"n1","aht_ok":false,"bmp_ok":false,"rain_calibrated":false,"rain_jammed":false,"pms_timeout":false,"pms_error":false,"reset_reason":0,"boot_count":0,"buffer_dropped":0}])";
+    constexpr size_t kExactLen = sizeof(kExpected) - 1;
     char buf20[20];
     char buf35[35];
-    char buf171[171];
-    char buf172[172];
+    char tooSmall[kExactLen];
+    char exactFit[kExactLen + 1];
 
     EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf20, sizeof(buf20)), 0);
     EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf35, sizeof(buf35)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf171, sizeof(buf171)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf172, sizeof(buf172)), 171);
-    EXPECT_STREQ(
-        buf172,
-        R"([{"node_id":"n1","health_flags":0,"reset_reason":0,"boot_count":0,"buffer_dropped":0},{"node_id":"n1","health_flags":0,"reset_reason":0,"boot_count":0,"buffer_dropped":0}])");
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", tooSmall, sizeof(tooSmall)), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", exactFit, sizeof(exactFit)),
+              static_cast<int>(kExactLen));
+    EXPECT_STREQ(exactFit, kExpected);
 }
 
 TEST(Ingest, BackoffDelays) {
@@ -361,8 +379,10 @@ TEST(Ingest, SinglePayloadMagnetStatusVariants) {
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":0,\"anemo_agc\":100,"
                           "\"anemo_agc_variance\":3,\"vane_status\":48,\"vane_agc\":110,"
                           "\"vane_agc_variance\":4,\"rain_status\":40,\"rain_agc\":120,"
-                          "\"rain_agc_variance\":5,\"health_flags\":0,\"reset_reason\":0,"
-                          "\"boot_count\":0,"
+                          "\"rain_agc_variance\":5,"
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 
     // I2C error (0x80) emits only *_status: 128 without *_agc or *_agc_variance,
@@ -383,7 +403,9 @@ TEST(Ingest, SinglePayloadMagnetStatusVariants) {
     len = buildSinglePayload(readingErr, "n1", payload, sizeof(payload));
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":128,"
-                          "\"health_flags\":0,\"reset_reason\":0,\"boot_count\":0,"
+                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 }
 

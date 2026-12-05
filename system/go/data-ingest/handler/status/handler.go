@@ -1,7 +1,6 @@
 package status
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -9,8 +8,8 @@ import (
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	commonhttp "weather-station/common/server/http"
 	controllerstatus "weather-station/data-ingest/controller/status"
-	"weather-station/data-ingest/handler/bodylimit"
 )
 
 // Handler handles incoming HTTP requests for base-station health heartbeats.
@@ -43,8 +42,10 @@ func (*Handler) Pattern() string {
 	return "/status"
 }
 
-// maxStatusBodyBytes bounds a status heartbeat request body.
-const maxStatusBodyBytes = 4 << 10
+// MaxBodyBytes returns the maximum allowed request body size for a status heartbeat.
+func (*Handler) MaxBodyBytes() int64 {
+	return 4 << 10
+}
 
 // ServeHTTP parses a base-station heartbeat and records it.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,8 +58,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxStatusBodyBytes)
-
 	var payload struct {
 		NodeID        string `json:"node_id"`
 		BootCount     *int32 `json:"boot_count"`
@@ -70,12 +69,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		BufferDropped *int32 `json:"buffer_dropped"`
 		LastHTTPCode  *int32 `json:"last_http_code"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		if bodylimit.IsBodyTooLarge(err) {
-			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "invalid json payload", http.StatusBadRequest)
+	if err := commonhttp.DecodeJSON(r, &payload); err != nil {
+		commonhttp.WriteError(w, err)
 		return
 	}
 
