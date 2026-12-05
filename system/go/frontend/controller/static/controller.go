@@ -5,11 +5,12 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"embed"
-	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"strings"
+
+	"weather-station/common/errs"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -20,9 +21,9 @@ var embeddedAssets embed.FS
 
 var (
 	// ErrInvalidAssetPath is returned when an asset path fails traversal or format validation.
-	ErrInvalidAssetPath = errors.New("invalid static asset path")
+	ErrInvalidAssetPath = errs.New(errs.CodeInvalidArgument, "invalid static asset path")
 	// ErrAssetNotFound is returned when a requested static file does not exist.
-	ErrAssetNotFound = errors.New("static asset not found")
+	ErrAssetNotFound = errs.New(errs.CodeNotFound, "static asset not found")
 )
 
 // Asset represents an embedded static file with cached metadata and optional pre-compressed data.

@@ -3,10 +3,11 @@ package nodeadmin
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
+
+	"weather-station/common/errs"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -16,11 +17,11 @@ import (
 
 var (
 	// ErrMissingNodeID is returned when node_id is blank.
-	ErrMissingNodeID = errors.New("node_id is required")
+	ErrMissingNodeID = errs.ErrMissingNodeID
 	// ErrInvalidLatitude is returned when latitude is outside [-90, 90].
-	ErrInvalidLatitude = errors.New("latitude must be between -90 and 90")
+	ErrInvalidLatitude = errs.New(errs.CodeInvalidArgument, "latitude must be between -90 and 90")
 	// ErrInvalidLongitude is returned when longitude is outside [-180, 180].
-	ErrInvalidLongitude = errors.New("longitude must be between -180 and 180")
+	ErrInvalidLongitude = errs.New(errs.CodeInvalidArgument, "longitude must be between -180 and 180")
 )
 
 // Controller manages station node administration logic and HTML rendering.

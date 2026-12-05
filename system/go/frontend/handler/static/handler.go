@@ -1,13 +1,13 @@
 package static
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
+	"weather-station/common/errs"
 	staticctrl "weather-station/frontend/controller/static"
 )
 
@@ -55,12 +55,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	relPath := strings.TrimPrefix(r.URL.Path, routePrefix)
 	asset, err := h.staticController.GetAsset(relPath)
 	if err != nil {
-		if errors.Is(err, staticctrl.ErrInvalidAssetPath) || errors.Is(err, staticctrl.ErrAssetNotFound) {
-			http.NotFound(w, r)
+		if errs.CodeOf(err) == errs.CodeInternal {
+			h.log.Error("Failed to read static asset", zap.String("path", relPath), zap.Error(err))
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
-		h.log.Error("Failed to read static asset", zap.String("path", relPath), zap.Error(err))
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.NotFound(w, r)
 		return
 	}
 
