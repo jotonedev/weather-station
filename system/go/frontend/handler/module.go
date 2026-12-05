@@ -2,6 +2,7 @@ package handler
 
 import (
 	"weather-station/common/fxgroup"
+	"weather-station/frontend/handler/metrics"
 	"weather-station/frontend/handler/nodes"
 	"weather-station/frontend/handler/static"
 	"weather-station/frontend/handler/website"
@@ -15,5 +16,6 @@ var Module = fx.Module("handler",
 		fxgroup.AsHTTPRoute(website.New),
 		fxgroup.AsHTTPRoute(nodes.New),
 		fxgroup.AsHTTPRoute(static.New),
+		fxgroup.AsHTTPRoute(metrics.New),
 	),
 )

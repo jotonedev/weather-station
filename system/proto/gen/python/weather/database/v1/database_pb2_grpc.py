@@ -29,6 +29,11 @@ class ReadingDatabaseServiceStub:
                 request_serializer=weather_dot_database_dot_v1_dot_database__pb2.GetLatestReadingsRequest.SerializeToString,
                 response_deserializer=weather_dot_database_dot_v1_dot_database__pb2.GetLatestReadingsResponse.FromString,
                 _registered_method=True)
+        self.ListReadingNodeIDs = channel.unary_unary(
+                '/weather.database.v1.ReadingDatabaseService/ListReadingNodeIDs',
+                request_serializer=weather_dot_database_dot_v1_dot_database__pb2.ListReadingNodeIDsRequest.SerializeToString,
+                response_deserializer=weather_dot_database_dot_v1_dot_database__pb2.ListReadingNodeIDsResponse.FromString,
+                _registered_method=True)
 
 
 class ReadingDatabaseServiceServicer:
@@ -55,6 +60,13 @@ class ReadingDatabaseServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListReadingNodeIDs(self, request, context):
+        """Return the distinct node IDs that have stored readings.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_ReadingDatabaseServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -72,6 +84,11 @@ def add_ReadingDatabaseServiceServicer_to_server(servicer, server):
                     servicer.GetLatestReadings,
                     request_deserializer=weather_dot_database_dot_v1_dot_database__pb2.GetLatestReadingsRequest.FromString,
                     response_serializer=weather_dot_database_dot_v1_dot_database__pb2.GetLatestReadingsResponse.SerializeToString,
+            ),
+            'ListReadingNodeIDs': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListReadingNodeIDs,
+                    request_deserializer=weather_dot_database_dot_v1_dot_database__pb2.ListReadingNodeIDsRequest.FromString,
+                    response_serializer=weather_dot_database_dot_v1_dot_database__pb2.ListReadingNodeIDsResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -155,6 +172,33 @@ class ReadingDatabaseService:
             '/weather.database.v1.ReadingDatabaseService/GetLatestReadings',
             weather_dot_database_dot_v1_dot_database__pb2.GetLatestReadingsRequest.SerializeToString,
             weather_dot_database_dot_v1_dot_database__pb2.GetLatestReadingsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListReadingNodeIDs(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/weather.database.v1.ReadingDatabaseService/ListReadingNodeIDs',
+            weather_dot_database_dot_v1_dot_database__pb2.ListReadingNodeIDsRequest.SerializeToString,
+            weather_dot_database_dot_v1_dot_database__pb2.ListReadingNodeIDsResponse.FromString,
             options,
             channel_credentials,
             insecure,

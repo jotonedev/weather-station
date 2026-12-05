@@ -19,6 +19,9 @@ func extractValues(reading Reading) []any {
 		value.Nullable(reading.AnemoStatus), value.Nullable(reading.AnemoAGC), value.Nullable(reading.AnemoAGCVar),
 		value.Nullable(reading.VaneStatus), value.Nullable(reading.VaneAGC), value.Nullable(reading.VaneAGCVar),
 		value.Nullable(reading.RainStatus), value.Nullable(reading.RainAGC), value.Nullable(reading.RainAGCVar),
+		value.Nullable(reading.HealthFlags), value.Nullable(reading.ResetReason), value.Nullable(reading.BootCount),
+		value.Nullable(reading.AckRSSI), value.Nullable(reading.AckLQI), value.Nullable(reading.RxRSSI),
+		value.Nullable(reading.RxLQI), value.Nullable(reading.BufferDropped),
 	}
 }
 
@@ -34,6 +37,9 @@ func scanReading(row rowScanner) (Reading, error) {
 		&reading.AnemoStatus, &reading.AnemoAGC, &reading.AnemoAGCVar,
 		&reading.VaneStatus, &reading.VaneAGC, &reading.VaneAGCVar,
 		&reading.RainStatus, &reading.RainAGC, &reading.RainAGCVar,
+		&reading.HealthFlags, &reading.ResetReason, &reading.BootCount,
+		&reading.AckRSSI, &reading.AckLQI, &reading.RxRSSI,
+		&reading.RxLQI, &reading.BufferDropped,
 	)
 	return reading, err
 }

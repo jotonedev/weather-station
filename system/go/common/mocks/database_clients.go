@@ -82,6 +82,26 @@ func (mr *MockReadingDatabaseServiceClientMockRecorder) GetReadings(ctx, in any,
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetReadings", reflect.TypeOf((*MockReadingDatabaseServiceClient)(nil).GetReadings), varargs...)
 }
 
+// ListReadingNodeIDs mocks base method.
+func (m *MockReadingDatabaseServiceClient) ListReadingNodeIDs(ctx context.Context, in *databasev1.ListReadingNodeIDsRequest, opts ...grpc.CallOption) (*databasev1.ListReadingNodeIDsResponse, error) {
+	m.ctrl.T.Helper()
+	varargs := []any{ctx, in}
+	for _, a := range opts {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "ListReadingNodeIDs", varargs...)
+	ret0, _ := ret[0].(*databasev1.ListReadingNodeIDsResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListReadingNodeIDs indicates an expected call of ListReadingNodeIDs.
+func (mr *MockReadingDatabaseServiceClientMockRecorder) ListReadingNodeIDs(ctx, in any, opts ...any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]any{ctx, in}, opts...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListReadingNodeIDs", reflect.TypeOf((*MockReadingDatabaseServiceClient)(nil).ListReadingNodeIDs), varargs...)
+}
+
 // StoreReadings mocks base method.
 func (m *MockReadingDatabaseServiceClient) StoreReadings(ctx context.Context, in *databasev1.StoreReadingsRequest, opts ...grpc.CallOption) (*databasev1.StoreReadingsResponse, error) {
 	m.ctrl.T.Helper()

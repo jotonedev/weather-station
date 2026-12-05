@@ -27,6 +27,11 @@ type nodeState struct {
 	wet      float64
 	pm25Base float64
 
+	// Fixed per-node health counters.
+	bootCount     int32
+	resetReason   int32
+	bufferDropped int32
+
 	// Slow time-scaled noise.
 	pressureDrift float64
 	tempDrift     float64
@@ -154,19 +159,32 @@ func (s *Simulator) NextReading(nodeID string, now time.Time) ingest.ReadingPayl
 		PM10_0:       pm10,
 		AnemoStatus:  32,
 		//nolint:gosec // G115: bounded small positive AGC values.
-		AnemoAGC: int32(126 + rng.IntN(6)),
+		AnemoAGC: int32(55 + rng.IntN(16)),
 		//nolint:gosec // G115: bounded small positive AGC variance values.
 		AnemoAGCVariance: int32(rng.IntN(3)),
 		VaneStatus:       32,
 		//nolint:gosec // G115: bounded small positive AGC values.
-		VaneAGC: int32(124 + rng.IntN(6)),
+		VaneAGC: int32(55 + rng.IntN(16)),
 		//nolint:gosec // G115: bounded small positive AGC variance values.
 		VaneAGCVariance: int32(rng.IntN(3)),
 		RainStatus:      32,
 		//nolint:gosec // G115: bounded small positive AGC values.
-		RainAGC: int32(128 + rng.IntN(5)),
+		RainAGC: int32(55 + rng.IntN(16)),
 		//nolint:gosec // G115: bounded small positive AGC variance values.
 		RainAGCVariance: int32(rng.IntN(2)),
+		// Bits 0-2 are positive-logic OK flags (AHT20, BMP180, rain calibrated), so healthy is 0x07.
+		HealthFlags: 0x07,
+		ResetReason: state.resetReason,
+		BootCount:   state.bootCount,
+		//nolint:gosec // G115: bounded radio link values.
+		AckRSSI: int32(-80 + rng.IntN(21)),
+		//nolint:gosec // G115: bounded radio link values.
+		AckLQI: int32(180 + rng.IntN(51)),
+		//nolint:gosec // G115: bounded radio link values.
+		RxRSSI: int32(-82 + rng.IntN(21)),
+		//nolint:gosec // G115: bounded radio link values.
+		RxLQI:         int32(180 + rng.IntN(51)),
+		BufferDropped: state.bufferDropped,
 	}
 }
 
@@ -204,6 +222,10 @@ func newNodeState(nodeID string, now time.Time) *nodeState {
 		windDirNoise:  rng.NormFloat64() * 12.0,
 		rainNoise:     rng.NormFloat64(),
 		pmNoise:       rng.NormFloat64() * 1.5,
+		//nolint:gosec // G115: small bounded values from deterministic rng.
+		bootCount:     int32(1 + rng.IntN(40)),
+		resetReason:   1,
+		bufferDropped: 0,
 	}
 }
 

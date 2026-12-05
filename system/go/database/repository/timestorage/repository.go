@@ -28,8 +28,11 @@ const insertReadingSQL = `INSERT INTO weather (
 	pm1_0, pm2_5, pm10_0,
 	anemo_status, anemo_agc, anemo_agc_variance,
 	vane_status, vane_agc, vane_agc_variance,
-	rain_status, rain_agc, rain_agc_variance
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+	rain_status, rain_agc, rain_agc_variance,
+	health_flags, reset_reason, boot_count,
+	ack_rssi, ack_lqi, rx_rssi, rx_lqi, buffer_dropped
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING;`
 
 // StoreReadings inserts readings into the weather table and returns the number of rows written.
 func (r *Repository) StoreReadings(ctx context.Context, readings []Reading) (int64, error) {
@@ -54,11 +57,19 @@ func (r *Repository) StoreReadings(ctx context.Context, readings []Reading) (int
 	var stored int64
 	for _, reading := range readings {
 		vals := extractValues(reading)
-		if _, err := stmt.ExecContext(ctx, vals...); err != nil {
+		res, err := stmt.ExecContext(ctx, vals...)
+		if err != nil {
 			r.log.Error("failed to exec insert for reading", zap.String("node_id", reading.NodeID), zap.Error(err))
 			return 0, err
 		}
-		stored++
+		// ON CONFLICT DO NOTHING skips rows whose (node_id, ts) already exists, and
+		// RowsAffected reports 0 for those, so stored counts rows actually written.
+		written, err := res.RowsAffected()
+		if err != nil {
+			r.log.Error("failed to read affected rows for reading", zap.String("node_id", reading.NodeID), zap.Error(err))
+			return 0, err
+		}
+		stored += written
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -130,4 +141,61 @@ func (r *Repository) GetLatestReadings(ctx context.Context, nodeID string, limit
 		return nil, err
 	}
 	return readings, nil
+}
+
+// GetLatestReadingsByNode returns the most recent reading for every node, ordered by node ID.
+func (r *Repository) GetLatestReadingsByNode(ctx context.Context) ([]Reading, error) {
+	query := `SELECT ` + readingColumns + `
+		FROM weather
+		QUALIFY row_number() OVER (PARTITION BY node_id ORDER BY ts DESC) = 1
+		ORDER BY node_id ASC`
+
+	rows, err := r.client.DB().QueryContext(ctx, query)
+	if err != nil {
+		r.log.Error("failed to query latest weather readings by node", zap.Error(err))
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var readings []Reading
+	for rows.Next() {
+		reading, err := scanReading(rows)
+		if err != nil {
+			r.log.Error("failed to scan latest weather reading by node", zap.Error(err))
+			return nil, err
+		}
+		readings = append(readings, reading)
+	}
+	if err := rows.Err(); err != nil {
+		r.log.Error("error reading latest weather rows by node", zap.Error(err))
+		return nil, err
+	}
+	return readings, nil
+}
+
+// ListReadingNodeIDs returns the distinct node IDs that have stored readings, ordered by node ID.
+func (r *Repository) ListReadingNodeIDs(ctx context.Context) ([]string, error) {
+	const query = `SELECT DISTINCT node_id FROM weather ORDER BY node_id ASC`
+
+	rows, err := r.client.DB().QueryContext(ctx, query)
+	if err != nil {
+		r.log.Error("failed to query distinct reading node ids", zap.Error(err))
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var nodeIDs []string
+	for rows.Next() {
+		var nodeID string
+		if err := rows.Scan(&nodeID); err != nil {
+			r.log.Error("failed to scan reading node id", zap.Error(err))
+			return nil, err
+		}
+		nodeIDs = append(nodeIDs, nodeID)
+	}
+	if err := rows.Err(); err != nil {
+		r.log.Error("error reading reading node id rows", zap.Error(err))
+		return nil, err
+	}
+	return nodeIDs, nil
 }

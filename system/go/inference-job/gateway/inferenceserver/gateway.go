@@ -10,6 +10,7 @@ import (
 
 	grpcclient "weather-station/common/client/grpc"
 	protoinferencev1 "weather-station/gen/go/weather/inference/v1"
+
 	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -33,9 +34,9 @@ type GatewayParams struct {
 
 	Logger        *zap.Logger
 	Config        Config
-	ClientFactory *grpcclient.ClientFactory                  `optional:"true"`
-	Client        protoinferencev1.InferenceServiceClient   `optional:"true"`
-	HealthClient  grpc_health_v1.HealthClient               `optional:"true"`
+	ClientFactory *grpcclient.ClientFactory               `optional:"true"`
+	Client        protoinferencev1.InferenceServiceClient `optional:"true"`
+	HealthClient  grpc_health_v1.HealthClient             `optional:"true"`
 }
 
 // New creates a new inference server Gateway instance.

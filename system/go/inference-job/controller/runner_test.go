@@ -13,11 +13,11 @@ import (
 )
 
 type mockRunner struct {
-	mu           sync.Mutex
-	hourlyCalls  []int32
-	dailyCalls   []int32
-	failHourly   error
-	failDaily    error
+	mu          sync.Mutex
+	hourlyCalls []int32
+	dailyCalls  []int32
+	failHourly  error
+	failDaily   error
 }
 
 func newMockRunner() *mockRunner {

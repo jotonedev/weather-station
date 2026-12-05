@@ -142,6 +142,8 @@ func (c *Client) Check(ctx context.Context) error {
 func (c *Client) initSchema(ctx context.Context) error {
 	queries := []string{
 		// 1. Weather readings table
+		// TODO: This is the full schema once the migration block and primary key backfill
+		// below have run once on every deployed database, at which point they can be removed.
 		`CREATE TABLE IF NOT EXISTS weather (
 			node_id            VARCHAR NOT NULL,
 			ts                 TIMESTAMP NOT NULL,
@@ -166,7 +168,16 @@ func (c *Client) initSchema(ctx context.Context) error {
 			vane_agc_variance  INTEGER,
 			rain_status        INTEGER,
 			rain_agc           INTEGER,
-			rain_agc_variance  INTEGER
+			rain_agc_variance  INTEGER,
+			health_flags       INTEGER,
+			reset_reason       INTEGER,
+			boot_count         INTEGER,
+			ack_rssi           INTEGER,
+			ack_lqi            INTEGER,
+			rx_rssi            INTEGER,
+			rx_lqi             INTEGER,
+			buffer_dropped     INTEGER,
+			PRIMARY KEY (node_id, ts)
 		);`,
 
 		// 2. Node coordinates metadata table
@@ -177,11 +188,38 @@ func (c *Client) initSchema(ctx context.Context) error {
 			elevation_m   DOUBLE NOT NULL,
 			location_name VARCHAR
 		);`,
+
+		// 3. Idempotent migrations for databases created before the health columns
+		// TODO: Remove this block and the primary key backfill below after the migration
+		// has run once on every deployed database.
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS health_flags INTEGER;`,
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS reset_reason INTEGER;`,
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS boot_count INTEGER;`,
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS ack_rssi INTEGER;`,
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS ack_lqi INTEGER;`,
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS rx_rssi INTEGER;`,
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS rx_lqi INTEGER;`,
+		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS buffer_dropped INTEGER;`,
 	}
 
 	for _, q := range queries {
 		if _, err := c.db.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("exec schema statement failed: %w (query: %s)", err, q)
+		}
+	}
+
+	// Databases created before the health columns lack the composite primary key that
+	// fresh databases get from CREATE TABLE. Add it idempotently so upgraded databases
+	// reject duplicate (node_id, ts) rows exactly like fresh ones. DuckDB names the
+	// constraint weather_node_id_ts_pkey automatically, so detect it by constraint type.
+	var pkCount int
+	if err := c.db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.table_constraints
+		WHERE table_name = 'weather' AND constraint_type = 'PRIMARY KEY'`).Scan(&pkCount); err != nil {
+		return fmt.Errorf("check weather primary key: %w", err)
+	}
+	if pkCount == 0 {
+		if _, err := c.db.ExecContext(ctx, `ALTER TABLE weather ADD CONSTRAINT weather_pk PRIMARY KEY (node_id, ts);`); err != nil {
+			return fmt.Errorf("add weather primary key: %w", err)
 		}
 	}
 

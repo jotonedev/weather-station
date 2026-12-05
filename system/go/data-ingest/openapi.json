@@ -26,6 +26,10 @@
     {
       "name": "reading",
       "description": "Weather station reading ingestion operations"
+    },
+    {
+      "name": "station",
+      "description": "Base-station health heartbeat operations"
     }
   ],
   "paths": {
@@ -245,6 +249,81 @@
           }
         }
       }
+    },
+    "/status": {
+      "post": {
+        "tags": [
+          "station"
+        ],
+        "summary": "Store a base-station health heartbeat",
+        "description": "Stores the latest base-station health heartbeat for station status monitoring.",
+        "operationId": "storeStatus",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Base-station health heartbeat payload",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusHeartbeat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Heartbeat recorded successfully"
+          },
+          "400": {
+            "description": "Malformed JSON or missing required node_id",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "node_id is required"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid HTTP Basic Auth credentials",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "unauthorized"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed (only POST is supported)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "method not allowed"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "internal server error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -448,13 +527,122 @@
             "type": "integer",
             "format": "int32",
             "description": "Automatic gain control value from rain meter magnetic sensor",
-            "example": 130
+            "example": 64
           },
           "rain_agc_variance": {
             "type": "integer",
             "format": "int32",
             "description": "AGC variance for rain meter sensor health monitoring",
             "example": 0
+          },
+          "health_flags": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Bit flags for station sensor, radio and reset health conditions. Bits 0-2 are positive-logic OK flags, so 7 means fully healthy",
+            "example": 7
+          },
+          "reset_reason": {
+            "type": "integer",
+            "format": "int32",
+            "description": "ESP32 reset reason code from the last boot",
+            "example": 4
+          },
+          "boot_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of consecutive unhealthy station boots. BootWatchdog resets the count to zero on a healthy boot",
+            "example": 12
+          },
+          "ack_rssi": {
+            "type": "integer",
+            "format": "int32",
+            "description": "RSSI in dBm of the last acknowledged radio frame",
+            "example": -72
+          },
+          "ack_lqi": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Link quality of the last acknowledged radio frame. The field is omitted when no acknowledgement has been received",
+            "example": 220
+          },
+          "rx_rssi": {
+            "type": "integer",
+            "format": "int32",
+            "description": "RSSI in dBm of the last received radio frame",
+            "example": -74
+          },
+          "rx_lqi": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Link quality of the last received radio frame",
+            "example": 214
+          },
+          "buffer_dropped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of readings dropped because the outbox buffer was full",
+            "example": 0
+          }
+        }
+      },
+      "StatusHeartbeat": {
+        "type": "object",
+        "required": [
+          "node_id"
+        ],
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "description": "Unique identifier of the reporting base station",
+            "example": "station-alpha"
+          },
+          "boot_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of consecutive unhealthy station boots. BootWatchdog resets the count to zero on a healthy boot",
+            "example": 12
+          },
+          "reset_reason": {
+            "type": "integer",
+            "format": "int32",
+            "description": "ESP32 reset reason code from the last boot",
+            "example": 4
+          },
+          "radio_resyncs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of radio protocol resynchronizations",
+            "example": 1
+          },
+          "frames_invalid": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of invalid frames received from the control node",
+            "example": 0
+          },
+          "frames_missed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of control-node frames missed since boot. The counter is never reset by posting a heartbeat",
+            "example": 0
+          },
+          "dropped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of readings dropped before delivery",
+            "example": 0
+          },
+          "buffer_dropped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of readings dropped because the outbox buffer was full",
+            "example": 0
+          },
+          "last_http_code": {
+            "type": "integer",
+            "format": "int32",
+            "description": "HTTP status code of the last ingest delivery",
+            "example": 200
           }
         }
       }

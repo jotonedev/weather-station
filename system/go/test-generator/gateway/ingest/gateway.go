@@ -47,6 +47,14 @@ type ReadingPayload struct {
 	RainStatus       int32     `json:"rain_status" yaml:"rain_status"`
 	RainAGC          int32     `json:"rain_agc" yaml:"rain_agc"`
 	RainAGCVariance  int32     `json:"rain_agc_variance" yaml:"rain_agc_variance"`
+	HealthFlags      int32     `json:"health_flags" yaml:"health_flags"`
+	ResetReason      int32     `json:"reset_reason" yaml:"reset_reason"`
+	BootCount        int32     `json:"boot_count" yaml:"boot_count"`
+	AckRSSI          int32     `json:"ack_rssi" yaml:"ack_rssi"`
+	AckLQI           int32     `json:"ack_lqi" yaml:"ack_lqi"`
+	RxRSSI           int32     `json:"rx_rssi" yaml:"rx_rssi"`
+	RxLQI            int32     `json:"rx_lqi" yaml:"rx_lqi"`
+	BufferDropped    int32     `json:"buffer_dropped" yaml:"buffer_dropped"`
 }
 
 // batchRequest wraps a slice of readings for the /readings endpoint.

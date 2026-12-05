@@ -646,6 +646,86 @@ func (x *GetLatestReadingsResponse) GetReadings() []*Reading {
 	return nil
 }
 
+type ListReadingNodeIDsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReadingNodeIDsRequest) Reset() {
+	*x = ListReadingNodeIDsRequest{}
+	mi := &file_weather_database_v1_database_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReadingNodeIDsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReadingNodeIDsRequest) ProtoMessage() {}
+
+func (x *ListReadingNodeIDsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_weather_database_v1_database_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReadingNodeIDsRequest.ProtoReflect.Descriptor instead.
+func (*ListReadingNodeIDsRequest) Descriptor() ([]byte, []int) {
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{14}
+}
+
+type ListReadingNodeIDsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeIds       []string               `protobuf:"bytes,1,rep,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReadingNodeIDsResponse) Reset() {
+	*x = ListReadingNodeIDsResponse{}
+	mi := &file_weather_database_v1_database_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReadingNodeIDsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReadingNodeIDsResponse) ProtoMessage() {}
+
+func (x *ListReadingNodeIDsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_weather_database_v1_database_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReadingNodeIDsResponse.ProtoReflect.Descriptor instead.
+func (*ListReadingNodeIDsResponse) Descriptor() ([]byte, []int) {
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListReadingNodeIDsResponse) GetNodeIds() []string {
+	if x != nil {
+		return x.NodeIds
+	}
+	return nil
+}
+
 type GetForecastRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -655,7 +735,7 @@ type GetForecastRequest struct {
 
 func (x *GetForecastRequest) Reset() {
 	*x = GetForecastRequest{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[14]
+	mi := &file_weather_database_v1_database_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -667,7 +747,7 @@ func (x *GetForecastRequest) String() string {
 func (*GetForecastRequest) ProtoMessage() {}
 
 func (x *GetForecastRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[14]
+	mi := &file_weather_database_v1_database_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -680,7 +760,7 @@ func (x *GetForecastRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForecastRequest.ProtoReflect.Descriptor instead.
 func (*GetForecastRequest) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{14}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetForecastRequest) GetNodeId() string {
@@ -700,7 +780,7 @@ type GetForecastResponse struct {
 
 func (x *GetForecastResponse) Reset() {
 	*x = GetForecastResponse{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[15]
+	mi := &file_weather_database_v1_database_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -712,7 +792,7 @@ func (x *GetForecastResponse) String() string {
 func (*GetForecastResponse) ProtoMessage() {}
 
 func (x *GetForecastResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[15]
+	mi := &file_weather_database_v1_database_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -725,7 +805,7 @@ func (x *GetForecastResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForecastResponse.ProtoReflect.Descriptor instead.
 func (*GetForecastResponse) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{15}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetForecastResponse) GetHourlyPredictions() []*HourlyPrediction {
@@ -751,7 +831,7 @@ type GetNodeCoordinatesRequest struct {
 
 func (x *GetNodeCoordinatesRequest) Reset() {
 	*x = GetNodeCoordinatesRequest{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[16]
+	mi := &file_weather_database_v1_database_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -763,7 +843,7 @@ func (x *GetNodeCoordinatesRequest) String() string {
 func (*GetNodeCoordinatesRequest) ProtoMessage() {}
 
 func (x *GetNodeCoordinatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[16]
+	mi := &file_weather_database_v1_database_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +856,7 @@ func (x *GetNodeCoordinatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeCoordinatesRequest.ProtoReflect.Descriptor instead.
 func (*GetNodeCoordinatesRequest) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{16}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetNodeCoordinatesRequest) GetNodeId() string {
@@ -795,7 +875,7 @@ type GetNodeCoordinatesResponse struct {
 
 func (x *GetNodeCoordinatesResponse) Reset() {
 	*x = GetNodeCoordinatesResponse{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[17]
+	mi := &file_weather_database_v1_database_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -807,7 +887,7 @@ func (x *GetNodeCoordinatesResponse) String() string {
 func (*GetNodeCoordinatesResponse) ProtoMessage() {}
 
 func (x *GetNodeCoordinatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[17]
+	mi := &file_weather_database_v1_database_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -820,7 +900,7 @@ func (x *GetNodeCoordinatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeCoordinatesResponse.ProtoReflect.Descriptor instead.
 func (*GetNodeCoordinatesResponse) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{17}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GetNodeCoordinatesResponse) GetNode() *NodeCoordinates {
@@ -838,7 +918,7 @@ type ListNodeCoordinatesRequest struct {
 
 func (x *ListNodeCoordinatesRequest) Reset() {
 	*x = ListNodeCoordinatesRequest{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[18]
+	mi := &file_weather_database_v1_database_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -850,7 +930,7 @@ func (x *ListNodeCoordinatesRequest) String() string {
 func (*ListNodeCoordinatesRequest) ProtoMessage() {}
 
 func (x *ListNodeCoordinatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[18]
+	mi := &file_weather_database_v1_database_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -863,7 +943,7 @@ func (x *ListNodeCoordinatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeCoordinatesRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeCoordinatesRequest) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{18}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{20}
 }
 
 type ListNodeCoordinatesResponse struct {
@@ -875,7 +955,7 @@ type ListNodeCoordinatesResponse struct {
 
 func (x *ListNodeCoordinatesResponse) Reset() {
 	*x = ListNodeCoordinatesResponse{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[19]
+	mi := &file_weather_database_v1_database_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -887,7 +967,7 @@ func (x *ListNodeCoordinatesResponse) String() string {
 func (*ListNodeCoordinatesResponse) ProtoMessage() {}
 
 func (x *ListNodeCoordinatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[19]
+	mi := &file_weather_database_v1_database_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -900,7 +980,7 @@ func (x *ListNodeCoordinatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeCoordinatesResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeCoordinatesResponse) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{19}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListNodeCoordinatesResponse) GetNodes() []*NodeCoordinates {
@@ -922,7 +1002,7 @@ type GetClimateAggregatesRequest struct {
 
 func (x *GetClimateAggregatesRequest) Reset() {
 	*x = GetClimateAggregatesRequest{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[20]
+	mi := &file_weather_database_v1_database_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -934,7 +1014,7 @@ func (x *GetClimateAggregatesRequest) String() string {
 func (*GetClimateAggregatesRequest) ProtoMessage() {}
 
 func (x *GetClimateAggregatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[20]
+	mi := &file_weather_database_v1_database_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -947,7 +1027,7 @@ func (x *GetClimateAggregatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClimateAggregatesRequest.ProtoReflect.Descriptor instead.
 func (*GetClimateAggregatesRequest) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{20}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetClimateAggregatesRequest) GetNodeId() string {
@@ -987,7 +1067,7 @@ type GetClimateAggregatesResponse struct {
 
 func (x *GetClimateAggregatesResponse) Reset() {
 	*x = GetClimateAggregatesResponse{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[21]
+	mi := &file_weather_database_v1_database_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -999,7 +1079,7 @@ func (x *GetClimateAggregatesResponse) String() string {
 func (*GetClimateAggregatesResponse) ProtoMessage() {}
 
 func (x *GetClimateAggregatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[21]
+	mi := &file_weather_database_v1_database_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1012,7 +1092,7 @@ func (x *GetClimateAggregatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClimateAggregatesResponse.ProtoReflect.Descriptor instead.
 func (*GetClimateAggregatesResponse) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{21}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetClimateAggregatesResponse) GetAggregates() []*ClimateAggregate {
@@ -1034,7 +1114,7 @@ type GetAirQualityAggregatesRequest struct {
 
 func (x *GetAirQualityAggregatesRequest) Reset() {
 	*x = GetAirQualityAggregatesRequest{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[22]
+	mi := &file_weather_database_v1_database_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1046,7 +1126,7 @@ func (x *GetAirQualityAggregatesRequest) String() string {
 func (*GetAirQualityAggregatesRequest) ProtoMessage() {}
 
 func (x *GetAirQualityAggregatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[22]
+	mi := &file_weather_database_v1_database_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1059,7 +1139,7 @@ func (x *GetAirQualityAggregatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAirQualityAggregatesRequest.ProtoReflect.Descriptor instead.
 func (*GetAirQualityAggregatesRequest) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{22}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetAirQualityAggregatesRequest) GetNodeId() string {
@@ -1099,7 +1179,7 @@ type GetAirQualityAggregatesResponse struct {
 
 func (x *GetAirQualityAggregatesResponse) Reset() {
 	*x = GetAirQualityAggregatesResponse{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[23]
+	mi := &file_weather_database_v1_database_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1111,7 +1191,7 @@ func (x *GetAirQualityAggregatesResponse) String() string {
 func (*GetAirQualityAggregatesResponse) ProtoMessage() {}
 
 func (x *GetAirQualityAggregatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[23]
+	mi := &file_weather_database_v1_database_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1124,7 +1204,7 @@ func (x *GetAirQualityAggregatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAirQualityAggregatesResponse.ProtoReflect.Descriptor instead.
 func (*GetAirQualityAggregatesResponse) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{23}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetAirQualityAggregatesResponse) GetAggregates() []*AirQualityAggregate {
@@ -1143,7 +1223,7 @@ type DeleteNodeRequest struct {
 
 func (x *DeleteNodeRequest) Reset() {
 	*x = DeleteNodeRequest{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[24]
+	mi := &file_weather_database_v1_database_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +1235,7 @@ func (x *DeleteNodeRequest) String() string {
 func (*DeleteNodeRequest) ProtoMessage() {}
 
 func (x *DeleteNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[24]
+	mi := &file_weather_database_v1_database_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +1248,7 @@ func (x *DeleteNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNodeRequest.ProtoReflect.Descriptor instead.
 func (*DeleteNodeRequest) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{24}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DeleteNodeRequest) GetNodeId() string {
@@ -1186,7 +1266,7 @@ type DeleteNodeResponse struct {
 
 func (x *DeleteNodeResponse) Reset() {
 	*x = DeleteNodeResponse{}
-	mi := &file_weather_database_v1_database_proto_msgTypes[25]
+	mi := &file_weather_database_v1_database_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1198,7 +1278,7 @@ func (x *DeleteNodeResponse) String() string {
 func (*DeleteNodeResponse) ProtoMessage() {}
 
 func (x *DeleteNodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_weather_database_v1_database_proto_msgTypes[25]
+	mi := &file_weather_database_v1_database_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1211,7 +1291,7 @@ func (x *DeleteNodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteNodeResponse.ProtoReflect.Descriptor instead.
 func (*DeleteNodeResponse) Descriptor() ([]byte, []int) {
-	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{25}
+	return file_weather_database_v1_database_proto_rawDescGZIP(), []int{27}
 }
 
 var File_weather_database_v1_database_proto protoreflect.FileDescriptor
@@ -1248,7 +1328,10 @@ const file_weather_database_v1_database_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\"U\n" +
 	"\x19GetLatestReadingsResponse\x128\n" +
-	"\breadings\x18\x01 \x03(\v2\x1c.weather.database.v1.ReadingR\breadings\"-\n" +
+	"\breadings\x18\x01 \x03(\v2\x1c.weather.database.v1.ReadingR\breadings\"\x1b\n" +
+	"\x19ListReadingNodeIDsRequest\"7\n" +
+	"\x1aListReadingNodeIDsResponse\x12\x19\n" +
+	"\bnode_ids\x18\x01 \x03(\tR\anodeIds\"-\n" +
 	"\x12GetForecastRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\xbe\x01\n" +
 	"\x13GetForecastResponse\x12T\n" +
@@ -1283,11 +1366,12 @@ const file_weather_database_v1_database_proto_rawDesc = "" +
 	"aggregates\",\n" +
 	"\x11DeleteNodeRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\x14\n" +
-	"\x12DeleteNodeResponse2\xd8\x02\n" +
+	"\x12DeleteNodeResponse2\xcf\x03\n" +
 	"\x16ReadingDatabaseService\x12f\n" +
 	"\rStoreReadings\x12).weather.database.v1.StoreReadingsRequest\x1a*.weather.database.v1.StoreReadingsResponse\x12b\n" +
 	"\vGetReadings\x12'.weather.database.v1.GetReadingsRequest\x1a(.weather.database.v1.GetReadingsResponse0\x01\x12r\n" +
-	"\x11GetLatestReadings\x12-.weather.database.v1.GetLatestReadingsRequest\x1a..weather.database.v1.GetLatestReadingsResponse2\x81\x03\n" +
+	"\x11GetLatestReadings\x12-.weather.database.v1.GetLatestReadingsRequest\x1a..weather.database.v1.GetLatestReadingsResponse\x12u\n" +
+	"\x12ListReadingNodeIDs\x12..weather.database.v1.ListReadingNodeIDsRequest\x1a/.weather.database.v1.ListReadingNodeIDsResponse2\x81\x03\n" +
 	"\x19PredictionDatabaseService\x12\x81\x01\n" +
 	"\x16StoreHourlyPredictions\x122.weather.database.v1.StoreHourlyPredictionsRequest\x1a3.weather.database.v1.StoreHourlyPredictionsResponse\x12~\n" +
 	"\x15StoreDailyPredictions\x121.weather.database.v1.StoreDailyPredictionsRequest\x1a2.weather.database.v1.StoreDailyPredictionsResponse\x12`\n" +
@@ -1317,7 +1401,7 @@ func file_weather_database_v1_database_proto_rawDescGZIP() []byte {
 	return file_weather_database_v1_database_proto_rawDescData
 }
 
-var file_weather_database_v1_database_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_weather_database_v1_database_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_weather_database_v1_database_proto_goTypes = []any{
 	(*StoreReadingsRequest)(nil),            // 0: weather.database.v1.StoreReadingsRequest
 	(*StoreReadingsResponse)(nil),           // 1: weather.database.v1.StoreReadingsResponse
@@ -1333,74 +1417,78 @@ var file_weather_database_v1_database_proto_goTypes = []any{
 	(*GetReadingsResponse)(nil),             // 11: weather.database.v1.GetReadingsResponse
 	(*GetLatestReadingsRequest)(nil),        // 12: weather.database.v1.GetLatestReadingsRequest
 	(*GetLatestReadingsResponse)(nil),       // 13: weather.database.v1.GetLatestReadingsResponse
-	(*GetForecastRequest)(nil),              // 14: weather.database.v1.GetForecastRequest
-	(*GetForecastResponse)(nil),             // 15: weather.database.v1.GetForecastResponse
-	(*GetNodeCoordinatesRequest)(nil),       // 16: weather.database.v1.GetNodeCoordinatesRequest
-	(*GetNodeCoordinatesResponse)(nil),      // 17: weather.database.v1.GetNodeCoordinatesResponse
-	(*ListNodeCoordinatesRequest)(nil),      // 18: weather.database.v1.ListNodeCoordinatesRequest
-	(*ListNodeCoordinatesResponse)(nil),     // 19: weather.database.v1.ListNodeCoordinatesResponse
-	(*GetClimateAggregatesRequest)(nil),     // 20: weather.database.v1.GetClimateAggregatesRequest
-	(*GetClimateAggregatesResponse)(nil),    // 21: weather.database.v1.GetClimateAggregatesResponse
-	(*GetAirQualityAggregatesRequest)(nil),  // 22: weather.database.v1.GetAirQualityAggregatesRequest
-	(*GetAirQualityAggregatesResponse)(nil), // 23: weather.database.v1.GetAirQualityAggregatesResponse
-	(*DeleteNodeRequest)(nil),               // 24: weather.database.v1.DeleteNodeRequest
-	(*DeleteNodeResponse)(nil),              // 25: weather.database.v1.DeleteNodeResponse
-	(*Reading)(nil),                         // 26: weather.database.v1.Reading
-	(*HourlyPrediction)(nil),                // 27: weather.database.v1.HourlyPrediction
-	(*DailyPrediction)(nil),                 // 28: weather.database.v1.DailyPrediction
-	(*NodeCoordinates)(nil),                 // 29: weather.database.v1.NodeCoordinates
-	(*timestamppb.Timestamp)(nil),           // 30: google.protobuf.Timestamp
-	(*ClimateAggregate)(nil),                // 31: weather.database.v1.ClimateAggregate
-	(*AirQualityAggregate)(nil),             // 32: weather.database.v1.AirQualityAggregate
+	(*ListReadingNodeIDsRequest)(nil),       // 14: weather.database.v1.ListReadingNodeIDsRequest
+	(*ListReadingNodeIDsResponse)(nil),      // 15: weather.database.v1.ListReadingNodeIDsResponse
+	(*GetForecastRequest)(nil),              // 16: weather.database.v1.GetForecastRequest
+	(*GetForecastResponse)(nil),             // 17: weather.database.v1.GetForecastResponse
+	(*GetNodeCoordinatesRequest)(nil),       // 18: weather.database.v1.GetNodeCoordinatesRequest
+	(*GetNodeCoordinatesResponse)(nil),      // 19: weather.database.v1.GetNodeCoordinatesResponse
+	(*ListNodeCoordinatesRequest)(nil),      // 20: weather.database.v1.ListNodeCoordinatesRequest
+	(*ListNodeCoordinatesResponse)(nil),     // 21: weather.database.v1.ListNodeCoordinatesResponse
+	(*GetClimateAggregatesRequest)(nil),     // 22: weather.database.v1.GetClimateAggregatesRequest
+	(*GetClimateAggregatesResponse)(nil),    // 23: weather.database.v1.GetClimateAggregatesResponse
+	(*GetAirQualityAggregatesRequest)(nil),  // 24: weather.database.v1.GetAirQualityAggregatesRequest
+	(*GetAirQualityAggregatesResponse)(nil), // 25: weather.database.v1.GetAirQualityAggregatesResponse
+	(*DeleteNodeRequest)(nil),               // 26: weather.database.v1.DeleteNodeRequest
+	(*DeleteNodeResponse)(nil),              // 27: weather.database.v1.DeleteNodeResponse
+	(*Reading)(nil),                         // 28: weather.database.v1.Reading
+	(*HourlyPrediction)(nil),                // 29: weather.database.v1.HourlyPrediction
+	(*DailyPrediction)(nil),                 // 30: weather.database.v1.DailyPrediction
+	(*NodeCoordinates)(nil),                 // 31: weather.database.v1.NodeCoordinates
+	(*timestamppb.Timestamp)(nil),           // 32: google.protobuf.Timestamp
+	(*ClimateAggregate)(nil),                // 33: weather.database.v1.ClimateAggregate
+	(*AirQualityAggregate)(nil),             // 34: weather.database.v1.AirQualityAggregate
 }
 var file_weather_database_v1_database_proto_depIdxs = []int32{
-	26, // 0: weather.database.v1.StoreReadingsRequest.readings:type_name -> weather.database.v1.Reading
-	27, // 1: weather.database.v1.StoreHourlyPredictionsRequest.predictions:type_name -> weather.database.v1.HourlyPrediction
-	28, // 2: weather.database.v1.StoreDailyPredictionsRequest.predictions:type_name -> weather.database.v1.DailyPrediction
-	29, // 3: weather.database.v1.CreateNodeRequest.node:type_name -> weather.database.v1.NodeCoordinates
-	29, // 4: weather.database.v1.UpdateNodeRequest.node:type_name -> weather.database.v1.NodeCoordinates
-	30, // 5: weather.database.v1.GetReadingsRequest.start_time:type_name -> google.protobuf.Timestamp
-	30, // 6: weather.database.v1.GetReadingsRequest.end_time:type_name -> google.protobuf.Timestamp
-	26, // 7: weather.database.v1.GetReadingsResponse.reading:type_name -> weather.database.v1.Reading
-	26, // 8: weather.database.v1.GetLatestReadingsResponse.readings:type_name -> weather.database.v1.Reading
-	27, // 9: weather.database.v1.GetForecastResponse.hourly_predictions:type_name -> weather.database.v1.HourlyPrediction
-	28, // 10: weather.database.v1.GetForecastResponse.daily_predictions:type_name -> weather.database.v1.DailyPrediction
-	29, // 11: weather.database.v1.GetNodeCoordinatesResponse.node:type_name -> weather.database.v1.NodeCoordinates
-	29, // 12: weather.database.v1.ListNodeCoordinatesResponse.nodes:type_name -> weather.database.v1.NodeCoordinates
-	30, // 13: weather.database.v1.GetClimateAggregatesRequest.start_time:type_name -> google.protobuf.Timestamp
-	30, // 14: weather.database.v1.GetClimateAggregatesRequest.end_time:type_name -> google.protobuf.Timestamp
-	31, // 15: weather.database.v1.GetClimateAggregatesResponse.aggregates:type_name -> weather.database.v1.ClimateAggregate
-	30, // 16: weather.database.v1.GetAirQualityAggregatesRequest.start_time:type_name -> google.protobuf.Timestamp
-	30, // 17: weather.database.v1.GetAirQualityAggregatesRequest.end_time:type_name -> google.protobuf.Timestamp
-	32, // 18: weather.database.v1.GetAirQualityAggregatesResponse.aggregates:type_name -> weather.database.v1.AirQualityAggregate
+	28, // 0: weather.database.v1.StoreReadingsRequest.readings:type_name -> weather.database.v1.Reading
+	29, // 1: weather.database.v1.StoreHourlyPredictionsRequest.predictions:type_name -> weather.database.v1.HourlyPrediction
+	30, // 2: weather.database.v1.StoreDailyPredictionsRequest.predictions:type_name -> weather.database.v1.DailyPrediction
+	31, // 3: weather.database.v1.CreateNodeRequest.node:type_name -> weather.database.v1.NodeCoordinates
+	31, // 4: weather.database.v1.UpdateNodeRequest.node:type_name -> weather.database.v1.NodeCoordinates
+	32, // 5: weather.database.v1.GetReadingsRequest.start_time:type_name -> google.protobuf.Timestamp
+	32, // 6: weather.database.v1.GetReadingsRequest.end_time:type_name -> google.protobuf.Timestamp
+	28, // 7: weather.database.v1.GetReadingsResponse.reading:type_name -> weather.database.v1.Reading
+	28, // 8: weather.database.v1.GetLatestReadingsResponse.readings:type_name -> weather.database.v1.Reading
+	29, // 9: weather.database.v1.GetForecastResponse.hourly_predictions:type_name -> weather.database.v1.HourlyPrediction
+	30, // 10: weather.database.v1.GetForecastResponse.daily_predictions:type_name -> weather.database.v1.DailyPrediction
+	31, // 11: weather.database.v1.GetNodeCoordinatesResponse.node:type_name -> weather.database.v1.NodeCoordinates
+	31, // 12: weather.database.v1.ListNodeCoordinatesResponse.nodes:type_name -> weather.database.v1.NodeCoordinates
+	32, // 13: weather.database.v1.GetClimateAggregatesRequest.start_time:type_name -> google.protobuf.Timestamp
+	32, // 14: weather.database.v1.GetClimateAggregatesRequest.end_time:type_name -> google.protobuf.Timestamp
+	33, // 15: weather.database.v1.GetClimateAggregatesResponse.aggregates:type_name -> weather.database.v1.ClimateAggregate
+	32, // 16: weather.database.v1.GetAirQualityAggregatesRequest.start_time:type_name -> google.protobuf.Timestamp
+	32, // 17: weather.database.v1.GetAirQualityAggregatesRequest.end_time:type_name -> google.protobuf.Timestamp
+	34, // 18: weather.database.v1.GetAirQualityAggregatesResponse.aggregates:type_name -> weather.database.v1.AirQualityAggregate
 	0,  // 19: weather.database.v1.ReadingDatabaseService.StoreReadings:input_type -> weather.database.v1.StoreReadingsRequest
 	10, // 20: weather.database.v1.ReadingDatabaseService.GetReadings:input_type -> weather.database.v1.GetReadingsRequest
 	12, // 21: weather.database.v1.ReadingDatabaseService.GetLatestReadings:input_type -> weather.database.v1.GetLatestReadingsRequest
-	2,  // 22: weather.database.v1.PredictionDatabaseService.StoreHourlyPredictions:input_type -> weather.database.v1.StoreHourlyPredictionsRequest
-	4,  // 23: weather.database.v1.PredictionDatabaseService.StoreDailyPredictions:input_type -> weather.database.v1.StoreDailyPredictionsRequest
-	14, // 24: weather.database.v1.PredictionDatabaseService.GetForecast:input_type -> weather.database.v1.GetForecastRequest
-	20, // 25: weather.database.v1.ReadingAggregateService.GetClimateAggregates:input_type -> weather.database.v1.GetClimateAggregatesRequest
-	22, // 26: weather.database.v1.ReadingAggregateService.GetAirQualityAggregates:input_type -> weather.database.v1.GetAirQualityAggregatesRequest
-	6,  // 27: weather.database.v1.NodeDatabaseService.CreateNode:input_type -> weather.database.v1.CreateNodeRequest
-	8,  // 28: weather.database.v1.NodeDatabaseService.UpdateNode:input_type -> weather.database.v1.UpdateNodeRequest
-	24, // 29: weather.database.v1.NodeDatabaseService.DeleteNode:input_type -> weather.database.v1.DeleteNodeRequest
-	16, // 30: weather.database.v1.NodeDatabaseService.GetNodeCoordinates:input_type -> weather.database.v1.GetNodeCoordinatesRequest
-	18, // 31: weather.database.v1.NodeDatabaseService.ListNodeCoordinates:input_type -> weather.database.v1.ListNodeCoordinatesRequest
-	1,  // 32: weather.database.v1.ReadingDatabaseService.StoreReadings:output_type -> weather.database.v1.StoreReadingsResponse
-	11, // 33: weather.database.v1.ReadingDatabaseService.GetReadings:output_type -> weather.database.v1.GetReadingsResponse
-	13, // 34: weather.database.v1.ReadingDatabaseService.GetLatestReadings:output_type -> weather.database.v1.GetLatestReadingsResponse
-	3,  // 35: weather.database.v1.PredictionDatabaseService.StoreHourlyPredictions:output_type -> weather.database.v1.StoreHourlyPredictionsResponse
-	5,  // 36: weather.database.v1.PredictionDatabaseService.StoreDailyPredictions:output_type -> weather.database.v1.StoreDailyPredictionsResponse
-	15, // 37: weather.database.v1.PredictionDatabaseService.GetForecast:output_type -> weather.database.v1.GetForecastResponse
-	21, // 38: weather.database.v1.ReadingAggregateService.GetClimateAggregates:output_type -> weather.database.v1.GetClimateAggregatesResponse
-	23, // 39: weather.database.v1.ReadingAggregateService.GetAirQualityAggregates:output_type -> weather.database.v1.GetAirQualityAggregatesResponse
-	7,  // 40: weather.database.v1.NodeDatabaseService.CreateNode:output_type -> weather.database.v1.CreateNodeResponse
-	9,  // 41: weather.database.v1.NodeDatabaseService.UpdateNode:output_type -> weather.database.v1.UpdateNodeResponse
-	25, // 42: weather.database.v1.NodeDatabaseService.DeleteNode:output_type -> weather.database.v1.DeleteNodeResponse
-	17, // 43: weather.database.v1.NodeDatabaseService.GetNodeCoordinates:output_type -> weather.database.v1.GetNodeCoordinatesResponse
-	19, // 44: weather.database.v1.NodeDatabaseService.ListNodeCoordinates:output_type -> weather.database.v1.ListNodeCoordinatesResponse
-	32, // [32:45] is the sub-list for method output_type
-	19, // [19:32] is the sub-list for method input_type
+	14, // 22: weather.database.v1.ReadingDatabaseService.ListReadingNodeIDs:input_type -> weather.database.v1.ListReadingNodeIDsRequest
+	2,  // 23: weather.database.v1.PredictionDatabaseService.StoreHourlyPredictions:input_type -> weather.database.v1.StoreHourlyPredictionsRequest
+	4,  // 24: weather.database.v1.PredictionDatabaseService.StoreDailyPredictions:input_type -> weather.database.v1.StoreDailyPredictionsRequest
+	16, // 25: weather.database.v1.PredictionDatabaseService.GetForecast:input_type -> weather.database.v1.GetForecastRequest
+	22, // 26: weather.database.v1.ReadingAggregateService.GetClimateAggregates:input_type -> weather.database.v1.GetClimateAggregatesRequest
+	24, // 27: weather.database.v1.ReadingAggregateService.GetAirQualityAggregates:input_type -> weather.database.v1.GetAirQualityAggregatesRequest
+	6,  // 28: weather.database.v1.NodeDatabaseService.CreateNode:input_type -> weather.database.v1.CreateNodeRequest
+	8,  // 29: weather.database.v1.NodeDatabaseService.UpdateNode:input_type -> weather.database.v1.UpdateNodeRequest
+	26, // 30: weather.database.v1.NodeDatabaseService.DeleteNode:input_type -> weather.database.v1.DeleteNodeRequest
+	18, // 31: weather.database.v1.NodeDatabaseService.GetNodeCoordinates:input_type -> weather.database.v1.GetNodeCoordinatesRequest
+	20, // 32: weather.database.v1.NodeDatabaseService.ListNodeCoordinates:input_type -> weather.database.v1.ListNodeCoordinatesRequest
+	1,  // 33: weather.database.v1.ReadingDatabaseService.StoreReadings:output_type -> weather.database.v1.StoreReadingsResponse
+	11, // 34: weather.database.v1.ReadingDatabaseService.GetReadings:output_type -> weather.database.v1.GetReadingsResponse
+	13, // 35: weather.database.v1.ReadingDatabaseService.GetLatestReadings:output_type -> weather.database.v1.GetLatestReadingsResponse
+	15, // 36: weather.database.v1.ReadingDatabaseService.ListReadingNodeIDs:output_type -> weather.database.v1.ListReadingNodeIDsResponse
+	3,  // 37: weather.database.v1.PredictionDatabaseService.StoreHourlyPredictions:output_type -> weather.database.v1.StoreHourlyPredictionsResponse
+	5,  // 38: weather.database.v1.PredictionDatabaseService.StoreDailyPredictions:output_type -> weather.database.v1.StoreDailyPredictionsResponse
+	17, // 39: weather.database.v1.PredictionDatabaseService.GetForecast:output_type -> weather.database.v1.GetForecastResponse
+	23, // 40: weather.database.v1.ReadingAggregateService.GetClimateAggregates:output_type -> weather.database.v1.GetClimateAggregatesResponse
+	25, // 41: weather.database.v1.ReadingAggregateService.GetAirQualityAggregates:output_type -> weather.database.v1.GetAirQualityAggregatesResponse
+	7,  // 42: weather.database.v1.NodeDatabaseService.CreateNode:output_type -> weather.database.v1.CreateNodeResponse
+	9,  // 43: weather.database.v1.NodeDatabaseService.UpdateNode:output_type -> weather.database.v1.UpdateNodeResponse
+	27, // 44: weather.database.v1.NodeDatabaseService.DeleteNode:output_type -> weather.database.v1.DeleteNodeResponse
+	19, // 45: weather.database.v1.NodeDatabaseService.GetNodeCoordinates:output_type -> weather.database.v1.GetNodeCoordinatesResponse
+	21, // 46: weather.database.v1.NodeDatabaseService.ListNodeCoordinates:output_type -> weather.database.v1.ListNodeCoordinatesResponse
+	33, // [33:47] is the sub-list for method output_type
+	19, // [19:33] is the sub-list for method input_type
 	19, // [19:19] is the sub-list for extension type_name
 	19, // [19:19] is the sub-list for extension extendee
 	0,  // [0:19] is the sub-list for field type_name
@@ -1421,7 +1509,7 @@ func file_weather_database_v1_database_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_weather_database_v1_database_proto_rawDesc), len(file_weather_database_v1_database_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

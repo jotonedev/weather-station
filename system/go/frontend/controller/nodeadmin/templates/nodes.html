@@ -40,10 +40,13 @@
         </div>
         <form method="post" action="/nodes" class="admin-form">
           <input type="hidden" name="action" value="create">
+          <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+          <p class="form-note">Fields marked <span aria-hidden="true">*</span> are required.</p>
           <div class="form-grid">
             <div class="form-field">
               <label for="node_id">Node ID <span aria-hidden="true">*</span></label>
-              <input type="text" id="node_id" name="node_id" placeholder="station-alpha" required autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+              <input type="text" id="node_id" name="node_id" placeholder="station-alpha" required autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="node-id-error">
+              <p id="node-id-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Node ID is required.</p>
             </div>
             <div class="form-field">
               <label for="location_name">Location Name</label>
@@ -51,15 +54,18 @@
             </div>
             <div class="form-field">
               <label for="latitude">Latitude (-90 to 90) <span aria-hidden="true">*</span></label>
-              <input type="number" step="any" min="-90" max="90" id="latitude" name="latitude" placeholder="45.0703" inputmode="decimal" required>
+              <input type="number" step="any" min="-90" max="90" id="latitude" name="latitude" placeholder="45.0703" inputmode="decimal" required aria-invalid="false" data-error="latitude-error">
+              <p id="latitude-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Latitude is required.</p>
             </div>
             <div class="form-field">
               <label for="longitude">Longitude (-180 to 180) <span aria-hidden="true">*</span></label>
-              <input type="number" step="any" min="-180" max="180" id="longitude" name="longitude" placeholder="7.6869" inputmode="decimal" required>
+              <input type="number" step="any" min="-180" max="180" id="longitude" name="longitude" placeholder="7.6869" inputmode="decimal" required aria-invalid="false" data-error="longitude-error">
+              <p id="longitude-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Longitude is required.</p>
             </div>
             <div class="form-field">
               <label for="elevation_m">Elevation (m) <span aria-hidden="true">*</span></label>
-              <input type="number" step="any" id="elevation_m" name="elevation_m" placeholder="240" inputmode="decimal" required>
+              <input type="number" step="any" id="elevation_m" name="elevation_m" placeholder="240" inputmode="decimal" required aria-invalid="false" data-error="elevation-error">
+              <p id="elevation-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Elevation is required.</p>
             </div>
           </div>
           <div class="form-actions">
@@ -67,6 +73,21 @@
           </div>
         </form>
       </section>
+
+      {{ if .UnregisteredStations }}
+      <section class="section-card">
+        <div class="section-header">
+          <h2 class="section-title">Unregistered Stations</h2>
+          <span class="section-subtitle">{{ len .UnregisteredStations }} reporting</span>
+        </div>
+        <p class="section-subtitle">These stations have stored readings but are not registered. Use the form above to add them.</p>
+        <ul class="unregistered-list">
+          {{ range .UnregisteredStations }}
+          <li>{{ . }}</li>
+          {{ end }}
+        </ul>
+      </section>
+      {{ end }}
 
       <section class="section-card">
         <div class="section-header">
@@ -97,10 +118,13 @@
                 <td>{{ .Longitude }}</td>
                 <td>{{ .ElevationM }}</td>
                 <td>
-                  <form method="post" action="/nodes" class="inline-form">
+                  <form method="post" action="/nodes" class="inline-form" data-delete-confirm="Delete node {{ .NodeID }} and all of its stored readings and predictions?">
                     <input type="hidden" name="action" value="delete">
                     <input type="hidden" name="node_id" value="{{ .NodeID }}">
-                    <button type="submit" class="btn-danger" aria-label="Delete node {{ .NodeID }}">Delete</button>
+                    <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                    <!-- Deletion requires the dialog below, so the trigger is a plain button
+                         and can never POST on a single click when scripting is disabled. -->
+                    <button type="button" class="btn-danger" aria-label="Delete node {{ .NodeID }}">Delete</button>
                   </form>
                 </td>
               </tr>
@@ -121,5 +145,107 @@
       <a href="/">Return to Weather Dashboard</a>
     </footer>
   </div>
+  <dialog id="delete-node-dialog" class="confirm-dialog" aria-labelledby="delete-node-dialog-title" aria-describedby="delete-node-confirm-text">
+    <h1 id="delete-node-dialog-title">Delete node?</h1>
+    <p id="delete-node-confirm-text"></p>
+    <div class="dialog-actions">
+      <button type="button" id="delete-node-cancel" class="btn-secondary" autofocus>Cancel</button>
+      <button type="button" id="delete-node-confirm" class="btn-danger">Delete</button>
+    </div>
+  </dialog>
+  <script>
+    (function () {
+      var dialog = document.getElementById("delete-node-dialog");
+      var confirmText = document.getElementById("delete-node-confirm-text");
+      var pendingForm = null;
+      var approved = null;
+
+      // The inline delete forms never POST directly from a click. A submit is
+      // allowed only when the confirm button just approved that form, so even
+      // an implicit submission cannot fire an unconfirmed permanent delete.
+      function gateSubmit(form) {
+        form.addEventListener("submit", function (event) {
+          if (approved !== form) {
+            event.preventDefault();
+          }
+          approved = null;
+        });
+      }
+
+      document.querySelectorAll("form[data-delete-confirm]").forEach(function (form) {
+        gateSubmit(form);
+        form.querySelector(".btn-danger").addEventListener("click", function () {
+          pendingForm = form;
+          confirmText.textContent = form.dataset.deleteConfirm;
+          if (!dialog.open) {
+            dialog.showModal();
+          }
+        });
+      });
+
+      dialog.addEventListener("close", function () {
+        if (approved !== pendingForm) {
+          pendingForm = null;
+        }
+      });
+
+      document.getElementById("delete-node-cancel").addEventListener("click", function () {
+        dialog.close();
+      });
+
+      document.getElementById("delete-node-confirm").addEventListener("click", function () {
+        if (!pendingForm) {
+          return;
+        }
+        var form = pendingForm;
+        pendingForm = null;
+        approved = form;
+        dialog.close();
+        form.requestSubmit();
+      });
+
+      function syncAria(field) {
+        var invalid = field.matches(":user-invalid");
+        field.setAttribute("aria-invalid", invalid ? "true" : "false");
+        var errorId = field.dataset.error;
+        if (!errorId) {
+          return;
+        }
+        var ids = (field.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (id) {
+          return id && id !== errorId;
+        });
+        if (invalid) {
+          ids.push(errorId);
+        }
+        if (ids.length) {
+          field.setAttribute("aria-describedby", ids.join(" "));
+        } else {
+          field.removeAttribute("aria-describedby");
+        }
+      }
+
+      document.querySelectorAll("input[data-error]").forEach(function (field) {
+        syncAria(field);
+      });
+
+      document.addEventListener("blur", function (event) {
+        if (event.target.matches && event.target.matches("input[data-error]")) {
+          syncAria(event.target);
+        }
+      }, true);
+
+      document.addEventListener("input", function (event) {
+        if (event.target.hasAttribute && event.target.hasAttribute("aria-invalid")) {
+          syncAria(event.target);
+        }
+      });
+
+      document.addEventListener("invalid", function (event) {
+        if (event.target.matches && event.target.matches("input[data-error]")) {
+          syncAria(event.target);
+        }
+      }, true);
+    })();
+  </script>
 </body>
 </html>

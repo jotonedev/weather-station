@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <atomic>
 #include <esp_task_wdt.h>
 #include <freertos/task.h>
 #include <time.h>
@@ -15,6 +16,7 @@
 #include "counters_nvs.h"
 #include "outbox_sender.h"
 #include "rtc_outbox.h"
+#include "status_heartbeat.h"
 #include "wifi_ntp_http.h"
 
 CC1101::Radio radio(RADIO_CS_PIN, SCK_PIN, MISO_PIN, MOSI_PIN, RADIO_GDO0_PIN);
@@ -29,7 +31,30 @@ static uint32_t lastRadioRxMs = 0;
 // Heartbeats updated by background tasks and verified before feeding the hardware watchdog.
 static volatile uint32_t lastSenderHeartbeatMs = 0;
 static volatile uint32_t lastNtpHeartbeatMs = 0;
+static volatile uint32_t lastStatusHeartbeatMs = 0;
 static TaskHandle_t radioRxTaskHandle = nullptr;
+
+// Control-node ARQ sequence tracking. Counts lost frames so the /status
+// heartbeat can report link gaps without relying on the radio counters.
+static uint16_t lastControlSeq = 0;
+static bool hasControlSeq = false;
+// Written by loop() on Core 1 and read by the status heartbeat task on Core
+// 0, so it needs an atomic to avoid a data race.
+static std::atomic<uint32_t> framesMissed{0};
+
+// Count lost control-node frames between consecutive ARQ sequences. A skip of
+// 0x8000 or more means the peer restarted its sequence counter, so the baseline
+// resets without counting a gap.
+void trackSequenceGap(uint16_t sequence) {
+    if (hasControlSeq) {
+        uint16_t const delta = static_cast<uint16_t>(sequence - lastControlSeq);
+        if (delta > 1 && delta < 0x8000) {
+            framesMissed.fetch_add(delta - 1, std::memory_order_relaxed);
+        }
+    }
+    lastControlSeq = sequence;
+    hasControlSeq = true;
+}
 
 // True once NTP has set the clock. Written by the NTP sync task, read by the
 // loop when stamping received readings.
@@ -47,6 +72,7 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     if (message.type != ARQ::DATA_FRAME || message.source != weather::kControlNodeAddr) {
         return;
     }
+    trackSequenceGap(message.sequence);
     if (message.length != sizeof(WeatherData)) {
         countersNvs.incrementFramesInvalid();
         return;
@@ -63,6 +89,8 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     PendingReading entry = {};
     entry.data = data;
     entry.sequence = message.sequence;
+    entry.rxRssi = arq.getLastRSSI();
+    entry.rxLqi = arq.getLastLQI();
     entry.receivedMs = nowMs;
 
     uint32_t nowEpoch = clockSynced ? static_cast<uint32_t>(time(nullptr)) : 0;
@@ -116,6 +144,7 @@ void setup() {
     lastRadioRxMs = nowMs;
     lastSenderHeartbeatMs = nowMs;
     lastNtpHeartbeatMs = nowMs;
+    lastStatusHeartbeatMs = nowMs;
 
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
@@ -136,11 +165,12 @@ void setup() {
 
     startNtpSyncTask(rtcOutbox, clockSynced, lastNtpHeartbeatMs);
     startOutboxSenderTask(rtcOutbox, countersNvs, nodeId, clockSynced, lastSenderHeartbeatMs);
+    startStatusHeartbeatTask(countersNvs, nodeId, &framesMissed, lastStatusHeartbeatMs);
     Serial.printf("Outbox capacity %d, node id %s\n", OUTBOX_CAPACITY, nodeId);
 }
 
 void loop() {
-    if (tasksHealthy(lastSenderHeartbeatMs, lastNtpHeartbeatMs)) {
+    if (tasksHealthy(lastSenderHeartbeatMs, lastNtpHeartbeatMs, lastStatusHeartbeatMs)) {
         esp_task_wdt_reset();
     }
 
@@ -174,14 +204,15 @@ void loop() {
         bool diagHasHealth = countersNvs.getLastNodeHealth(diagHealth);
         Serial.printf(
             "[Diag] up=%lu boots=%lu outbox=%u rssi=%d lqi=%u state=%d resyncs=%lu http=%d | "
-            "recv=%lu sent=%lu drop=%lu inv=%lu bufdrop=%lu\n",
+            "recv=%lu sent=%lu drop=%lu inv=%lu bufdrop=%lu missed=%lu\n",
             now / 1000uL, static_cast<unsigned long>(getBootCount()), static_cast<unsigned>(queued),
             arq.getLastRSSI(), arq.getLastLQI(), static_cast<int>(arq.getState()),
             static_cast<unsigned long>(snap.radioResyncs), snap.lastHttpCode,
             static_cast<unsigned long>(snap.received), static_cast<unsigned long>(snap.sent),
             static_cast<unsigned long>(snap.dropped),
             static_cast<unsigned long>(snap.framesInvalid),
-            static_cast<unsigned long>(snap.bufferDropped));
+            static_cast<unsigned long>(snap.bufferDropped),
+            static_cast<unsigned long>(framesMissed.load(std::memory_order_relaxed)));
         if (diagHasHealth) {
             Serial.printf("[Diag] node flags=0x%02X rst=%u boots=%u ackRssi=%d ackLqi=%u\n",
                           diagHealth.flags, diagHealth.resetReason, diagHealth.bootCount,

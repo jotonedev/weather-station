@@ -2,13 +2,18 @@ package weatherdata
 
 import (
 	"context"
+	"math"
+	"sort"
 	"time"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"weather-station/frontend/gateway/database"
+
+	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
 // Controller retrieves weather data from the database gateway.
@@ -43,75 +48,276 @@ func formatIssueTime(ts *timestamppb.Timestamp) (string, string) {
 
 // GetDashboardData queries the database gateway and prepares weather data for the dashboard.
 func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID string) DashboardData {
+	now := time.Now().UTC()
 	data := DashboardData{
-		Title: "Weather Station Dashboard",
+		Title:    "Weather Station Dashboard",
+		SunArc:   semicirclePath(100, 90, 90),
+		GaugeArc: semicirclePath(90, 92, 78),
 	}
 
-	nodes, err := c.db.ListNodeCoordinates(ctx)
-	if err != nil {
-		c.log.Warn("Failed to list nodes from database", zap.Error(err))
+	selectedNodeID := requestedNodeID
+	hasRequestedNode := selectedNodeID != ""
+
+	var (
+		nodes           []*protodatabasev1.NodeCoordinates
+		readings        []*protodatabasev1.Reading
+		prediction      *protodatabasev1.GetForecastResponse
+		aggregates      []*protodatabasev1.ClimateAggregate
+		readingNodeIDs  []string
+		nodesErr        error
+		readingsErr     error
+		forecastErr     error
+		aggregatesErr   error
+		readingNodesErr error
+	)
+
+	// The node list and the reading node IDs query, and when a node is already
+	// requested, the reading, forecast, and aggregate queries run concurrently.
+	// Otherwise the per-node queries start once the node list resolves the
+	// selected node.
+	group := new(errgroup.Group)
+	group.Go(func() error {
+		nodes, nodesErr = c.db.ListNodeCoordinates(ctx)
+		return nil
+	})
+	group.Go(func() error {
+		readingNodeIDs, readingNodesErr = c.db.ListReadingNodeIDs(ctx)
+		return nil
+	})
+	if hasRequestedNode {
+		group.Go(func() error {
+			readings, readingsErr = c.db.GetLatestReadings(ctx, selectedNodeID, latestReadingsLimit)
+			return nil
+		})
+		group.Go(func() error {
+			prediction, forecastErr = c.db.GetForecast(ctx, selectedNodeID)
+			return nil
+		})
+		group.Go(func() error {
+			aggregates, aggregatesErr = c.db.GetClimateAggregates(ctx, selectedNodeID, now.Add(-trendWindow), now, trendBucketSeconds)
+			return nil
+		})
+	}
+	_ = group.Wait()
+
+	if nodesErr != nil {
+		c.log.Warn("Failed to list nodes from database", zap.Error(nodesErr))
+	}
+
+	if readingNodesErr != nil {
+		c.log.Warn("Failed to list reading node ids from database", zap.Error(readingNodesErr))
 	}
 
 	var availableNodeIDs []string
 	for _, node := range nodes {
-		if node != nil && node.NodeId != "" {
-			availableNodeIDs = append(availableNodeIDs, node.NodeId)
+		if node == nil || node.NodeId == "" {
+			continue
 		}
+		availableNodeIDs = append(availableNodeIDs, node.NodeId)
 	}
 	data.AvailableNodes = availableNodeIDs
 
-	selectedNodeID := requestedNodeID
+	// The default node must be resolved before the coordinate lookup so a
+	// plain "/" visit keeps the sun widget and night styling enabled.
 	if selectedNodeID == "" && len(availableNodeIDs) > 0 {
 		selectedNodeID = availableNodeIDs[0]
 	}
-	data.NoNodes = len(availableNodeIDs) == 0
-	data.SelectedNodeID = selectedNodeID
 
+	var selectedLat, selectedLon float64
+	hasCoordinates := false
+	for _, node := range nodes {
+		if node == nil || node.NodeId != selectedNodeID {
+			continue
+		}
+		selectedLat = node.Latitude
+		selectedLon = node.Longitude
+		hasCoordinates = true
+		break
+	}
+
+	registered := make(map[string]struct{}, len(availableNodeIDs))
+	for _, nodeID := range availableNodeIDs {
+		registered[nodeID] = struct{}{}
+	}
+	for _, nodeID := range readingNodeIDs {
+		if nodeID == "" {
+			continue
+		}
+		if _, ok := registered[nodeID]; !ok {
+			data.UnregisteredStations = append(data.UnregisteredStations, nodeID)
+		}
+	}
+	sort.Strings(data.UnregisteredStations)
+
+	data.NoNodes = len(availableNodeIDs) == 0
 	if selectedNodeID == "" {
 		return data
 	}
+	data.SelectedNodeID = selectedNodeID
 
-	readings, err := c.db.GetLatestReadings(ctx, selectedNodeID, 1)
-	if err != nil {
-		c.log.Warn("Failed to fetch latest readings", zap.String("node_id", selectedNodeID), zap.Error(err))
+	if !hasRequestedNode {
+		group = new(errgroup.Group)
+		group.Go(func() error {
+			readings, readingsErr = c.db.GetLatestReadings(ctx, selectedNodeID, latestReadingsLimit)
+			return nil
+		})
+		group.Go(func() error {
+			prediction, forecastErr = c.db.GetForecast(ctx, selectedNodeID)
+			return nil
+		})
+		group.Go(func() error {
+			aggregates, aggregatesErr = c.db.GetClimateAggregates(ctx, selectedNodeID, now.Add(-trendWindow), now, trendBucketSeconds)
+			return nil
+		})
+		_ = group.Wait()
+	}
+
+	if readingsErr != nil {
+		c.log.Warn("Failed to fetch latest readings", zap.String("node_id", selectedNodeID), zap.Error(readingsErr))
 		data.ErrorMessage = "Unable to connect to database service to retrieve latest readings."
 		return data
 	}
 
 	if len(readings) > 0 {
 		latest := pbReadingToView(readings[0])
+		latest.HealthFaults = decodeHealthFlags(readings[0].HealthFlags)
+		latest.StatusLabel, latest.StatusClass = classifyStationStatus(readingTime(readings[0]), now, latest.HealthFaults)
 		data.LatestReading = &latest
-	}
+		data.LatestPM = pbLatestPM(now, readings)
 
-	predictionResp, err := c.db.GetForecast(ctx, selectedNodeID)
-	if err != nil {
-		c.log.Warn("Failed to fetch forecast predictions", zap.String("node_id", selectedNodeID), zap.Error(err))
-		return data
-	}
-
-	if predictionResp == nil {
-		return data
-	}
-
-	hourlyPreds := predictionResp.GetHourlyPredictions()
-	hourly := make([]ForecastItemView, 0, len(hourlyPreds))
-	for _, pred := range hourlyPreds {
-		if data.HourlyIssuedAt == "" {
-			data.HourlyIssuedAt, data.HourlyIssuedAtISO = formatIssueTime(pred.GetIssueTime())
+		if hasCoordinates {
+			readingTs := readingTime(readings[0])
+			if readingTs.IsZero() {
+				readingTs = now
+			}
+			data.IsNight = !isDayTime(readingTs, selectedLat, selectedLon)
+			if data.IsNight {
+				latest.ConditionIcon = nightIcon(latest.ConditionIcon)
+			}
 		}
-		hourly = append(hourly, pbHourlyToView(pred))
+		data.HeroBackdrop = heroBackdropVariant(latest.ConditionLabel, data.IsNight)
 	}
 
-	dailyPreds := predictionResp.GetDailyPredictions()
-	daily := make([]ForecastItemView, 0, len(dailyPreds))
-	for _, pred := range dailyPreds {
-		if data.DailyIssuedAt == "" {
-			data.DailyIssuedAt, data.DailyIssuedAtISO = formatIssueTime(pred.GetIssueTime())
+	if hasCoordinates {
+		sunrise, sunset := sunTimes(selectedLat, selectedLon, now)
+		if !sunrise.IsZero() && !sunset.IsZero() {
+			data.HasSunTimes = true
+			data.Sunrise = sunrise.Format("15:04 UTC")
+			data.SunriseISO = sunrise.Format(time.RFC3339)
+			data.Sunset = sunset.Format("15:04 UTC")
+			data.SunsetISO = sunset.Format(time.RFC3339)
+			dayLength := sunset.Sub(sunrise)
+			if dayLength > 0 {
+				data.SunArcProgress = math.Max(0, math.Min(1, float64(now.Sub(sunrise))/float64(dayLength)))
+				data.SunArcDotX, data.SunArcDotY = sunArcDot(data.SunArcProgress)
+			} else {
+				data.SunArcDotX, data.SunArcDotY = sunArcDot(0)
+			}
 		}
-		daily = append(daily, pbDailyToView(pred))
 	}
 
-	data.HourlyForecast = hourly
-	data.DailyForecast = daily
+	if forecastErr != nil {
+		c.log.Warn("Failed to fetch forecast predictions", zap.String("node_id", selectedNodeID), zap.Error(forecastErr))
+	} else if prediction != nil {
+		hourlyPreds := prediction.GetHourlyPredictions()
+		hourly := make([]ForecastItemView, 0, len(hourlyPreds))
+		for _, pred := range hourlyPreds {
+			if data.HourlyIssuedAt == "" {
+				data.HourlyIssuedAt, data.HourlyIssuedAtISO = formatIssueTime(pred.GetIssueTime())
+			}
+			view := pbHourlyToView(pred)
+			if hasCoordinates && view.TargetTimeISO != "" {
+				if target, err := time.Parse(time.RFC3339, view.TargetTimeISO); err == nil && !isDayTime(target, selectedLat, selectedLon) {
+					view.ConditionIcon = nightIcon(view.ConditionIcon)
+				}
+			}
+			hourly = append(hourly, view)
+		}
+
+		dailyPreds := prediction.GetDailyPredictions()
+		daily := make([]ForecastItemView, 0, len(dailyPreds))
+		for _, pred := range dailyPreds {
+			if data.DailyIssuedAt == "" {
+				data.DailyIssuedAt, data.DailyIssuedAtISO = formatIssueTime(pred.GetIssueTime())
+			}
+			daily = append(daily, pbDailyToView(pred))
+		}
+		fillDailyTempBars(daily)
+		for _, item := range daily {
+			if item.TimeSubLabel == "Today" {
+				data.TodayHigh = item.MaxTemperature
+				data.TodayLow = item.MinTemperature
+				break
+			}
+		}
+
+		data.HourlyForecast = hourly
+		data.DailyForecast = daily
+	}
+
+	if aggregatesErr != nil {
+		c.log.Warn("Failed to fetch climate aggregates", zap.String("node_id", selectedNodeID), zap.Error(aggregatesErr))
+	} else if len(aggregates) > 0 {
+		ordered := make([]*protodatabasev1.ClimateAggregate, 0, len(aggregates))
+		for _, aggregate := range aggregates {
+			if aggregate == nil {
+				continue
+			}
+			ordered = append(ordered, aggregate)
+		}
+		// The sparklines read left to right as time flows, so sort by bucket
+		// start before building the series.
+		sort.Slice(ordered, func(i, j int) bool {
+			return aggregateBucketStart(ordered[i]).Before(aggregateBucketStart(ordered[j]))
+		})
+
+		tempSeries := make([]float64, 0, len(ordered))
+		pressureSeries := make([]float64, 0, len(ordered))
+		for _, aggregate := range ordered {
+			if aggregate.AvgTemperatureC != nil {
+				tempSeries = append(tempSeries, float64(*aggregate.AvgTemperatureC))
+			}
+			if aggregate.AvgPressureHpa != nil {
+				pressureSeries = append(pressureSeries, float64(*aggregate.AvgPressureHpa))
+			}
+		}
+		data.TempSparkPoints, data.TempSparkMin, data.TempSparkMax, data.TempSparkLatest = buildSpark(tempSeries, "°C")
+		data.HasTempSpark = data.TempSparkPoints != ""
+		data.PressureSparkPoints, data.PressureSparkMin, data.PressureSparkMax, data.PressureSparkLatest = buildSpark(pressureSeries, "hPa")
+		data.HasPressureSpark = data.PressureSparkPoints != ""
+		if label, delta := pressureTrend(aggregates, now); label != "" {
+			arrow := "▶"
+			class := "steady"
+			switch label {
+			case "Rising":
+				arrow = "▲"
+				class = "rising"
+			case "Falling":
+				arrow = "▼"
+				class = "falling"
+			}
+			data.PressureTrend = arrow + " " + label + " · " + delta
+			data.PressureTrendClass = class
+			data.HasPressureTrend = true
+		}
+	}
+
 	return data
+}
+
+// readingTime returns the UTC reading timestamp, or the zero time when absent.
+func readingTime(reading *protodatabasev1.Reading) time.Time {
+	if reading == nil || reading.Timestamp == nil {
+		return time.Time{}
+	}
+	return reading.Timestamp.AsTime()
+}
+
+// aggregateBucketStart returns the UTC bucket start of a climate aggregate,
+// or the zero time when absent.
+func aggregateBucketStart(aggregate *protodatabasev1.ClimateAggregate) time.Time {
+	if aggregate == nil || aggregate.BucketStart == nil {
+		return time.Time{}
+	}
+	return aggregate.BucketStart.AsTime()
 }

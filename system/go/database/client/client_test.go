@@ -138,6 +138,140 @@ func TestInitSchema_FreshDatabase(t *testing.T) {
 	}
 }
 
+var healthColumns = []string{
+	"health_flags", "reset_reason", "boot_count",
+	"ack_rssi", "ack_lqi", "rx_rssi", "rx_lqi", "buffer_dropped",
+}
+
+func countWeatherColumn(t *testing.T, db *sql.DB, columnName string) int {
+	t.Helper()
+	var count int
+	query := `SELECT count(*) FROM duckdb_columns() WHERE table_name = 'weather' AND column_name = ?`
+	if err := db.QueryRow(query, columnName).Scan(&count); err != nil {
+		t.Fatalf("query duckdb_columns for %q: %v", columnName, err)
+	}
+	return count
+}
+
+func countPrimaryKey(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var count int
+	query := `SELECT count(*) FROM duckdb_constraints() WHERE table_name = 'weather' AND constraint_type = 'PRIMARY KEY'`
+	if err := db.QueryRow(query).Scan(&count); err != nil {
+		t.Fatalf("query duckdb_constraints for weather primary key: %v", err)
+	}
+	return count
+}
+
+func TestInitSchemaHealthColumnsAndPrimaryKey(t *testing.T) {
+	ctx := context.Background()
+	client, err := NewTestClient(ctx)
+	if err != nil {
+		t.Fatalf("NewTestClient: %v", err)
+	}
+	defer func() { _ = client.DB().Close() }()
+
+	for _, column := range healthColumns {
+		if count := countWeatherColumn(t, client.DB(), column); count != 1 {
+			t.Errorf("expected column %q to exist, count = %d", column, count)
+		}
+	}
+	if count := countPrimaryKey(t, client.DB()); count != 1 {
+		t.Errorf("expected weather primary key, count = %d", count)
+	}
+
+	// Running the migrations again must be a no-op for existing databases.
+	if err := client.initSchema(ctx); err != nil {
+		t.Fatalf("second initSchema: %v", err)
+	}
+}
+
+func TestInitSchemaAddsHealthColumnsToExistingTableAndPrimaryKey(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatalf("open in-memory duckdb: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	// A database created before the health columns existed.
+	schema := `CREATE TABLE weather (
+		node_id       VARCHAR NOT NULL,
+		ts            TIMESTAMP NOT NULL,
+		temperature   FLOAT,
+		humidity      FLOAT
+	);`
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		t.Fatalf("create legacy weather table: %v", err)
+	}
+
+	client := &Client{db: db, log: zap.NewNop()}
+	if err := client.initSchema(ctx); err != nil {
+		t.Fatalf("initSchema on legacy table: %v", err)
+	}
+
+	for _, column := range healthColumns {
+		if count := countWeatherColumn(t, db, column); count != 1 {
+			t.Errorf("expected migrated column %q to exist, count = %d", column, count)
+		}
+	}
+	if count := countPrimaryKey(t, db); count != 1 {
+		t.Errorf("expected migrated weather primary key, count = %d", count)
+	}
+
+	// Running initSchema again must be a no-op for the primary key as well.
+	if err := client.initSchema(ctx); err != nil {
+		t.Fatalf("second initSchema on legacy table: %v", err)
+	}
+}
+
+func TestInitSchemaPrimaryKeySkipsDuplicatesOnUpgradedTable(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatalf("open in-memory duckdb: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	// A database created before the primary key existed.
+	schema := `CREATE TABLE weather (
+		node_id       VARCHAR NOT NULL,
+		ts            TIMESTAMP NOT NULL,
+		temperature   FLOAT
+	);`
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		t.Fatalf("create legacy weather table: %v", err)
+	}
+
+	client := &Client{db: db, log: zap.NewNop()}
+	if err := client.initSchema(ctx); err != nil {
+		t.Fatalf("initSchema on legacy table: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `INSERT INTO weather (node_id, ts, temperature) VALUES ('n1', '2026-01-01 00:00:00', 10.0)`); err != nil {
+		t.Fatalf("insert first reading: %v", err)
+	}
+	res, err := db.ExecContext(ctx, `INSERT INTO weather (node_id, ts, temperature) VALUES ('n1', '2026-01-01 00:00:00', 20.0), ('n1', '2026-01-02 00:00:00', 30.0) ON CONFLICT DO NOTHING`)
+	if err != nil {
+		t.Fatalf("insert duplicate with ON CONFLICT DO NOTHING: %v", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		t.Fatalf("RowsAffected: %v", err)
+	}
+	if affected != 1 {
+		t.Errorf("RowsAffected = %d, want 1 (duplicate skipped)", affected)
+	}
+
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM weather`).Scan(&count); err != nil {
+		t.Fatalf("count weather rows: %v", err)
+	}
+	if count != 2 {
+		t.Errorf("weather rows = %d, want 2 (legacy duplicate must be skipped)", count)
+	}
+}
+
 func TestValidateMaxMemory(t *testing.T) {
 	valid := []string{
 		"128MB",

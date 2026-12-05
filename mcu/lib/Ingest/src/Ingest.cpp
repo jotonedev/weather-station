@@ -70,6 +70,10 @@ void appendInt(BufferWriter& writer, bool& first, const char* name, long value) 
     appendRaw(writer, first, "\"%s\":%ld", name, value);
 }
 
+void appendUint(BufferWriter& writer, bool& first, const char* name, unsigned long value) {
+    appendRaw(writer, first, "\"%s\":%lu", name, value);
+}
+
 // Emit the magnet status group for one sensor.
 void appendMagnetStatus(BufferWriter& writer, bool& first, const char* prefix,
                         const MagnetStatus& status) {
@@ -78,14 +82,14 @@ void appendMagnetStatus(BufferWriter& writer, bool& first, const char* prefix,
     }
     char fieldName[24];
     snprintf(fieldName, sizeof(fieldName), "%s_status", prefix);
-    appendInt(writer, first, fieldName, status.status);
+    appendUint(writer, first, fieldName, status.status);
     if (status.status == weather::kMagnetStatusI2cError) {
         return;
     }
     snprintf(fieldName, sizeof(fieldName), "%s_agc", prefix);
-    appendInt(writer, first, fieldName, status.agc);
+    appendUint(writer, first, fieldName, status.agc);
     snprintf(fieldName, sizeof(fieldName), "%s_agc_variance", prefix);
-    appendInt(writer, first, fieldName, status.agcVariance);
+    appendUint(writer, first, fieldName, status.agcVariance);
 }
 
 // Append the full JSON object for one reading.
@@ -139,14 +143,32 @@ bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const
 
     const AirQualityData& airQuality = reading.data.airQualityData;
     if (airQuality.pm1_0 != weather::kInvalidUint16) {
-        appendInt(writer, first, "pm1_0", airQuality.pm1_0);
+        appendUint(writer, first, "pm1_0", airQuality.pm1_0);
     }
     if (airQuality.pm2_5 != weather::kInvalidUint16) {
-        appendInt(writer, first, "pm2_5", airQuality.pm2_5);
+        appendUint(writer, first, "pm2_5", airQuality.pm2_5);
     }
     if (airQuality.pm10_0 != weather::kInvalidUint16) {
-        appendInt(writer, first, "pm10_0", airQuality.pm10_0);
+        appendUint(writer, first, "pm10_0", airQuality.pm10_0);
     }
+
+    const SystemHealthData& health = reading.data.health;
+    appendUint(writer, first, "health_flags", health.flags);
+    appendUint(writer, first, "reset_reason", health.resetReason);
+    appendUint(writer, first, "boot_count", health.bootCount);
+    // lastAckLqi uses kInvalidLqi until the control node receives a valid ACK
+    // so a missing ACK never serializes as a zero dBm link.
+    if (health.lastAckLqi != weather::kInvalidLqi) {
+        appendInt(writer, first, "ack_rssi", health.lastAckRssi);
+        appendUint(writer, first, "ack_lqi", health.lastAckLqi);
+    }
+    // The ARQ library reports 0 RSSI and LQI until the first frame arrives,
+    // so a missing RX link never serializes as a zero dBm link.
+    if (reading.rxRssi != 0) {
+        appendInt(writer, first, "rx_rssi", reading.rxRssi);
+        appendUint(writer, first, "rx_lqi", reading.rxLqi);
+    }
+    appendUint(writer, first, "buffer_dropped", reading.bufferDropped);
 
     return writer.append("}");
 }

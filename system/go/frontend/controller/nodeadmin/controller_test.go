@@ -1,0 +1,103 @@
+package nodeadmin
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"go.uber.org/mock/gomock"
+	"go.uber.org/zap"
+
+	"weather-station/common/mocks"
+	"weather-station/frontend/gateway/database"
+
+	protodatabasev1 "weather-station/gen/go/weather/database/v1"
+)
+
+func TestRenderUnregisteredStations(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	nodeClient := mocks.NewMockNodeDatabaseServiceClient(ctrl)
+	readingClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+
+	nodeClient.EXPECT().
+		ListNodeCoordinates(gomock.Any(), gomock.Any()).
+		Return(&protodatabasev1.ListNodeCoordinatesResponse{
+			Nodes: []*protodatabasev1.NodeCoordinates{
+				{NodeId: "station-alpha", Latitude: 45.0, Longitude: 7.0, ElevationM: 250, LocationName: "Turin"},
+			},
+		}, nil)
+
+	readingClient.EXPECT().
+		ListReadingNodeIDs(gomock.Any(), gomock.Any()).
+		Return(&protodatabasev1.ListReadingNodeIDsResponse{
+			NodeIds: []string{"station-alpha", "station-beta"},
+		}, nil)
+
+	gateway, err := database.New(database.GatewayParams{
+		Logger:        zap.NewNop(),
+		Config:        database.Config{Address: "127.0.0.1:8090"},
+		ReadingClient: readingClient,
+		NodeClient:    nodeClient,
+	})
+	if err != nil {
+		t.Fatalf("database.New() unexpected error = %v", err)
+	}
+
+	controller, err := New(ControllerParams{Logger: zap.NewNop(), Database: gateway})
+	if err != nil {
+		t.Fatalf("New() unexpected error = %v", err)
+	}
+
+	body, err := controller.Render(context.Background(), "", "", "csrf")
+	if err != nil {
+		t.Fatalf("Render() unexpected error = %v", err)
+	}
+	html := string(body)
+
+	if !strings.Contains(html, "Unregistered Stations") {
+		t.Fatal("rendered page missing Unregistered Stations section")
+	}
+	if !strings.Contains(html, "station-beta") {
+		t.Fatal("rendered page missing unregistered station id")
+	}
+	if !strings.Contains(html, "station-alpha") {
+		t.Fatal("rendered page missing registered node id")
+	}
+}
+
+func TestRenderWithoutUnregisteredStations(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	nodeClient := mocks.NewMockNodeDatabaseServiceClient(ctrl)
+	readingClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+
+	nodeClient.EXPECT().
+		ListNodeCoordinates(gomock.Any(), gomock.Any()).
+		Return(&protodatabasev1.ListNodeCoordinatesResponse{}, nil)
+
+	readingClient.EXPECT().
+		ListReadingNodeIDs(gomock.Any(), gomock.Any()).
+		Return(&protodatabasev1.ListReadingNodeIDsResponse{}, nil)
+
+	gateway, err := database.New(database.GatewayParams{
+		Logger:        zap.NewNop(),
+		Config:        database.Config{Address: "127.0.0.1:8090"},
+		ReadingClient: readingClient,
+		NodeClient:    nodeClient,
+	})
+	if err != nil {
+		t.Fatalf("database.New() unexpected error = %v", err)
+	}
+
+	controller, err := New(ControllerParams{Logger: zap.NewNop(), Database: gateway})
+	if err != nil {
+		t.Fatalf("New() unexpected error = %v", err)
+	}
+
+	body, err := controller.Render(context.Background(), "", "", "csrf")
+	if err != nil {
+		t.Fatalf("Render() unexpected error = %v", err)
+	}
+	if strings.Contains(string(body), "Unregistered Stations") {
+		t.Fatal("rendered page shows Unregistered Stations section when there are none")
+	}
+}

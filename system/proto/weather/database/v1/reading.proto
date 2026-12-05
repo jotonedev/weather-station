@@ -39,4 +39,15 @@ message Reading {
   optional int32 rain_status = 22;
   optional int32 rain_agc = 23;
   optional int32 rain_agc_variance = 24;
+  // Bit flags for station sensor and radio health conditions.
+  optional int32 health_flags = 25;
+  // ESP32 reset reason code from the last boot.
+  optional int32 reset_reason = 26;
+  // Boot count since first provisioning.
+  optional int32 boot_count = 27;
+  optional int32 ack_rssi = 28;
+  optional int32 ack_lqi = 29;
+  optional int32 rx_rssi = 30;
+  optional int32 rx_lqi = 31;
+  optional int32 buffer_dropped = 32;
 }

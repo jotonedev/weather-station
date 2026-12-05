@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"go.uber.org/fx"
@@ -76,11 +77,12 @@ func (c *Controller) DeleteNode(ctx context.Context, nodeID string) error {
 }
 
 // Render queries registered nodes and renders the node management HTML page.
-func (c *Controller) Render(ctx context.Context, statusMessage, errorMessage string) ([]byte, error) {
+func (c *Controller) Render(ctx context.Context, statusMessage, errorMessage, csrfToken string) ([]byte, error) {
 	data := PageData{
 		Title:         "Manage Nodes - Weather Station",
 		StatusMessage: statusMessage,
 		ErrorMessage:  errorMessage,
+		CSRFToken:     csrfToken,
 	}
 
 	nodes, err := c.db.ListNodeCoordinates(ctx)
@@ -99,6 +101,25 @@ func (c *Controller) Render(ctx context.Context, statusMessage, errorMessage str
 		views = append(views, pbNodeToView(node))
 	}
 	data.Nodes = views
+
+	nodeIDs, err := c.db.ListReadingNodeIDs(ctx)
+	if err != nil {
+		c.log.Warn("Failed to list reading node ids for admin view", zap.Error(err))
+	}
+
+	registered := make(map[string]struct{}, len(views))
+	for _, view := range views {
+		registered[view.NodeID] = struct{}{}
+	}
+	for _, nodeID := range nodeIDs {
+		if nodeID == "" {
+			continue
+		}
+		if _, ok := registered[nodeID]; !ok {
+			data.UnregisteredStations = append(data.UnregisteredStations, nodeID)
+		}
+	}
+	sort.Strings(data.UnregisteredStations)
 
 	var buffer bytes.Buffer
 	if err := nodesTmpl.Execute(&buffer, data); err != nil {

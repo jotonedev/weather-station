@@ -60,6 +60,7 @@ func TestGatewaySendReadings(t *testing.T) {
 			Timestamp:   time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC),
 			Temperature: 21.5,
 			Humidity:    55.0,
+			BootCount:   12,
 		},
 	}
 
@@ -120,9 +121,9 @@ func TestGatewaySendReadings(t *testing.T) {
 					}
 					for index, want := range tc.readings {
 						got := body.Readings[index]
-						if got.NodeID != want.NodeID || !got.Timestamp.Equal(want.Timestamp) || got.Temperature != want.Temperature {
-							t.Errorf("reading %d = %+v, want node_id %q, timestamp %v, temperature %v",
-								index, got, want.NodeID, want.Timestamp, want.Temperature)
+						if got.NodeID != want.NodeID || !got.Timestamp.Equal(want.Timestamp) || got.Temperature != want.Temperature || got.BootCount != want.BootCount {
+							t.Errorf("reading %d = %+v, want node_id %q, timestamp %v, temperature %v, boot_count %v",
+								index, got, want.NodeID, want.Timestamp, want.Temperature, want.BootCount)
 						}
 					}
 				}

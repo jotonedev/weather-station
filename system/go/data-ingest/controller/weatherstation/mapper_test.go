@@ -85,6 +85,14 @@ func TestReadingToPB(t *testing.T) {
 				RainStatus:       int32Ptr(3),
 				RainAGC:          int32Ptr(130),
 				RainAGCVariance:  int32Ptr(7),
+				HealthFlags:      int32Ptr(4),
+				ResetReason:      int32Ptr(5),
+				BootCount:        int32Ptr(6),
+				AckRSSI:          int32Ptr(-60),
+				AckLQI:           int32Ptr(220),
+				RxRSSI:           int32Ptr(-65),
+				RxLQI:            int32Ptr(210),
+				BufferDropped:    int32Ptr(8),
 			},
 			check: func(t *testing.T, pbReading *protodatabasev1.Reading) {
 				if pbReading.NodeId != "node-1" {
@@ -115,6 +123,14 @@ func TestReadingToPB(t *testing.T) {
 				assertPBInt32Ptr(t, "RainStatus", pbReading.RainStatus, 3)
 				assertPBInt32Ptr(t, "RainAgc", pbReading.RainAgc, 130)
 				assertPBInt32Ptr(t, "RainAgcVariance", pbReading.RainAgcVariance, 7)
+				assertPBInt32Ptr(t, "HealthFlags", pbReading.HealthFlags, 4)
+				assertPBInt32Ptr(t, "ResetReason", pbReading.ResetReason, 5)
+				assertPBInt32Ptr(t, "BootCount", pbReading.BootCount, 6)
+				assertPBInt32Ptr(t, "AckRssi", pbReading.AckRssi, -60)
+				assertPBInt32Ptr(t, "AckLqi", pbReading.AckLqi, 220)
+				assertPBInt32Ptr(t, "RxRssi", pbReading.RxRssi, -65)
+				assertPBInt32Ptr(t, "RxLqi", pbReading.RxLqi, 210)
+				assertPBInt32Ptr(t, "BufferDropped", pbReading.BufferDropped, 8)
 			},
 		},
 		{
@@ -152,6 +168,14 @@ func TestReadingToPB(t *testing.T) {
 				assertPBInt32Nil(t, "RainStatus", pbReading.RainStatus)
 				assertPBInt32Nil(t, "RainAgc", pbReading.RainAgc)
 				assertPBInt32Nil(t, "RainAgcVariance", pbReading.RainAgcVariance)
+				assertPBInt32Nil(t, "HealthFlags", pbReading.HealthFlags)
+				assertPBInt32Nil(t, "ResetReason", pbReading.ResetReason)
+				assertPBInt32Nil(t, "BootCount", pbReading.BootCount)
+				assertPBInt32Nil(t, "AckRssi", pbReading.AckRssi)
+				assertPBInt32Nil(t, "AckLqi", pbReading.AckLqi)
+				assertPBInt32Nil(t, "RxRssi", pbReading.RxRssi)
+				assertPBInt32Nil(t, "RxLqi", pbReading.RxLqi)
+				assertPBInt32Nil(t, "BufferDropped", pbReading.BufferDropped)
 			},
 		},
 		{

@@ -16,6 +16,9 @@ import (
 var (
 	// ErrMissingNodeID is returned when a reading lacks a node ID.
 	ErrMissingNodeID = errors.New("node_id is required")
+	// ErrReadingOutOfRange is returned when a reading has a sensor value outside
+	// its physical bounds.
+	ErrReadingOutOfRange = errors.New("sensor value out of range")
 )
 
 // Controller handles business logic for incoming weather station readings.
@@ -45,6 +48,9 @@ func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 	if reading.NodeID == "" {
 		return ErrMissingNodeID
 	}
+	if err := validateReading(&reading); err != nil {
+		return err
+	}
 	if reading.Timestamp.IsZero() {
 		reading.Timestamp = time.Now().UTC()
 	}
@@ -69,6 +75,9 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 		if reading.NodeID == "" {
 			return fmt.Errorf("reading at index %d: %w", index, ErrMissingNodeID)
 		}
+		if err := validateReading(&reading); err != nil {
+			return fmt.Errorf("reading at index %d: %w", index, err)
+		}
 		if reading.Timestamp.IsZero() {
 			reading.Timestamp = now
 		}
@@ -80,4 +89,68 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 	}
 
 	return nil
+}
+
+// validateReading checks sensor fields against wide physical bounds so only
+// values a real station can never produce are rejected. Health fields are
+// diagnostic counters and pass through unchanged, so unusual or absent link
+// and boot values never drop a valid weather sample.
+func validateReading(reading *Reading) error {
+	floatFields := []struct {
+		name  string
+		value *float32
+		min   float32
+		max   float32
+	}{
+		{"temperature", reading.Temperature, -100, 100},
+		{"humidity", reading.Humidity, 0, 100},
+		{"pressure", reading.Pressure, 300, 1200},
+		{"wind_speed", reading.WindSpeed, 0, 150},
+		{"raw_wind_speed", reading.RawWindSpeed, 0, 150},
+		{"wind_angle", reading.WindAngle, 0, 360},
+		{"raw_wind_angle", reading.RawWindAngle, 0, 360},
+		{"rain_1h", reading.Rain1h, 0, 3000},
+		{"rain_24h", reading.Rain24h, 0, 3000},
+		{"rain_rate", reading.RainRate, 0, 3000},
+	}
+	for _, field := range floatFields {
+		if !inRange(field.value, field.min, field.max) {
+			return fmt.Errorf("%w: %s", ErrReadingOutOfRange, field.name)
+		}
+	}
+
+	intFields := []struct {
+		name  string
+		value *int32
+		min   int32
+		max   int32
+	}{
+		{"pm1_0", reading.PM1_0, 0, 2000},
+		{"pm2_5", reading.PM2_5, 0, 2000},
+		{"pm10_0", reading.PM10_0, 0, 2000},
+		{"anemo_status", reading.AnemoStatus, 0, 255},
+		{"anemo_agc", reading.AnemoAGC, 0, 255},
+		// AGC variance is uint16_t on the MCU, so degraded magnets report
+		// values well above 255.
+		{"anemo_agc_variance", reading.AnemoAGCVariance, 0, 65535},
+		{"vane_status", reading.VaneStatus, 0, 255},
+		{"vane_agc", reading.VaneAGC, 0, 255},
+		{"vane_agc_variance", reading.VaneAGCVariance, 0, 65535},
+		{"rain_status", reading.RainStatus, 0, 255},
+		{"rain_agc", reading.RainAGC, 0, 255},
+		{"rain_agc_variance", reading.RainAGCVariance, 0, 65535},
+	}
+	for _, field := range intFields {
+		if !inRange(field.value, field.min, field.max) {
+			return fmt.Errorf("%w: %s", ErrReadingOutOfRange, field.name)
+		}
+	}
+	return nil
+}
+
+func inRange[T float32 | int32](value *T, min, max T) bool {
+	if value == nil {
+		return true
+	}
+	return *value >= min && *value <= max
 }

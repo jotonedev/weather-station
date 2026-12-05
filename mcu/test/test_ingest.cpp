@@ -24,6 +24,8 @@ WeatherData sentinelReading() {
     data.airQualityData.pm1_0 = weather::kInvalidUint16;
     data.airQualityData.pm2_5 = weather::kInvalidUint16;
     data.airQualityData.pm10_0 = weather::kInvalidUint16;
+    // No valid ACK yet, so the ack link fields are omitted from payloads.
+    data.health.lastAckLqi = weather::kInvalidLqi;
     return data;
 }
 
@@ -149,8 +151,9 @@ TEST(Ingest, SinglePayloadFullFields) {
     data.airQualityData.pm1_0 = 8;
     data.airQualityData.pm2_5 = 14;
     data.airQualityData.pm10_0 = 22;
+    data.health.lastAckLqi = weather::kInvalidLqi;
 
-    IngestReading const reading = {data, 1700000000u};
+    IngestReading const reading = {.data = data, .epoch = 1700000000u, .rxRssi = -67, .rxLqi = 81};
 
     char payload[1024];
     int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload));
@@ -160,45 +163,96 @@ TEST(Ingest, SinglePayloadFullFields) {
                           "\"anemo_agc\":128,\"anemo_agc_variance\":2,\"temperature\":21.5,"
                           "\"humidity\":55.2,\"pressure\":1013.5,\"rain_1h\":0.25,"
                           "\"rain_24h\":3.21,\"rain_rate\":12,\"rain_status\":32,\"rain_agc\":130,"
-                          "\"rain_agc_variance\":0,\"pm1_0\":8,\"pm2_5\":14,\"pm10_0\":22}");
+                          "\"rain_agc_variance\":0,\"pm1_0\":8,\"pm2_5\":14,\"pm10_0\":22,"
+                          "\"health_flags\":0,\"reset_reason\":0,\"boot_count\":0,"
+                          "\"rx_rssi\":-67,\"rx_lqi\":81,\"buffer_dropped\":0}");
 }
 
-TEST(Ingest, SinglePayloadOmitsAbsentFieldsAndTimestampWhenNoEpoch) {
-    IngestReading const reading = {sentinelReading(), 0};
+TEST(Ingest, SinglePayloadOmitsAbsentSensorFieldsAndTimestampWhenNoEpoch) {
+    IngestReading const reading = {.data = sentinelReading(), .epoch = 0};
 
     char payload[256];
     int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload));
     ASSERT_GT(len, 0);
-    EXPECT_STREQ(payload, "{\"node_id\":\"weather-mast\"}");
+    EXPECT_STREQ(payload, "{\"node_id\":\"weather-mast\",\"health_flags\":0,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
+                          "\"buffer_dropped\":0}");
+}
+
+// long is 32-bit on ESP32, so buffer_dropped must serialize as unsigned.
+// Values at or above 2^31 must never wrap negative.
+TEST(Ingest, SinglePayloadSerializesBufferDroppedAboveInt32Range) {
+    IngestReading const reading = {.data = sentinelReading(), .bufferDropped = 3000000000u};
+
+    char payload[256];
+    int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload));
+    ASSERT_GT(len, 0);
+    EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"health_flags\":0,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
+                          "\"buffer_dropped\":3000000000}");
 }
 
 TEST(Ingest, SinglePayloadSerializesWindVaneMagnetStatus) {
     WeatherData data = sentinelReading();
-    data.windData.windVaneMagnetStatus = {32, 110, 5};
-    IngestReading const reading = {data, 0};
+    data.windData.windVaneMagnetStatus = {.status = 32, .agc = 110, .agcVariance = 5};
+    IngestReading const reading = {.data = data, .epoch = 0};
 
     char payload[256];
     int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload));
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"vane_status\":32,\"vane_agc\":110,"
-                          "\"vane_agc_variance\":5}");
+                          "\"vane_agc_variance\":5,\"health_flags\":0,\"reset_reason\":0,"
+                          "\"boot_count\":0,"
+                          "\"buffer_dropped\":0}");
 }
 
 TEST(Ingest, BatchPayload) {
     IngestReading readings[2] = {
-        {sentinelReading(), 0},
-        {sentinelReading(), 1},
+        {.data = sentinelReading(), .epoch = 0},
+        {.data = sentinelReading(), .epoch = 1},
     };
 
     char payload[512];
     int const len = buildBatchPayload(readings, 2, "n1", payload, sizeof(payload));
     ASSERT_GT(len, 0);
-    EXPECT_STREQ(payload, "[{\"node_id\":\"n1\"},{\"node_id\":\"n1\","
-                          "\"timestamp\":\"1970-01-01T00:00:01Z\"}]");
+    EXPECT_STREQ(payload, "[{\"node_id\":\"n1\",\"health_flags\":0,\"reset_reason\":0,"
+                          "\"boot_count\":0,"
+                          "\"buffer_dropped\":0},{\"node_id\":\"n1\","
+                          "\"timestamp\":\"1970-01-01T00:00:01Z\",\"health_flags\":0,"
+                          "\"reset_reason\":0,\"boot_count\":0,"
+                          "\"buffer_dropped\":0}]");
+}
+
+TEST(Ingest, BatchPayloadSerializesHealthAndLinkFields) {
+    WeatherData data = sentinelReading();
+    data.airData.temperature = weather::encodeTemperature(19.0f);
+    data.health.flags = 0x3F;
+    data.health.resetReason = 5;
+    data.health.bootCount = 12;
+    data.health.lastAckRssi = -45;
+    data.health.lastAckLqi = 200;
+
+    // The second reading has no valid ACK yet, so ack_rssi and ack_lqi are
+    // omitted while the other health fields still serialize.
+    IngestReading const readings[2] = {
+        {.data = data, .epoch = 1700000000u, .rxRssi = -62, .rxLqi = 77, .bufferDropped = 3},
+        {.data = sentinelReading(), .epoch = 0, .rxRssi = -61, .rxLqi = 78, .bufferDropped = 4},
+    };
+
+    char payload[1024];
+    int const len = buildBatchPayload(readings, 2, "weather-mast", payload, sizeof(payload));
+    ASSERT_GT(len, 0);
+    EXPECT_STREQ(payload, "[{\"node_id\":\"weather-mast\","
+                          "\"timestamp\":\"2023-11-14T22:13:20Z\",\"temperature\":19,"
+                          "\"health_flags\":63,\"reset_reason\":5,\"boot_count\":12,"
+                          "\"ack_rssi\":-45,\"ack_lqi\":200,\"rx_rssi\":-62,\"rx_lqi\":77,"
+                          "\"buffer_dropped\":3},{\"node_id\":\"weather-mast\","
+                          "\"health_flags\":0,\"reset_reason\":0,\"boot_count\":0,"
+                          "\"rx_rssi\":-61,\"rx_lqi\":78,\"buffer_dropped\":4}]");
 }
 
 TEST(Ingest, BatchRejectsEmpty) {
-    IngestReading const readings[1] = {{sentinelReading(), 0}};
+    IngestReading const readings[1] = {{.data = sentinelReading(), .epoch = 0}};
     char payload[64];
     EXPECT_EQ(buildBatchPayload(nullptr, 1, "n1", payload, sizeof(payload)), 0);
     EXPECT_EQ(buildBatchPayload(readings, 0, "n1", payload, sizeof(payload)), 0);
@@ -210,17 +264,21 @@ TEST(Ingest, BatchRejectsEmpty) {
 
 TEST(Ingest, BatchRejectsMidBatchOverflow) {
     IngestReading const readings[2] = {
-        {sentinelReading(), 0},
-        {sentinelReading(), 0},
+        {.data = sentinelReading(), .epoch = 0},
+        {.data = sentinelReading(), .epoch = 0},
     };
     char buf20[20];
     char buf35[35];
-    char buf36[36];
+    char buf171[171];
+    char buf172[172];
 
     EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf20, sizeof(buf20)), 0);
     EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf35, sizeof(buf35)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf36, sizeof(buf36)), 35);
-    EXPECT_STREQ(buf36, R"([{"node_id":"n1"},{"node_id":"n1"}])");
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf171, sizeof(buf171)), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf172, sizeof(buf172)), 171);
+    EXPECT_STREQ(
+        buf172,
+        R"([{"node_id":"n1","health_flags":0,"reset_reason":0,"boot_count":0,"buffer_dropped":0},{"node_id":"n1","health_flags":0,"reset_reason":0,"boot_count":0,"buffer_dropped":0}])");
 }
 
 TEST(Ingest, BackoffDelays) {
@@ -284,7 +342,7 @@ TEST(Ingest, BackoffRetryLimit) {
 TEST(Ingest, SinglePayloadRejectsSmallBuffer) {
     WeatherData data = sentinelReading();
     data.airData.temperature = weather::encodeTemperature(18.4f);
-    IngestReading const reading = {data, 1};
+    IngestReading const reading = {.data = data, .epoch = 1};
     char payload[16];
     EXPECT_EQ(buildSinglePayload(reading, "n1", payload, sizeof(payload)), 0);
 }
@@ -292,10 +350,10 @@ TEST(Ingest, SinglePayloadRejectsSmallBuffer) {
 TEST(Ingest, SinglePayloadMagnetStatusVariants) {
     // MD=0 (0x00), ML (0x30), MH (0x28) emit all 3 magnet fields.
     WeatherData data = sentinelReading();
-    data.windData.anemometerMagnetStatus = {0x00, 100, 3};
-    data.windData.windVaneMagnetStatus = {0x30, 110, 4};
-    data.rainData.magnetStatus = {0x28, 120, 5};
-    IngestReading const readingAll = {data, 0};
+    data.windData.anemometerMagnetStatus = {.status = 0x00, .agc = 100, .agcVariance = 3};
+    data.windData.windVaneMagnetStatus = {.status = 0x30, .agc = 110, .agcVariance = 4};
+    data.rainData.magnetStatus = {.status = 0x28, .agc = 120, .agcVariance = 5};
+    IngestReading const readingAll = {.data = data, .epoch = 0};
 
     char payload[512];
     int len = buildSinglePayload(readingAll, "n1", payload, sizeof(payload));
@@ -303,18 +361,30 @@ TEST(Ingest, SinglePayloadMagnetStatusVariants) {
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":0,\"anemo_agc\":100,"
                           "\"anemo_agc_variance\":3,\"vane_status\":48,\"vane_agc\":110,"
                           "\"vane_agc_variance\":4,\"rain_status\":40,\"rain_agc\":120,"
-                          "\"rain_agc_variance\":5}");
+                          "\"rain_agc_variance\":5,\"health_flags\":0,\"reset_reason\":0,"
+                          "\"boot_count\":0,"
+                          "\"buffer_dropped\":0}");
 
     // I2C error (0x80) emits only *_status: 128 without *_agc or *_agc_variance,
     // and 0xFF omits all 3.
     WeatherData errData = sentinelReading();
-    errData.windData.anemometerMagnetStatus = {weather::kMagnetStatusI2cError, 99, 7};
-    errData.windData.windVaneMagnetStatus = {weather::kInvalidMagnetStatus, 88, 6};
-    IngestReading const readingErr = {errData, 0};
+    errData.windData.anemometerMagnetStatus = {
+        .status = weather::kMagnetStatusI2cError,
+        .agc = 99,
+        .agcVariance = 7,
+    };
+    errData.windData.windVaneMagnetStatus = {
+        .status = weather::kInvalidMagnetStatus,
+        .agc = 88,
+        .agcVariance = 6,
+    };
+    IngestReading const readingErr = {.data = errData, .epoch = 0};
 
     len = buildSinglePayload(readingErr, "n1", payload, sizeof(payload));
     ASSERT_GT(len, 0);
-    EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":128}");
+    EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":128,"
+                          "\"health_flags\":0,\"reset_reason\":0,\"boot_count\":0,"
+                          "\"buffer_dropped\":0}");
 }
 
 TEST(Ingest, IsTransientHttpStatus) {

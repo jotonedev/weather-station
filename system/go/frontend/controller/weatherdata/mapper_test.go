@@ -1,6 +1,7 @@
 package weatherdata
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -119,6 +120,301 @@ func TestPbDailyToView(t *testing.T) {
 
 	if pbDailyToView(nil).HorizonLabel != "" {
 		t.Fatal("nil prediction should produce an empty view")
+	}
+}
+
+func TestLatestPMIgnoresStaleSamples(t *testing.T) {
+	now := time.Now().UTC()
+	recentPM := int32(8)
+	stalePM := int32(9)
+	staleTime := now.Add(-45 * time.Minute)
+
+	readings := []*protodatabasev1.Reading{
+		{NodeId: "station-1", Timestamp: pb.Time(staleTime), Pm25: &stalePM},
+		{NodeId: "station-1", Timestamp: pb.Time(now.Add(-3 * time.Minute)), Pm25: &recentPM},
+		{NodeId: "station-1", Timestamp: pb.Time(now.Add(-2 * time.Minute))},
+	}
+
+	view := pbLatestPM(now, readings)
+	if view == nil {
+		t.Fatal("expected a recent PM sample")
+	}
+	if view.PM2_5 != "8 µg/m³" {
+		t.Fatalf("PM2_5 = %q, want 8 µg/m³", view.PM2_5)
+	}
+
+	if pbLatestPM(now, readings[:1]) != nil {
+		t.Fatal("stale PM sample should be ignored")
+	}
+	if pbLatestPM(now, nil) != nil {
+		t.Fatal("nil readings should produce no PM view")
+	}
+}
+
+func TestDecodeHealthFlags(t *testing.T) {
+	id := func(flags int32) *int32 { return &flags }
+
+	tests := []struct {
+		name  string
+		flags *int32
+		want  []string
+	}{
+		{"nil flags", nil, nil},
+		{"all faults when every OK bit is clear", id(0), []string{
+			"AHT20 sensor fault", "BMP180 sensor fault", "Rain meter uncalibrated",
+		}},
+		{"all sensors healthy when all OK bits set", id(0x07), nil},
+		{"rain jam and PMS timeout and PMS error", id(0x3F), []string{"Rain meter jammed", "PMS7003 timeout", "PMS7003 error"}},
+		{"mixed aht ok and rain jam", id(0x09), []string{"BMP180 sensor fault", "Rain meter uncalibrated", "Rain meter jammed"}},
+	}
+
+	join := func(faults []string) string {
+		return strings.Join(faults, "|")
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := join(decodeHealthFlags(tt.flags)); got != join(tt.want) {
+				t.Errorf("decodeHealthFlags(%v) = %q, want %q", tt.flags, got, join(tt.want))
+			}
+		})
+	}
+}
+
+func TestDecodeAs5600Status(t *testing.T) {
+	id := func(code int32) *int32 { return &code }
+
+	tests := []struct {
+		name   string
+		status *int32
+		want   string
+	}{
+		{"nil status", nil, "Unknown"},
+		{"no magnet", id(0x00), "No Magnet"},
+		{"magnet detected", id(0x20), "OK"},
+		{"magnet too strong", id(0x28), "Too Strong"},
+		{"magnet too weak", id(0x30), "Too Weak"},
+		{"i2c error", id(0x80), "I2C Error"},
+		{"invalid sentinel", id(0xFF), "Invalid"},
+		{"unknown code", id(0x40), "Unknown"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := decodeAs5600Status(tt.status); got != tt.want {
+				t.Errorf("decodeAs5600Status(%v) = %q, want %q", tt.status, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAgcDiagnostics(t *testing.T) {
+	id := func(value int32) *int32 { return &value }
+
+	if agcOutOfWindow(id(127)) {
+		t.Error("AGC 127 should stay inside the 3.3V window")
+	}
+	if !agcOutOfWindow(id(129)) {
+		t.Error("AGC 129 should be flagged out of the 3.3V window")
+	}
+	if agcOutOfWindow(nil) {
+		t.Error("nil AGC should not be flagged")
+	}
+
+	if agcVarianceHigh(id(20)) {
+		t.Error("variance 20 should not be flagged high")
+	}
+	if !agcVarianceHigh(id(21)) {
+		t.Error("variance 21 should be flagged high")
+	}
+	if agcVarianceHigh(nil) {
+		t.Error("nil variance should not be flagged")
+	}
+}
+
+func TestDecodeResetReason(t *testing.T) {
+	id := func(code int32) *int32 { return &code }
+
+	tests := []struct {
+		name      string
+		reason    *int32
+		wantLabel string
+		wantCrash bool
+	}{
+		{"nil reason", nil, "Unknown", false},
+		{"power on", id(1), "Power On", false},
+		{"panic is a crash", id(4), "Panic", true},
+		{"task watchdog is a crash", id(6), "Task Watchdog", true},
+		{"brownout is a crash", id(9), "Brownout", true},
+		{"deep sleep is not a crash", id(8), "Deep Sleep", false},
+		{"unknown out of range", id(99), "Unknown", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			label, crash := decodeResetReason(tt.reason)
+			if label != tt.wantLabel || crash != tt.wantCrash {
+				t.Errorf("decodeResetReason(%v) = (%q, %v), want (%q, %v)", tt.reason, label, crash, tt.wantLabel, tt.wantCrash)
+			}
+		})
+	}
+}
+
+func TestApparentTemperature(t *testing.T) {
+	f32 := func(v float32) *float32 { return &v }
+
+	temp := f32(25.0)
+	humidity := f32(50.0)
+	wind := f32(2.0)
+	if got := apparentTemperatureC(temp, humidity, wind); got != "24.8 °C" {
+		t.Fatalf("apparentTemperatureC() = %q, want 24.8 °C", got)
+	}
+	if got := apparentTemperatureC(nil, humidity, wind); got != "—" {
+		t.Fatalf("missing temperature should read as a dash, got %q", got)
+	}
+}
+
+func TestDewPoint(t *testing.T) {
+	f32 := func(v float32) *float32 { return &v }
+
+	temp := f32(20.0)
+	humidity := f32(60.0)
+	if got := dewPointC(temp, humidity); got != "12.0 °C" {
+		t.Fatalf("dewPointC() = %q, want 12.0 °C", got)
+	}
+	if got := dewPointC(nil, humidity); got != "—" {
+		t.Fatalf("missing temperature should read as a dash, got %q", got)
+	}
+	// Non-positive humidity makes the logarithm undefined, so the dew point
+	// must stay a dash instead of rendering NaN.
+	if got := dewPointC(temp, f32(0)); got != "—" {
+		t.Fatalf("zero humidity should read as a dash, got %q", got)
+	}
+	if got := dewPointC(temp, f32(-5)); got != "—" {
+		t.Fatalf("negative humidity should read as a dash, got %q", got)
+	}
+}
+
+func TestDegreesToCardinal(t *testing.T) {
+	f32 := func(v float32) *float32 { return &v }
+
+	testCases := []struct {
+		name       string
+		angle      *float32
+		wantLabel  string
+		wantRotDeg int
+		wantHas    bool
+	}{
+		{"no angle", nil, "—", 0, false},
+		{"north", f32(0), "N", 0, true},
+		{"south", f32(180), "S", 180, true},
+		{"west after wrap", f32(-90), "W", 270, true},
+		{"full circle wraps to zero", f32(360), "N", 0, true},
+		// Rounding 359.7 yields 360, which has no wi-wind towards-360-deg class.
+		{"near full circle rounds to zero", f32(359.7), "N", 0, true},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			label, rotDeg, has := degreesToCardinal(testCase.angle)
+			if label != testCase.wantLabel || rotDeg != testCase.wantRotDeg || has != testCase.wantHas {
+				t.Fatalf("degreesToCardinal(%v) = (%q, %d, %v), want (%q, %d, %v)",
+					testCase.angle, label, rotDeg, has, testCase.wantLabel, testCase.wantRotDeg, testCase.wantHas)
+			}
+		})
+	}
+}
+
+func TestPressureNeedleDeg(t *testing.T) {
+	f32 := func(v float32) *float32 { return &v }
+
+	testCases := []struct {
+		name     string
+		pressure *float32
+		wantDeg  float64
+	}{
+		{"no pressure stays centered", nil, 0},
+		{"gauge low end", f32(980), -90},
+		{"gauge middle", f32(1010), 0},
+		{"gauge high end", f32(1040), 90},
+		{"below range clamps to low end", f32(960), -90},
+		{"above range clamps to high end", f32(1070), 90},
+	}
+
+	for _, tt := range testCases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := pressureNeedleDeg(tt.pressure); got != tt.wantDeg {
+				t.Errorf("pressureNeedleDeg(%v) = %v, want %v", tt.pressure, got, tt.wantDeg)
+			}
+		})
+	}
+}
+
+func TestNightIcon(t *testing.T) {
+	testCases := []struct {
+		class string
+		want  string
+	}{
+		{"wi-day-cloudy", "wi-night-alt-cloudy"},
+		{"wi-showers", "wi-night-alt-showers"},
+		{"wi-rain", "wi-night-alt-rain"},
+		{"wi-day-sunny", "wi-day-sunny"},
+	}
+
+	for _, tt := range testCases {
+		t.Run(tt.class, func(t *testing.T) {
+			if got := nightIcon(tt.class); got != tt.want {
+				t.Errorf("nightIcon(%q) = %q, want %q", tt.class, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHeroBackdropVariant(t *testing.T) {
+	testCases := []struct {
+		label   string
+		isNight bool
+		want    string
+	}{
+		{"Clear Sky", false, "day-clear"},
+		{"Clear Sky", true, "night-clear"},
+		{"Light Rain", true, "night-rain"},
+		{"Heavy Rain", false, "day-rain"},
+		{"Something Else", false, "day-cloudy"},
+	}
+
+	for _, tt := range testCases {
+		t.Run(tt.label, func(t *testing.T) {
+			if got := heroBackdropVariant(tt.label, tt.isNight); got != tt.want {
+				t.Errorf("heroBackdropVariant(%q, %v) = %q, want %q", tt.label, tt.isNight, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestClassifyStationStatus(t *testing.T) {
+	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name        string
+		readingTime time.Time
+		faults      []string
+		wantLabel   string
+		wantClass   string
+	}{
+		{"fresh and healthy is online", now.Add(-2 * time.Minute), nil, "Online", "online"},
+		{"fresh with faults is degraded", now.Add(-2 * time.Minute), []string{"Rain meter jammed"}, "Degraded", "degraded"},
+		{"older but under the offline bound is degraded", now.Add(-10 * time.Minute), nil, "Degraded", "degraded"},
+		{"older than the offline bound is offline", now.Add(-16 * time.Minute), nil, "Offline", "offline"},
+		{"missing timestamp is offline", time.Time{}, nil, "Offline", "offline"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			label, class := classifyStationStatus(tt.readingTime, now, tt.faults)
+			if label != tt.wantLabel || class != tt.wantClass {
+				t.Errorf("classifyStationStatus() = (%q, %q), want (%q, %q)", label, class, tt.wantLabel, tt.wantClass)
+			}
+		})
 	}
 }
 

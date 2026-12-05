@@ -72,6 +72,7 @@ void outboxSenderTask(void* param) {
         }
 
         bool allTimestamped = true;
+        BaseCounters countersSnap = counters.snapshot();
         for (size_t i = 0; i < batchCount; i++) {
             if (batch[i].receivedAt == 0) {
                 allTimestamped = false;
@@ -79,6 +80,9 @@ void outboxSenderTask(void* param) {
             }
             ingestBatch[i].data = batch[i].data;
             ingestBatch[i].epoch = batch[i].receivedAt;
+            ingestBatch[i].rxRssi = batch[i].rxRssi;
+            ingestBatch[i].rxLqi = batch[i].rxLqi;
+            ingestBatch[i].bufferDropped = countersSnap.bufferDropped;
         }
         if (!allTimestamped) {
             counters.snapshotIfDue(millis());

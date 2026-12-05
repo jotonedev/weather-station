@@ -51,7 +51,7 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 		check   func(t *testing.T, reading Reading)
 	}{
 		{
-			name: "primary keys populate all 24 fields",
+			name: "primary keys populate all 32 fields",
 			payload: `{
 				"node_id": "station-1",
 				"timestamp": "2026-10-10T12:00:00Z",
@@ -76,7 +76,15 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 				"vane_agc_variance": 12,
 				"rain_status": 3,
 				"rain_agc": 103,
-				"rain_agc_variance": 13
+				"rain_agc_variance": 13,
+				"health_flags": 4,
+				"reset_reason": 5,
+				"boot_count": 6,
+				"ack_rssi": -60,
+				"ack_lqi": 220,
+				"rx_rssi": -65,
+				"rx_lqi": 210,
+				"buffer_dropped": 8
 			}`,
 			check: func(t *testing.T, reading Reading) {
 				if reading.NodeID != "station-1" {
@@ -107,6 +115,14 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 				assertReadingInt32Ptr(t, "RainStatus", reading.RainStatus, 3)
 				assertReadingInt32Ptr(t, "RainAGC", reading.RainAGC, 103)
 				assertReadingInt32Ptr(t, "RainAGCVariance", reading.RainAGCVariance, 13)
+				assertReadingInt32Ptr(t, "HealthFlags", reading.HealthFlags, 4)
+				assertReadingInt32Ptr(t, "ResetReason", reading.ResetReason, 5)
+				assertReadingInt32Ptr(t, "BootCount", reading.BootCount, 6)
+				assertReadingInt32Ptr(t, "AckRSSI", reading.AckRSSI, -60)
+				assertReadingInt32Ptr(t, "AckLQI", reading.AckLQI, 220)
+				assertReadingInt32Ptr(t, "RxRSSI", reading.RxRSSI, -65)
+				assertReadingInt32Ptr(t, "RxLQI", reading.RxLQI, 210)
+				assertReadingInt32Ptr(t, "BufferDropped", reading.BufferDropped, 8)
 			},
 		},
 		{
@@ -199,6 +215,14 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 				assertReadingFloat32Nil(t, "Rain1h", reading.Rain1h)
 				assertReadingInt32Nil(t, "PM1_0", reading.PM1_0)
 				assertReadingInt32Nil(t, "RainAGCVariance", reading.RainAGCVariance)
+				assertReadingInt32Nil(t, "HealthFlags", reading.HealthFlags)
+				assertReadingInt32Nil(t, "ResetReason", reading.ResetReason)
+				assertReadingInt32Nil(t, "BootCount", reading.BootCount)
+				assertReadingInt32Nil(t, "AckRSSI", reading.AckRSSI)
+				assertReadingInt32Nil(t, "AckLQI", reading.AckLQI)
+				assertReadingInt32Nil(t, "RxRSSI", reading.RxRSSI)
+				assertReadingInt32Nil(t, "RxLQI", reading.RxLQI)
+				assertReadingInt32Nil(t, "BufferDropped", reading.BufferDropped)
 			},
 		},
 		{

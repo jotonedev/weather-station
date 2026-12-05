@@ -3,6 +3,7 @@ package weatherstation
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -10,8 +11,8 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
-	"weather-station/data-ingest/gateway/database"
 	"weather-station/common/mocks"
+	"weather-station/data-ingest/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -237,5 +238,201 @@ func TestControllerStoreReadings(t *testing.T) {
 				t.Fatalf("StoreReadings() unexpected error = %v", err)
 			}
 		})
+	}
+}
+
+func TestControllerStoreReadingValidation(t *testing.T) {
+	testTime := time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC)
+	float32Value := func(v float32) *float32 { return &v }
+
+	testCases := []struct {
+		name        string
+		reading     Reading
+		wantErr     bool
+		expectedErr error
+		checkPB     func(t *testing.T, got *protodatabasev1.Reading)
+	}{
+		{
+			name: "accepts reading with out-of-range health values",
+			reading: Reading{
+				NodeID:        "station-healthy",
+				Timestamp:     testTime,
+				Temperature:   float32Value(21.5),
+				Humidity:      float32Value(55),
+				AckLQI:        int32Ptr(255),
+				BootCount:     int32Ptr(-3),
+				BufferDropped: int32Ptr(65535),
+			},
+			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
+				if got.AckLqi == nil || *got.AckLqi != 255 {
+					t.Fatalf("stored AckLqi = %v, want 255", got.AckLqi)
+				}
+				if got.BootCount == nil || *got.BootCount != -3 {
+					t.Fatalf("stored BootCount = %v, want -3", got.BootCount)
+				}
+				if got.BufferDropped == nil || *got.BufferDropped != 65535 {
+					t.Fatalf("stored BufferDropped = %v, want 65535", got.BufferDropped)
+				}
+			},
+		},
+		{
+			name: "accepts agc variance up to uint16 max for degraded magnets",
+			reading: Reading{
+				NodeID:           "station-degraded-magnet",
+				Timestamp:        testTime,
+				AnemoAGCVariance: int32Ptr(65535),
+				VaneAGCVariance:  int32Ptr(300),
+				RainAGCVariance:  int32Ptr(65535),
+			},
+			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
+				if got.AnemoAgcVariance == nil || *got.AnemoAgcVariance != 65535 {
+					t.Fatalf("stored AnemoAgcVariance = %v, want 65535", got.AnemoAgcVariance)
+				}
+				if got.VaneAgcVariance == nil || *got.VaneAgcVariance != 300 {
+					t.Fatalf("stored VaneAgcVariance = %v, want 300", got.VaneAgcVariance)
+				}
+				if got.RainAgcVariance == nil || *got.RainAgcVariance != 65535 {
+					t.Fatalf("stored RainAgcVariance = %v, want 65535", got.RainAgcVariance)
+				}
+			},
+		},
+		{
+			name: "rejects agc variance above uint16 max",
+			reading: Reading{
+				NodeID:           "station-bad-variance",
+				Timestamp:        testTime,
+				AnemoAGCVariance: int32Ptr(65536),
+			},
+			wantErr:     true,
+			expectedErr: ErrReadingOutOfRange,
+		},
+		{
+			name: "rejects temperature above physical bounds",
+			reading: Reading{
+				NodeID:      "station-hot",
+				Timestamp:   testTime,
+				Temperature: float32Value(500),
+			},
+			wantErr:     true,
+			expectedErr: ErrReadingOutOfRange,
+		},
+		{
+			name: "rejects humidity above 100 percent",
+			reading: Reading{
+				NodeID:    "station-wet",
+				Timestamp: testTime,
+				Humidity:  float32Value(150),
+			},
+			wantErr:     true,
+			expectedErr: ErrReadingOutOfRange,
+		},
+		{
+			name: "rejects negative wind speed",
+			reading: Reading{
+				NodeID:    "station-badwind",
+				Timestamp: testTime,
+				WindSpeed: float32Value(-5),
+			},
+			wantErr:     true,
+			expectedErr: ErrReadingOutOfRange,
+		},
+		{
+			name: "rejects NaN temperature",
+			reading: Reading{
+				NodeID:      "station-nan",
+				Timestamp:   testTime,
+				Temperature: float32Value(float32(math.NaN())),
+			},
+			wantErr:     true,
+			expectedErr: ErrReadingOutOfRange,
+		},
+		{
+			name: "rejects negative pm1_0",
+			reading: Reading{
+				NodeID:    "station-negpm",
+				Timestamp: testTime,
+				PM1_0:     int32Ptr(-1),
+			},
+			wantErr:     true,
+			expectedErr: ErrReadingOutOfRange,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+			if !testCase.wantErr {
+				mockClient.EXPECT().
+					StoreReadings(gomock.Any(), gomock.AssignableToTypeOf(&protodatabasev1.StoreReadingsRequest{})).
+					DoAndReturn(func(ctx context.Context, in *protodatabasev1.StoreReadingsRequest, opts ...grpc.CallOption) (*protodatabasev1.StoreReadingsResponse, error) {
+						testCase.checkPB(t, in.Readings[0])
+						return &protodatabasev1.StoreReadingsResponse{Stored: 1}, nil
+					})
+			}
+
+			dbGateway, err := database.New(database.GatewayParams{
+				Logger: zap.NewNop(),
+				Config: database.Config{Address: "127.0.0.1:8090"},
+				Client: mockClient,
+			})
+			if err != nil {
+				t.Fatalf("database.New() unexpected error = %v", err)
+			}
+
+			controller, err := New(ControllerParams{
+				Logger:   zap.NewNop(),
+				Database: dbGateway,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			err = controller.StoreReading(context.Background(), testCase.reading)
+			if testCase.wantErr {
+				if !errors.Is(err, testCase.expectedErr) {
+					t.Fatalf("StoreReading() error = %v, want %v", err, testCase.expectedErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("StoreReading() unexpected error = %v", err)
+			}
+		})
+	}
+}
+
+func TestControllerStoreReadingsRejectsOutOfRange(t *testing.T) {
+	testTime := time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC)
+	temperature := float32(21.5)
+
+	ctrl := gomock.NewController(t)
+	mockClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+
+	dbGateway, err := database.New(database.GatewayParams{
+		Logger: zap.NewNop(),
+		Config: database.Config{Address: "127.0.0.1:8090"},
+		Client: mockClient,
+	})
+	if err != nil {
+		t.Fatalf("database.New() unexpected error = %v", err)
+	}
+
+	controller, err := New(ControllerParams{
+		Logger:   zap.NewNop(),
+		Database: dbGateway,
+	})
+	if err != nil {
+		t.Fatalf("New() unexpected error = %v", err)
+	}
+
+	ofRange := float32(500)
+	readings := []Reading{
+		{NodeID: "good", Timestamp: testTime, Temperature: &temperature},
+		{NodeID: "bad", Timestamp: testTime, Temperature: &ofRange},
+	}
+	err = controller.StoreReadings(context.Background(), readings)
+	if !errors.Is(err, ErrReadingOutOfRange) {
+		t.Fatalf("StoreReadings() error = %v, want %v", err, ErrReadingOutOfRange)
 	}
 }

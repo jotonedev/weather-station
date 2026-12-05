@@ -1,5 +1,5 @@
 {{ define "hourly-forecast-card" }}
-<div class="forecast-card forecast-card-compact">
+<div class="hourly-cell">
   {{ if .TargetTimeISO }}
   <time class="forecast-time" datetime="{{ .TargetTimeISO }}" data-time-format="time">{{ .HorizonLabel }}</time>
   {{ else }}
@@ -11,33 +11,35 @@
   </div>
   <span class="forecast-temp">{{ .Temperature }}</span>
   {{ if .TemperatureRange }}<span class="forecast-range" title="10th–90th percentile range"><span class="visually-hidden">Range: </span>{{ .TemperatureRange }}</span>{{ end }}
-  <span class="forecast-meta-compact" title="Chance"><span class="visually-hidden">Rain chance: </span>{{ .RainProbability }}</span>
+  <span class="forecast-rain">
+    <span class="rain-bar-track" aria-hidden="true"><span class="rain-bar" style="inline-size: {{ .RainProbabilityPct }}%"></span></span>
+    <span class="rain-pct"><span class="visually-hidden">Rain chance: </span>{{ .RainProbability }}</span>
+  </span>
 </div>
 {{ end }}
 
 {{ define "daily-forecast-card" }}
-<div class="forecast-card">
+<div class="daily-row">
   {{ if .TargetTimeISO }}
   <time class="forecast-time" datetime="{{ .TargetTimeISO }}" data-time-format="date">{{ .HorizonLabel }}</time>
   {{ else }}
   <span class="forecast-time">{{ .HorizonLabel }}</span>
   {{ end }}
-  <span class="forecast-horizon-badge"><span class="visually-hidden">Horizon: </span>{{ .TimeSubLabel }}</span>
   <div class="forecast-icon-wrap">
     <i class="wi {{ .ConditionIcon }} wx-icon" aria-hidden="true"></i>
+    <span class="visually-hidden">{{ .ConditionLabel }}</span>
   </div>
   <span class="forecast-cond-label">{{ .ConditionLabel }}</span>
-  <span class="forecast-temp">{{ .MaxTemperature }} <span class="forecast-temp-min">{{ .MinTemperature }}</span></span>
-
-  <div class="forecast-details">
-    <div class="prob-bar-wrap">
-      <div class="forecast-detail-row">
-        <span>Rain chance</span>
-        <strong>{{ .RainProbability }}</strong>
-      </div>
-      <progress class="prob-progress" value="{{ .RainProbabilityPct }}" max="100" aria-label="Rain chance {{ .RainProbability }}"></progress>
-    </div>
+  {{ if .HasTempRange }}
+  <div class="temp-range-row">
+    <span class="range-edge">{{ .MinTemperature }}</span>
+    <span class="temp-range-track" aria-hidden="true"><span class="temp-range-bar" style="inset-inline-start: {{ printf "%.1f" .TempMinPct }}%; inline-size: {{ printf "%.1f" .TempWidthPct }}%"></span></span>
+    <span class="range-edge">{{ .MaxTemperature }}</span>
   </div>
+  {{ else }}
+  <span class="forecast-temp">{{ .MaxTemperature }} <span class="forecast-temp-min">{{ .MinTemperature }}</span></span>
+  {{ end }}
+  <span class="daily-rain"><span class="visually-hidden">Rain chance: </span>{{ .RainProbability }}</span>
 </div>
 {{ end }}<!DOCTYPE html>
 <html lang="en">
@@ -74,7 +76,7 @@
               <option value="{{ . }}" {{ if eq . $.SelectedNodeID }}selected{{ end }}>{{ . }}</option>
               {{ end }}
             </select>
-            <button type="submit">View</button>
+            <noscript><button type="submit" class="station-submit">View</button></noscript>
           </form>
         </search>
         {{ end }}
@@ -87,9 +89,26 @@
       <div class="alert-error" role="alert">{{ .ErrorMessage }}</div>
       {{ end }}
 
+      {{ if .UnregisteredStations }}
+      <section class="section-card">
+        <div class="section-header">
+          <h2 class="section-title">Unregistered Stations</h2>
+          <span class="section-subtitle">{{ len .UnregisteredStations }} reporting</span>
+        </div>
+        <p class="section-subtitle">These stations have stored readings but are not registered yet. <a href="/nodes">Register them in node management</a> to show them on the dashboard.</p>
+        <ul class="unregistered-list">
+          {{ range .UnregisteredStations }}
+          <li>{{ . }}</li>
+          {{ end }}
+        </ul>
+      </section>
+      {{ end }}
+
       {{ if or .LatestReading .HourlyForecast .DailyForecast }}
+        {{ $pm := .LatestPM }}
+        {{ if not $pm }}{{ $pm = .LatestReading }}{{ end }}
         {{ if .LatestReading }}
-        <section class="hero-banner">
+        <section class="hero-banner{{ if .HeroBackdrop }} hero-backdrop-{{ .HeroBackdrop }}{{ end }}">
           <h2 class="visually-hidden">Current Conditions</h2>
           <div class="hero-main">
             <div class="hero-icon-wrap">
@@ -98,6 +117,21 @@
             <div>
               <div class="hero-temp">{{ .LatestReading.Temperature }}</div>
               <div class="hero-condition">{{ .LatestReading.ConditionLabel }}</div>
+              {{ if or .LatestReading.FeelsLike $.TodayHigh $.TodayLow }}
+              <div class="hero-details">
+                {{ if .LatestReading.FeelsLike }}
+                <span class="hero-detail">Feels like <strong>{{ .LatestReading.FeelsLike }}</strong></span>
+                {{ end }}
+                {{ if and $.TodayHigh $.TodayLow }}
+                <span class="hero-detail">Today <strong>H {{ $.TodayHigh }}</strong> / <strong>L {{ $.TodayLow }}</strong></span>
+                {{ end }}
+              </div>
+              {{ end }}
+              {{ if .LatestReading.StatusLabel }}
+              <div class="hero-meta">
+                <span class="status-badge status-{{ .LatestReading.StatusClass }}"><span class="visually-hidden">Station status: </span>{{ .LatestReading.StatusLabel }}</span>
+              </div>
+              {{ end }}
               <div class="hero-meta">
                 Latest sample taken at <strong>{{ if .LatestReading.TimestampISO }}<time datetime="{{ .LatestReading.TimestampISO }}" data-time-format="datetime-sec">{{ .LatestReading.FormattedTime }}</time>{{ else }}{{ .LatestReading.FormattedTime }}{{ end }}</strong>
               </div>
@@ -127,9 +161,96 @@
             <div class="hero-pill">
               <span class="hero-pill-label">Air Quality</span>
               <span class="hero-pill-value">
-                <span class="aq-badge aq-{{ .LatestReading.AirQualityLevel }}">{{ .LatestReading.AirQualityLabel }}</span>
+                <span class="aq-badge aq-{{ $pm.AirQualityLevel }}">{{ $pm.AirQualityLabel }}</span>
               </span>
             </div>
+          </div>
+        </section>
+
+        <section class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">Live Conditions</h2>
+          </div>
+          <div class="widget-grid">
+            <div class="widget">
+              <h3 class="widget-title">Wind</h3>
+              <div class="widget-body">
+                {{ if .LatestReading.HasWindAngle }}
+                <svg class="widget-svg widget-compass" viewBox="0 0 120 120" role="img">
+                  <title>Wind from {{ .LatestReading.WindCardinal }} ({{ .LatestReading.WindRotationDeg }} degrees)</title>
+                  <circle class="compass-ring" cx="60" cy="60" r="54"></circle>
+                  <g class="compass-ticks">
+                    <line class="compass-tick" x1="60" y1="6" x2="60" y2="12"></line>
+                    <line class="compass-tick" x1="60" y1="108" x2="60" y2="114"></line>
+                    <line class="compass-tick" x1="6" y1="60" x2="12" y2="60"></line>
+                    <line class="compass-tick" x1="108" y1="60" x2="114" y2="60"></line>
+                  </g>
+                  <g class="compass-label-group">
+                    <text class="compass-label" x="60" y="22">N</text>
+                    <text class="compass-label" x="60" y="99">S</text>
+                    <text class="compass-label" x="19" y="60">W</text>
+                    <text class="compass-label" x="101" y="60">E</text>
+                  </g>
+                  <g class="compass-needle" transform="rotate({{ .LatestReading.WindRotationDeg }} 60 60)">
+                    <line class="compass-needle-line" x1="60" y1="60" x2="60" y2="16"></line>
+                    <circle class="compass-pivot" cx="60" cy="60" r="4"></circle>
+                  </g>
+                </svg>
+                {{ end }}
+                <div class="widget-meta">
+                  <span class="widget-value">{{ .LatestReading.WindSpeed }}</span>
+                  <span class="widget-subvalue"><span class="visually-hidden">Direction </span>{{ .LatestReading.WindCardinal }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="widget">
+              <h3 class="widget-title">Pressure</h3>
+              <div class="widget-body">
+                <svg class="widget-svg widget-gauge" viewBox="0 0 180 100" role="img">
+                  <title>Pressure {{ .LatestReading.Pressure }}</title>
+                  <path class="gauge-arc" d="{{ $.GaugeArc }}"></path>
+                  <g class="gauge-needle-wrap" transform="rotate({{ printf "%.1f" .LatestReading.PressureNeedleDeg }} 90 92)">
+                    <line class="gauge-needle" x1="90" y1="92" x2="90" y2="40"></line>
+                  </g>
+                  <circle class="gauge-pivot" cx="90" cy="92" r="4"></circle>
+                </svg>
+                <div class="widget-meta">
+                  <span class="widget-value widget-value-lg">{{ .LatestReading.Pressure }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="widget">
+              <h3 class="widget-title">Humidity</h3>
+              <div class="widget-body">
+                <svg class="widget-svg widget-humidity" viewBox="0 0 120 120" role="img">
+                  <title>Humidity {{ .LatestReading.Humidity }}</title>
+                  <path class="droplet" d="M60 14c-16 19-34 40-34 66a34 34 0 0 0 68 0c0-26-18-47-34-66Z"></path>
+                </svg>
+                <div class="widget-meta">
+                  <span class="widget-value widget-value-lg">{{ .LatestReading.Humidity }}</span>
+                  <span class="widget-subvalue">Dew point <strong>{{ .LatestReading.DewPoint }}</strong></span>
+                </div>
+              </div>
+            </div>
+
+            {{ if $.HasSunTimes }}
+            <div class="widget">
+              <h3 class="widget-title">Sun</h3>
+              <div class="widget-body">
+                <svg class="widget-svg widget-sun" viewBox="0 0 200 100" role="img">
+                  <title>Sunrise {{ $.Sunrise }}, sunset {{ $.Sunset }}{{ if $.IsNight }}, currently night{{ end }}</title>
+                  <path class="sun-arc" d="{{ $.SunArc }}"></path>
+                  <circle class="sun-dot" cx="{{ printf "%.1f" $.SunArcDotX }}" cy="{{ printf "%.1f" $.SunArcDotY }}" r="7"></circle>
+                </svg>
+                <div class="widget-meta widget-meta-split">
+                  <span class="widget-subvalue">Sunrise <strong><time datetime="{{ $.SunriseISO }}" data-time-format="time">{{ $.Sunrise }}</time></strong></span>
+                  <span class="widget-subvalue">Sunset <strong><time datetime="{{ $.SunsetISO }}" data-time-format="time">{{ $.Sunset }}</time></strong></span>
+                </div>
+              </div>
+            </div>
+            {{ end }}
           </div>
         </section>
         {{ end }}
@@ -162,7 +283,7 @@
           </div>
 
           {{ if .DailyForecast }}
-          <div class="forecast-grid-daily">
+          <div class="forecast-list-daily">
             {{ range .DailyForecast }}
             {{ template "daily-forecast-card" . }}
             {{ end }}
@@ -173,27 +294,59 @@
         </section>
 
         {{ if .LatestReading }}
-        <div class="grid">
-          <div class="card">
-            <div class="card-header">
-              <h3 class="card-title">Climate</h3>
-            </div>
-            <div class="metrics">
-              <div class="metric">
-                <span class="metric-label">Temperature</span>
-                <span class="metric-value">{{ .LatestReading.Temperature }}</span>
-              </div>
-              <div class="metric">
-                <span class="metric-label">Humidity</span>
-                <span class="metric-value">{{ .LatestReading.Humidity }}</span>
-              </div>
-              <div class="metric">
-                <span class="metric-label">Pressure</span>
-                <span class="metric-value">{{ .LatestReading.Pressure }}</span>
-              </div>
-            </div>
+        {{ if or $.HasTempSpark $.HasPressureSpark $.HasPressureTrend }}
+        <section class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">Trends</h2>
           </div>
+          <div class="trends-grid">
+            {{ if $.HasTempSpark }}
+            <div class="trend">
+              <div class="trend-header">
+                <h3 class="card-title">Temperature</h3>
+                <span class="trend-latest">{{ $.TempSparkLatest }}</span>
+              </div>
+              <svg class="sparkline" viewBox="0 0 300 60" role="img">
+                <title>Temperature over the last 24 hours, latest {{ $.TempSparkLatest }}</title>
+                <polyline class="spark-line" points="{{ $.TempSparkPoints }}"></polyline>
+              </svg>
+              <div class="trend-minmax">
+                <span>Low {{ $.TempSparkMin }}</span>
+                <span>High {{ $.TempSparkMax }}</span>
+              </div>
+            </div>
+            {{ end }}
+            {{ if $.HasPressureSpark }}
+            <div class="trend">
+              <div class="trend-header">
+                <h3 class="card-title">Pressure</h3>
+                <span class="trend-latest">{{ $.PressureSparkLatest }}</span>
+              </div>
+              <svg class="sparkline" viewBox="0 0 300 60" role="img">
+                <title>Pressure over the last 24 hours, latest {{ $.PressureSparkLatest }}</title>
+                <polyline class="spark-line spark-line-pressure" points="{{ $.PressureSparkPoints }}"></polyline>
+              </svg>
+              <div class="trend-minmax">
+                <span>Low {{ $.PressureSparkMin }}</span>
+                <span>High {{ $.PressureSparkMax }}</span>
+              </div>
+            </div>
+            {{ end }}
+            {{ if $.HasPressureTrend }}
+            <div class="trend">
+              <div class="trend-header">
+                <h3 class="card-title">Pressure</h3>
+                <span class="section-subtitle">3 hour</span>
+              </div>
+              <p><span class="pressure-trend {{ $.PressureTrendClass }}">{{ $.PressureTrend }}</span></p>
+              <p class="section-subtitle">Trend from the last three hours of climate aggregates.</p>
+            </div>
+            {{ end }}
+          </div>
+        </section>
+        {{ end }}
 
+        <div class="grid">
           <div class="card">
             <div class="card-header">
               <h3 class="card-title">Rainfall</h3>
@@ -213,20 +366,22 @@
           <div class="card">
             <div class="card-header">
               <h3 class="card-title">Air Quality</h3>
-              <span class="aq-badge aq-{{ .LatestReading.AirQualityLevel }}">{{ .LatestReading.AirQualityLabel }}</span>
             </div>
+            {{ if .LatestPM }}
+            <p class="section-subtitle">Latest PM sample: {{ if .LatestPM.TimestampISO }}<time datetime="{{ .LatestPM.TimestampISO }}" data-time-format="datetime">{{ .LatestPM.FormattedTime }}</time>{{ else }}{{ .LatestPM.FormattedTime }}{{ end }}</p>
+            {{ end }}
             <div class="metrics">
               <div class="metric">
                 <span class="metric-label">PM2.5</span>
-                <span class="metric-value">{{ .LatestReading.PM2_5 }}</span>
+                <span class="metric-value">{{ $pm.PM2_5 }}</span>
               </div>
               <div class="metric">
                 <span class="metric-label">PM10</span>
-                <span class="metric-value">{{ .LatestReading.PM10_0 }}</span>
+                <span class="metric-value">{{ $pm.PM10_0 }}</span>
               </div>
               <div class="metric">
                 <span class="metric-label">PM1.0</span>
-                <span class="metric-value">{{ .LatestReading.PM1_0 }}</span>
+                <span class="metric-value">{{ $pm.PM1_0 }}</span>
               </div>
             </div>
           </div>
@@ -235,21 +390,41 @@
         <details class="diagnostics-panel">
           <summary>Sensor Diagnostics &amp; Raw Telemetry</summary>
           <div class="diagnostics-grid">
+            {{ if .LatestReading.HealthFaults }}
+            <div class="metric">
+              <span class="metric-label">Active Faults</span>
+              <span class="metric-value">
+                {{ range .LatestReading.HealthFaults }}<span class="warn-chip">{{ . }}</span>{{ end }}
+              </span>
+            </div>
+            {{ end }}
             <div class="metric">
               <span class="metric-label">Raw Wind Speed / Angle</span>
               <span class="metric-value">{{ .LatestReading.RawWindSpeed }} / {{ .LatestReading.RawWindAngle }}</span>
             </div>
             <div class="metric">
               <span class="metric-label">Anemometer Status / AGC</span>
-              <span class="metric-value">{{ .LatestReading.AnemoStatus }} / {{ .LatestReading.AnemoAGC }} (var {{ .LatestReading.AnemoAGCVar }})</span>
+              <span class="metric-value">{{ .LatestReading.AnemoStatus }} ({{ .LatestReading.AnemoStatusLabel }}) / {{ .LatestReading.AnemoAGC }}{{ if .LatestReading.AnemoAGCOutOfRange }} <span class="warn-chip">AGC out of range</span>{{ end }} (var {{ .LatestReading.AnemoAGCVar }}{{ if .LatestReading.AnemoAGCVarHigh }} <span class="warn-chip">high</span>{{ end }})</span>
             </div>
             <div class="metric">
               <span class="metric-label">Wind Vane Status / AGC</span>
-              <span class="metric-value">{{ .LatestReading.VaneStatus }} / {{ .LatestReading.VaneAGC }} (var {{ .LatestReading.VaneAGCVar }})</span>
+              <span class="metric-value">{{ .LatestReading.VaneStatus }} ({{ .LatestReading.VaneStatusLabel }}) / {{ .LatestReading.VaneAGC }}{{ if .LatestReading.VaneAGCOutOfRange }} <span class="warn-chip">AGC out of range</span>{{ end }} (var {{ .LatestReading.VaneAGCVar }}{{ if .LatestReading.VaneAGCVarHigh }} <span class="warn-chip">high</span>{{ end }})</span>
             </div>
             <div class="metric">
               <span class="metric-label">Rain Meter Status / AGC</span>
-              <span class="metric-value">{{ .LatestReading.RainStatus }} / {{ .LatestReading.RainAGC }} (var {{ .LatestReading.RainAGCVar }})</span>
+              <span class="metric-value">{{ .LatestReading.RainStatus }} ({{ .LatestReading.RainStatusLabel }}) / {{ .LatestReading.RainAGC }}{{ if .LatestReading.RainAGCOutOfRange }} <span class="warn-chip">AGC out of range</span>{{ end }} (var {{ .LatestReading.RainAGCVar }}{{ if .LatestReading.RainAGCVarHigh }} <span class="warn-chip">high</span>{{ end }})</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">CC1101 Link RX / ACK</span>
+              <span class="metric-value"><span title="Received signal strength / link quality">RX</span> {{ .LatestReading.RxRssi }} / {{ .LatestReading.RxLqi }} · <span class="visually-hidden">ACK </span>{{ .LatestReading.AckRssi }} / {{ .LatestReading.AckLqi }}</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">ESP32 Reset / Boots</span>
+              <span class="metric-value">{{ .LatestReading.ResetReason }} / {{ .LatestReading.BootCount }} boots{{ if .LatestReading.ResetReasonCrash }} <span class="warn-chip">crash streak</span>{{ end }}</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Buffer Dropped</span>
+              <span class="metric-value">{{ .LatestReading.BufferDropped }}</span>
             </div>
           </div>
         </details>

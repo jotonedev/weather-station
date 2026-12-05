@@ -10,6 +10,7 @@ import (
 
 	grpcclient "weather-station/common/client/grpc"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
+
 	"google.golang.org/grpc/health/grpc_health_v1"
 )
 

@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 	"weather-station/common/mocks"
+	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
 func TestConfig(t *testing.T) {

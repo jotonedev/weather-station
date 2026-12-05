@@ -3,11 +3,14 @@ package database
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
@@ -111,6 +114,83 @@ func TestGatewayListNodeCoordinates(t *testing.T) {
 	}
 	if len(nodes) != 1 || nodes[0].NodeId != "station-alpha" {
 		t.Fatalf("unexpected nodes: %v", nodes)
+	}
+}
+
+func TestGatewayListReadingNodeIDs(t *testing.T) {
+	errRPC := errors.New("rpc error")
+
+	testCases := []struct {
+		name      string
+		nilClient bool
+		setup     func(client *mocks.MockReadingDatabaseServiceClient)
+		want      []string
+		wantErr   bool
+	}{
+		{
+			name:      "nil reading client returns nil slice",
+			nilClient: true,
+			want:      nil,
+		},
+		{
+			name: "success returning distinct node ids",
+			setup: func(client *mocks.MockReadingDatabaseServiceClient) {
+				client.EXPECT().
+					ListReadingNodeIDs(gomock.Any(), gomock.Eq(&protodatabasev1.ListReadingNodeIDsRequest{}), gomock.Any()).
+					Return(&protodatabasev1.ListReadingNodeIDsResponse{
+						NodeIds: []string{"station-alpha", "station-beta"},
+					}, nil)
+			},
+			want: []string{"station-alpha", "station-beta"},
+		},
+		{
+			name: "database error is wrapped",
+			setup: func(client *mocks.MockReadingDatabaseServiceClient) {
+				client.EXPECT().
+					ListReadingNodeIDs(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(nil, errRPC)
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			nodeClient := mocks.NewMockNodeDatabaseServiceClient(ctrl)
+			var readingClient protodatabasev1.ReadingDatabaseServiceClient
+			if !testCase.nilClient {
+				mockReading := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+				if testCase.setup != nil {
+					testCase.setup(mockReading)
+				}
+				readingClient = mockReading
+			}
+
+			gateway, err := New(GatewayParams{
+				Logger:        zap.NewNop(),
+				Config:        Config{Address: "127.0.0.1:8090"},
+				ReadingClient: readingClient,
+				NodeClient:    nodeClient,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			nodeIDs, err := gateway.ListReadingNodeIDs(context.Background())
+			if testCase.wantErr {
+				if err == nil {
+					t.Fatal("ListReadingNodeIDs() want error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ListReadingNodeIDs() unexpected error = %v", err)
+			}
+			if !slices.Equal(nodeIDs, testCase.want) {
+				t.Fatalf("ListReadingNodeIDs() = %v, want %v", nodeIDs, testCase.want)
+			}
+		})
 	}
 }
 
@@ -286,6 +366,91 @@ func TestGatewayGetForecast(t *testing.T) {
 			count := len(predictions.GetHourlyPredictions()) + len(predictions.GetDailyPredictions())
 			if count != testCase.wantCount {
 				t.Fatalf("GetForecast() count = %d, want %d", count, testCase.wantCount)
+			}
+		})
+	}
+}
+
+func TestGatewayGetClimateAggregates(t *testing.T) {
+	errAggregatesFailed := errors.New("aggregates unavailable")
+	start := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
+	end := start.Add(2 * time.Hour)
+
+	testCases := []struct {
+		name      string
+		withNil   bool
+		setup     func(client *mocks.MockReadingAggregateServiceClient)
+		wantErr   bool
+		wantCount int
+	}{
+		{
+			name:    "nil aggregate client returns nil slice",
+			withNil: true,
+		},
+		{
+			name: "success returning climate aggregates",
+			setup: func(client *mocks.MockReadingAggregateServiceClient) {
+				client.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Eq(&protodatabasev1.GetClimateAggregatesRequest{
+						NodeId:        "station-alpha",
+						StartTime:     timestamppb.New(start),
+						EndTime:       timestamppb.New(end),
+						BucketSeconds: 3600,
+					})).
+					Return(&protodatabasev1.GetClimateAggregatesResponse{
+						Aggregates: []*protodatabasev1.ClimateAggregate{
+							{NodeId: "station-alpha"},
+						},
+					}, nil)
+			},
+			wantCount: 1,
+		},
+		{
+			name: "database error is wrapped",
+			setup: func(client *mocks.MockReadingAggregateServiceClient) {
+				client.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(nil, errAggregatesFailed)
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			readingClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+			var aggregateClient protodatabasev1.ReadingAggregateServiceClient
+			if !testCase.withNil {
+				mockAggregate := mocks.NewMockReadingAggregateServiceClient(ctrl)
+				if testCase.setup != nil {
+					testCase.setup(mockAggregate)
+				}
+				aggregateClient = mockAggregate
+			}
+
+			gateway, err := New(GatewayParams{
+				Logger:          zap.NewNop(),
+				Config:          Config{Address: "127.0.0.1:8090"},
+				ReadingClient:   readingClient,
+				AggregateClient: aggregateClient,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			aggregates, err := gateway.GetClimateAggregates(context.Background(), "station-alpha", start, end, 3600)
+			if testCase.wantErr {
+				if err == nil {
+					t.Fatal("GetClimateAggregates() want error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("GetClimateAggregates() unexpected error = %v", err)
+			}
+			if len(aggregates) != testCase.wantCount {
+				t.Fatalf("GetClimateAggregates() count = %d, want %d", len(aggregates), testCase.wantCount)
 			}
 		})
 	}

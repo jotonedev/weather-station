@@ -95,10 +95,8 @@ func TestHTTPServerLifecycle(t *testing.T) {
 		wantStartErr bool
 	}{
 		{
-			name: "starts serves and stops gracefully",
-			setupAddress: func(t *testing.T) string {
-				return reserveFreeLoopbackAddress(t)
-			},
+			name:         "starts serves and stops gracefully",
+			setupAddress: reserveFreeLoopbackAddress,
 		},
 		{
 			name: "returns error when port already in use",

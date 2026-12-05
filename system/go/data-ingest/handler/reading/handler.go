@@ -10,6 +10,7 @@ import (
 
 	"weather-station/common/auth/basic"
 	"weather-station/data-ingest/controller/weatherstation"
+	"weather-station/data-ingest/handler/bodylimit"
 )
 
 // Handler handles incoming HTTP requests for weather readings.
@@ -42,6 +43,12 @@ func (*Handler) Pattern() string {
 	return "/reading"
 }
 
+// maxReadingBodyBytes bounds a single reading request body.
+const maxReadingBodyBytes = 64 << 10
+
+// maxBatchBodyBytes bounds a batch readings request body.
+const maxBatchBodyBytes = 1 << 20
+
 // ServeHTTP parses incoming weather readings and forwards them to the controller.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -53,14 +60,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxReadingBodyBytes)
+
 	var reading weatherstation.Reading
 	if err := json.NewDecoder(r.Body).Decode(&reading); err != nil {
+		if bodylimit.IsBodyTooLarge(err) {
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "invalid json payload", http.StatusBadRequest)
 		return
 	}
 
 	if err := h.controller.StoreReading(r.Context(), reading); err != nil {
-		if errors.Is(err, weatherstation.ErrMissingNodeID) {
+		if errors.Is(err, weatherstation.ErrMissingNodeID) || errors.Is(err, weatherstation.ErrReadingOutOfRange) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}

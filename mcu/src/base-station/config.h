@@ -9,15 +9,24 @@
 #define WIFI_SSID "your-ssid"
 #define WIFI_PASSWORD "your-password"
 
-// Ingest endpoint. Use http for a LAN deployment, https for the field.
-// INGEST_HTTPS 1 enables TLS with certificate verification disabled
-// (WiFiClientSecure::setInsecure()) until a root CA/certificate is pinned.
-#define INGEST_URL "http://127.0.0.1:8081/readings"
-// #define INGEST_URL "https://ingest.example.com/readings"
+// Base ingest host. Both the readings endpoint and the status heartbeat
+// live on this host and port. Use http for a LAN deployment, https for the
+// field.
+#define INGEST_BASE_URL "http://127.0.0.1:8081"
+// #define INGEST_BASE_URL "https://ingest.example.com"
 
-// Scheme of INGEST_URL. 1 enables TLS (currently with setInsecure(), no cert
-// verification), 0 uses plain http. Keep it consistent with the URL scheme.
+// Ingest endpoint. INGEST_HTTPS 1 enables TLS with certificate verification
+// disabled (WiFiClientSecure::setInsecure()) until a root CA/certificate is
+// pinned.
+#define INGEST_URL INGEST_BASE_URL "/readings"
+
+// Scheme of the ingest URL. 1 enables TLS (currently with setInsecure(), no
+// cert verification), 0 uses plain http. Keep it consistent with the scheme
+// in INGEST_BASE_URL.
 #define INGEST_HTTPS 0
+
+// Heartbeat endpoint reporting base-station health counters.
+#define STATUS_URL INGEST_BASE_URL "/status"
 
 // HTTP Basic Auth credentials for the ingest endpoint. Set before flashing.
 #define INGEST_AUTH_USER "node"
@@ -57,7 +66,9 @@
 // Largest batch flushed in one HTTP request.
 #define BATCH_FLUSH_MAX 12
 // Payload buffer for a full batch. Keep above the largest possible payload.
-#define INGEST_BUFFER_SIZE 4096
+#define INGEST_BUFFER_SIZE 8192
+// Delay between status heartbeat posts.
+#define STATUS_HEARTBEAT_INTERVAL_MS 60000uL
 // HTTP connect and transfer timeout.
 #define HTTP_TIMEOUT_MS 8000uL
 // Delay between outbox polls when idle.

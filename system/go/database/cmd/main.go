@@ -17,7 +17,8 @@ func main() {
 	fx.New(
 		// Shared ingress modules
 		server.GRPCModule,
-		// Shared logging and health checks (gRPC)
+		server.HTTPModule,
+		// Shared logging and health checks (HTTP + gRPC)
 		logging.Module,
 		health.Module,
 		// Database-specific modules

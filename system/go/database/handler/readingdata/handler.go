@@ -82,3 +82,12 @@ func (h *Handler) GetLatestReadings(ctx context.Context, req *protodatabasev1.Ge
 	}
 	return response, nil
 }
+
+// ListReadingNodeIDs returns the distinct node IDs that have stored readings.
+func (h *Handler) ListReadingNodeIDs(ctx context.Context, _ *protodatabasev1.ListReadingNodeIDsRequest) (*protodatabasev1.ListReadingNodeIDsResponse, error) {
+	nodeIDs, err := h.con.ListReadingNodeIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &protodatabasev1.ListReadingNodeIDsResponse{NodeIds: nodeIDs}, nil
+}

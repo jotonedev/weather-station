@@ -36,8 +36,8 @@ TEST(BootWatchdog, HeartbeatMonitorStallLatchRecoveryAndWraparound) {
     boot_watchdog::HeartbeatMonitor monitor;
 
     boot_watchdog::TaskHeartbeat tasks[2] = {
-        {"OutboxSender", "sender_wdt", 1000},
-        {"NtpSync", "ntp_wdt", 1000},
+        {.name = "OutboxSender", .errorTag = "sender_wdt", .lastHeartbeatMs = 1000},
+        {.name = "NtpSync", .errorTag = "ntp_wdt", .lastHeartbeatMs = 1000},
     };
 
     // Exact timeout boundary is still healthy.

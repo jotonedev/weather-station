@@ -33,5 +33,13 @@ func readingToPB(reading Reading) *protodatabasev1.Reading {
 		RainStatus:       reading.RainStatus,
 		RainAgc:          reading.RainAGC,
 		RainAgcVariance:  reading.RainAGCVariance,
+		HealthFlags:      reading.HealthFlags,
+		ResetReason:      reading.ResetReason,
+		BootCount:        reading.BootCount,
+		AckRssi:          reading.AckRSSI,
+		AckLqi:           reading.AckLQI,
+		RxRssi:           reading.RxRSSI,
+		RxLqi:            reading.RxLQI,
+		BufferDropped:    reading.BufferDropped,
 	}
 }

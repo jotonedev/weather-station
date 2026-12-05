@@ -12,6 +12,13 @@ struct IngestReading {
     // Unix epoch seconds. Zero omits the timestamp so the ingest service
     // stamps the reading with its own clock.
     uint32_t epoch;
+    // RSSI of the CC1101 frame that delivered this reading. Zero means no
+    // valid RX link yet, and the field is omitted from payloads.
+    int8_t rxRssi;
+    // LQI of the CC1101 frame that delivered this reading.
+    uint8_t rxLqi;
+    // Readings dropped from the outbox because its buffer was full.
+    uint32_t bufferDropped;
 };
 
 // BackoffPolicy drives the retry schedule for failed deliveries.

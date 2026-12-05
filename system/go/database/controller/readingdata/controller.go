@@ -44,3 +44,8 @@ func (c *Controller) GetReadings(ctx context.Context, nodeID string, start, end 
 func (c *Controller) GetLatestReadings(ctx context.Context, nodeID string, limit int) ([]timestorage.Reading, error) {
 	return c.repo.GetLatestReadings(ctx, nodeID, limit)
 }
+
+// ListReadingNodeIDs returns the distinct node IDs that have stored readings.
+func (c *Controller) ListReadingNodeIDs(ctx context.Context) ([]string, error) {
+	return c.repo.ListReadingNodeIDs(ctx)
+}

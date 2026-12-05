@@ -12,6 +12,7 @@ import (
 
 	grpcclient "weather-station/common/client/grpc"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
+
 	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -37,11 +38,11 @@ type GatewayParams struct {
 
 	Logger           *zap.Logger
 	Config           Config
-	ClientFactory    *grpcclient.ClientFactory                        `optional:"true"`
-	AggregateClient  protodatabasev1.ReadingAggregateServiceClient    `optional:"true"`
-	PredictionClient protodatabasev1.PredictionDatabaseServiceClient   `optional:"true"`
-	NodeClient       protodatabasev1.NodeDatabaseServiceClient        `optional:"true"`
-	HealthClient     grpc_health_v1.HealthClient                      `optional:"true"`
+	ClientFactory    *grpcclient.ClientFactory                       `optional:"true"`
+	AggregateClient  protodatabasev1.ReadingAggregateServiceClient   `optional:"true"`
+	PredictionClient protodatabasev1.PredictionDatabaseServiceClient `optional:"true"`
+	NodeClient       protodatabasev1.NodeDatabaseServiceClient       `optional:"true"`
+	HealthClient     grpc_health_v1.HealthClient                     `optional:"true"`
 }
 
 // New creates a new database Gateway instance.

@@ -31,6 +31,14 @@ type Reading struct {
 	RainStatus       *int32    `json:"rain_status,omitempty" yaml:"rain_status,omitempty"`
 	RainAGC          *int32    `json:"rain_agc,omitempty" yaml:"rain_agc,omitempty"`
 	RainAGCVariance  *int32    `json:"rain_agc_variance,omitempty" yaml:"rain_agc_variance,omitempty"`
+	HealthFlags      *int32    `json:"health_flags,omitempty" yaml:"health_flags,omitempty"`
+	ResetReason      *int32    `json:"reset_reason,omitempty" yaml:"reset_reason,omitempty"`
+	BootCount        *int32    `json:"boot_count,omitempty" yaml:"boot_count,omitempty"`
+	AckRSSI          *int32    `json:"ack_rssi,omitempty" yaml:"ack_rssi,omitempty"`
+	AckLQI           *int32    `json:"ack_lqi,omitempty" yaml:"ack_lqi,omitempty"`
+	RxRSSI           *int32    `json:"rx_rssi,omitempty" yaml:"rx_rssi,omitempty"`
+	RxLQI            *int32    `json:"rx_lqi,omitempty" yaml:"rx_lqi,omitempty"`
+	BufferDropped    *int32    `json:"buffer_dropped,omitempty" yaml:"buffer_dropped,omitempty"`
 }
 
 // UnmarshalJSON implements json.Unmarshaler to support aliases for fields.

@@ -19,9 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ReadingDatabaseService_StoreReadings_FullMethodName     = "/weather.database.v1.ReadingDatabaseService/StoreReadings"
-	ReadingDatabaseService_GetReadings_FullMethodName       = "/weather.database.v1.ReadingDatabaseService/GetReadings"
-	ReadingDatabaseService_GetLatestReadings_FullMethodName = "/weather.database.v1.ReadingDatabaseService/GetLatestReadings"
+	ReadingDatabaseService_StoreReadings_FullMethodName      = "/weather.database.v1.ReadingDatabaseService/StoreReadings"
+	ReadingDatabaseService_GetReadings_FullMethodName        = "/weather.database.v1.ReadingDatabaseService/GetReadings"
+	ReadingDatabaseService_GetLatestReadings_FullMethodName  = "/weather.database.v1.ReadingDatabaseService/GetLatestReadings"
+	ReadingDatabaseService_ListReadingNodeIDs_FullMethodName = "/weather.database.v1.ReadingDatabaseService/ListReadingNodeIDs"
 )
 
 // ReadingDatabaseServiceClient is the client API for ReadingDatabaseService service.
@@ -34,6 +35,8 @@ type ReadingDatabaseServiceClient interface {
 	GetReadings(ctx context.Context, in *GetReadingsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetReadingsResponse], error)
 	// Return the most recent raw readings for a node.
 	GetLatestReadings(ctx context.Context, in *GetLatestReadingsRequest, opts ...grpc.CallOption) (*GetLatestReadingsResponse, error)
+	// Return the distinct node IDs that have stored readings.
+	ListReadingNodeIDs(ctx context.Context, in *ListReadingNodeIDsRequest, opts ...grpc.CallOption) (*ListReadingNodeIDsResponse, error)
 }
 
 type readingDatabaseServiceClient struct {
@@ -83,6 +86,16 @@ func (c *readingDatabaseServiceClient) GetLatestReadings(ctx context.Context, in
 	return out, nil
 }
 
+func (c *readingDatabaseServiceClient) ListReadingNodeIDs(ctx context.Context, in *ListReadingNodeIDsRequest, opts ...grpc.CallOption) (*ListReadingNodeIDsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListReadingNodeIDsResponse)
+	err := c.cc.Invoke(ctx, ReadingDatabaseService_ListReadingNodeIDs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ReadingDatabaseServiceServer is the server API for ReadingDatabaseService service.
 // All implementations must embed UnimplementedReadingDatabaseServiceServer
 // for forward compatibility.
@@ -93,6 +106,8 @@ type ReadingDatabaseServiceServer interface {
 	GetReadings(*GetReadingsRequest, grpc.ServerStreamingServer[GetReadingsResponse]) error
 	// Return the most recent raw readings for a node.
 	GetLatestReadings(context.Context, *GetLatestReadingsRequest) (*GetLatestReadingsResponse, error)
+	// Return the distinct node IDs that have stored readings.
+	ListReadingNodeIDs(context.Context, *ListReadingNodeIDsRequest) (*ListReadingNodeIDsResponse, error)
 	mustEmbedUnimplementedReadingDatabaseServiceServer()
 }
 
@@ -111,6 +126,9 @@ func (UnimplementedReadingDatabaseServiceServer) GetReadings(*GetReadingsRequest
 }
 func (UnimplementedReadingDatabaseServiceServer) GetLatestReadings(context.Context, *GetLatestReadingsRequest) (*GetLatestReadingsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLatestReadings not implemented")
+}
+func (UnimplementedReadingDatabaseServiceServer) ListReadingNodeIDs(context.Context, *ListReadingNodeIDsRequest) (*ListReadingNodeIDsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListReadingNodeIDs not implemented")
 }
 func (UnimplementedReadingDatabaseServiceServer) mustEmbedUnimplementedReadingDatabaseServiceServer() {
 }
@@ -181,6 +199,24 @@ func _ReadingDatabaseService_GetLatestReadings_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ReadingDatabaseService_ListReadingNodeIDs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListReadingNodeIDsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ReadingDatabaseServiceServer).ListReadingNodeIDs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ReadingDatabaseService_ListReadingNodeIDs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ReadingDatabaseServiceServer).ListReadingNodeIDs(ctx, req.(*ListReadingNodeIDsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ReadingDatabaseService_ServiceDesc is the grpc.ServiceDesc for ReadingDatabaseService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -195,6 +231,10 @@ var ReadingDatabaseService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetLatestReadings",
 			Handler:    _ReadingDatabaseService_GetLatestReadings_Handler,
+		},
+		{
+			MethodName: "ListReadingNodeIDs",
+			Handler:    _ReadingDatabaseService_ListReadingNodeIDs_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

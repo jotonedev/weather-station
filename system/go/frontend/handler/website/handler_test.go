@@ -10,10 +10,10 @@ import (
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 
+	"weather-station/common/mocks"
 	homepage "weather-station/frontend/controller/homepage"
 	"weather-station/frontend/controller/weatherdata"
 	"weather-station/frontend/gateway/database"
-	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -88,6 +88,10 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 			mockClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
 			nodeClient := mocks.NewMockNodeDatabaseServiceClient(ctrl)
 			testCase.setup(mockClient, nodeClient)
+			mockClient.EXPECT().
+				ListReadingNodeIDs(gomock.Any(), gomock.Any()).
+				Return(&protodatabasev1.ListReadingNodeIDsResponse{}, nil).
+				AnyTimes()
 
 			dbGateway, err := database.New(database.GatewayParams{
 				Logger:        zap.NewNop(),
@@ -141,5 +145,3 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 		})
 	}
 }
-
-

@@ -55,8 +55,19 @@ type Reading struct {
 	RainStatus       *int32 `protobuf:"varint,22,opt,name=rain_status,json=rainStatus,proto3,oneof" json:"rain_status,omitempty"`
 	RainAgc          *int32 `protobuf:"varint,23,opt,name=rain_agc,json=rainAgc,proto3,oneof" json:"rain_agc,omitempty"`
 	RainAgcVariance  *int32 `protobuf:"varint,24,opt,name=rain_agc_variance,json=rainAgcVariance,proto3,oneof" json:"rain_agc_variance,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Bit flags for station sensor and radio health conditions.
+	HealthFlags *int32 `protobuf:"varint,25,opt,name=health_flags,json=healthFlags,proto3,oneof" json:"health_flags,omitempty"`
+	// ESP32 reset reason code from the last boot.
+	ResetReason *int32 `protobuf:"varint,26,opt,name=reset_reason,json=resetReason,proto3,oneof" json:"reset_reason,omitempty"`
+	// Boot count since first provisioning.
+	BootCount     *int32 `protobuf:"varint,27,opt,name=boot_count,json=bootCount,proto3,oneof" json:"boot_count,omitempty"`
+	AckRssi       *int32 `protobuf:"varint,28,opt,name=ack_rssi,json=ackRssi,proto3,oneof" json:"ack_rssi,omitempty"`
+	AckLqi        *int32 `protobuf:"varint,29,opt,name=ack_lqi,json=ackLqi,proto3,oneof" json:"ack_lqi,omitempty"`
+	RxRssi        *int32 `protobuf:"varint,30,opt,name=rx_rssi,json=rxRssi,proto3,oneof" json:"rx_rssi,omitempty"`
+	RxLqi         *int32 `protobuf:"varint,31,opt,name=rx_lqi,json=rxLqi,proto3,oneof" json:"rx_lqi,omitempty"`
+	BufferDropped *int32 `protobuf:"varint,32,opt,name=buffer_dropped,json=bufferDropped,proto3,oneof" json:"buffer_dropped,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Reading) Reset() {
@@ -257,11 +268,67 @@ func (x *Reading) GetRainAgcVariance() int32 {
 	return 0
 }
 
+func (x *Reading) GetHealthFlags() int32 {
+	if x != nil && x.HealthFlags != nil {
+		return *x.HealthFlags
+	}
+	return 0
+}
+
+func (x *Reading) GetResetReason() int32 {
+	if x != nil && x.ResetReason != nil {
+		return *x.ResetReason
+	}
+	return 0
+}
+
+func (x *Reading) GetBootCount() int32 {
+	if x != nil && x.BootCount != nil {
+		return *x.BootCount
+	}
+	return 0
+}
+
+func (x *Reading) GetAckRssi() int32 {
+	if x != nil && x.AckRssi != nil {
+		return *x.AckRssi
+	}
+	return 0
+}
+
+func (x *Reading) GetAckLqi() int32 {
+	if x != nil && x.AckLqi != nil {
+		return *x.AckLqi
+	}
+	return 0
+}
+
+func (x *Reading) GetRxRssi() int32 {
+	if x != nil && x.RxRssi != nil {
+		return *x.RxRssi
+	}
+	return 0
+}
+
+func (x *Reading) GetRxLqi() int32 {
+	if x != nil && x.RxLqi != nil {
+		return *x.RxLqi
+	}
+	return 0
+}
+
+func (x *Reading) GetBufferDropped() int32 {
+	if x != nil && x.BufferDropped != nil {
+		return *x.BufferDropped
+	}
+	return 0
+}
+
 var File_weather_database_v1_reading_proto protoreflect.FileDescriptor
 
 const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"\n" +
-	"!weather/database/v1/reading.proto\x12\x13weather.database.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbe\t\n" +
+	"!weather/database/v1/reading.proto\x12\x13weather.database.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xca\f\n" +
 	"\aReading\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x128\n" +
 	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\"\n" +
@@ -292,7 +359,16 @@ const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"\vrain_status\x18\x16 \x01(\x05H\x13R\n" +
 	"rainStatus\x88\x01\x01\x12\x1e\n" +
 	"\brain_agc\x18\x17 \x01(\x05H\x14R\arainAgc\x88\x01\x01\x12/\n" +
-	"\x11rain_agc_variance\x18\x18 \x01(\x05H\x15R\x0frainAgcVariance\x88\x01\x01B\r\n" +
+	"\x11rain_agc_variance\x18\x18 \x01(\x05H\x15R\x0frainAgcVariance\x88\x01\x01\x12&\n" +
+	"\fhealth_flags\x18\x19 \x01(\x05H\x16R\vhealthFlags\x88\x01\x01\x12&\n" +
+	"\freset_reason\x18\x1a \x01(\x05H\x17R\vresetReason\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"boot_count\x18\x1b \x01(\x05H\x18R\tbootCount\x88\x01\x01\x12\x1e\n" +
+	"\back_rssi\x18\x1c \x01(\x05H\x19R\aackRssi\x88\x01\x01\x12\x1c\n" +
+	"\aack_lqi\x18\x1d \x01(\x05H\x1aR\x06ackLqi\x88\x01\x01\x12\x1c\n" +
+	"\arx_rssi\x18\x1e \x01(\x05H\x1bR\x06rxRssi\x88\x01\x01\x12\x1a\n" +
+	"\x06rx_lqi\x18\x1f \x01(\x05H\x1cR\x05rxLqi\x88\x01\x01\x12*\n" +
+	"\x0ebuffer_dropped\x18  \x01(\x05H\x1dR\rbufferDropped\x88\x01\x01B\r\n" +
 	"\v_wind_speedB\r\n" +
 	"\v_wind_angleB\x11\n" +
 	"\x0f_raw_wind_speedB\x11\n" +
@@ -317,7 +393,17 @@ const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"\x12_vane_agc_varianceB\x0e\n" +
 	"\f_rain_statusB\v\n" +
 	"\t_rain_agcB\x14\n" +
-	"\x12_rain_agc_varianceB7Z5weather-station/gen/go/weather/database/v1;databasev1b\x06proto3"
+	"\x12_rain_agc_varianceB\x0f\n" +
+	"\r_health_flagsB\x0f\n" +
+	"\r_reset_reasonB\r\n" +
+	"\v_boot_countB\v\n" +
+	"\t_ack_rssiB\n" +
+	"\n" +
+	"\b_ack_lqiB\n" +
+	"\n" +
+	"\b_rx_rssiB\t\n" +
+	"\a_rx_lqiB\x11\n" +
+	"\x0f_buffer_droppedB7Z5weather-station/gen/go/weather/database/v1;databasev1b\x06proto3"
 
 var (
 	file_weather_database_v1_reading_proto_rawDescOnce sync.Once

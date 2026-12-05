@@ -91,10 +91,8 @@ func TestClientFactoryNewConnection(t *testing.T) {
 			wantStartErrIs: ErrNotServing,
 		},
 		{
-			name: "unreachable target fails startup",
-			setupTarget: func(t *testing.T) string {
-				return reserveClosedAddress(t)
-			},
+			name:         "unreachable target fails startup",
+			setupTarget:  reserveClosedAddress,
 			startTimeout: 200 * time.Millisecond,
 			wantStartErr: true,
 		},

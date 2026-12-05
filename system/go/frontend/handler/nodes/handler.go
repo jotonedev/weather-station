@@ -60,6 +60,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid form data", http.StatusBadRequest)
 			return
 		}
+		if !requestHasValidCSRF(r) {
+			http.Error(w, "invalid or missing CSRF token", http.StatusForbidden)
+			return
+		}
 		action := strings.TrimSpace(r.FormValue("action"))
 		switch action {
 		case "create":
@@ -87,7 +91,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	htmlBytes, err := h.controller.Render(r.Context(), statusMsg, errorMsg)
+	// GET pages reuse the existing cookie token so concurrent tabs keep
+	// working, while every POST rotates the token.
+	var csrfToken string
+	if r.Method == http.MethodGet {
+		if cookie, err := r.Cookie(csrfCookieName); err == nil && validCSRFToken(cookie.Value) {
+			csrfToken = cookie.Value
+		}
+	}
+	if csrfToken == "" {
+		token, err := newCSRFToken()
+		if err != nil {
+			h.log.Error("Failed to generate CSRF token", zap.Error(err))
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		setCSRFToken(w, r, token)
+		csrfToken = token
+	}
+
+	htmlBytes, err := h.controller.Render(r.Context(), statusMsg, errorMsg, csrfToken)
 	if err != nil {
 		h.log.Error("Failed to render nodes page", zap.Error(err))
 		http.Error(w, "internal server error", http.StatusInternalServerError)

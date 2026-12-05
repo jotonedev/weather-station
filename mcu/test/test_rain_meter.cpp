@@ -89,7 +89,7 @@ TEST(Sensors, RainMeterAutoCalibrationTipAndWindShakeRejection) {
 
 TEST(Sensors, RainMeterJamDetectionRecoveryAndOutlier) {
     sensors::RainMeterLogic meter(2.0f);
-    const sensors::RainCalibration cal = {1000, 0, 400};
+    const sensors::RainCalibration cal = {.rawReference = 1000, .restLeft = 0, .restRight = 400};
     meter.applyCalibration(cal);
     meter.reset(0);
 
@@ -144,7 +144,7 @@ TEST(Sensors, RainMeterJamDetectionRecoveryAndOutlier) {
 
 TEST(Sensors, RainMeterRollingWindowsAndDryDecay) {
     sensors::RainMeterLogic meter(2.0f);
-    const sensors::RainCalibration cal = {0, 0, 400};
+    const sensors::RainCalibration cal = {.rawReference = 0, .restLeft = 0, .restRight = 400};
     meter.applyCalibration(cal);
     meter.reset(0);
 
@@ -195,7 +195,7 @@ TEST(Sensors, RainMeterRollingWindowsAndDryDecay) {
 TEST(Sensors, RainMeterFastTipNvsBootRestRightAndClamp) {
     // Boot from NVS while resting at REST_RIGHT seeds REST_RIGHT with zero phantom tips.
     sensors::RainMeterLogic nvsMeter(0.2f);
-    nvsMeter.applyCalibration({100, 0, 400});
+    nvsMeter.applyCalibration({.rawReference = 100, .restLeft = 0, .restRight = 400});
     nvsMeter.reset(0);
 
     sensors::RainMeterSample bootSample;
@@ -238,7 +238,7 @@ TEST(Sensors, RainMeterFastTipNvsBootRestRightAndClamp) {
 
     // rainData() clamps >= 655.35 mm to kInvalidUint16 - 1.
     sensors::RainMeterLogic clampMeter(700.0f);
-    clampMeter.applyCalibration({0, 0, 200});
+    clampMeter.applyCalibration({.rawReference = 0, .restLeft = 0, .restRight = 200});
     clampMeter.reset(0);
     auto feedClamp = [&](uint32_t tMs, uint16_t raw, bool diag) {
         sensors::RainMeterSample s;

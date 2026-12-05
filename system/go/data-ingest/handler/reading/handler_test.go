@@ -3,17 +3,19 @@ package reading
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	"weather-station/common/mocks"
 	"weather-station/data-ingest/controller/weatherstation"
 	"weather-station/data-ingest/gateway/database"
-	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -92,6 +94,20 @@ func TestHandlerServeHTTP(t *testing.T) {
 			body:           `{"temperature":21.5}`,
 			setup:          func(client *mocks.MockReadingDatabaseServiceClient) {},
 			wantStatusCode: http.StatusBadRequest,
+		},
+		{
+			name:           "bad request on sensor value out of range",
+			method:         http.MethodPost,
+			body:           `{"node_id":"node-123","humidity":150}`,
+			setup:          func(client *mocks.MockReadingDatabaseServiceClient) {},
+			wantStatusCode: http.StatusBadRequest,
+		},
+		{
+			name:           "request entity too large on oversized body",
+			method:         http.MethodPost,
+			body:           fmt.Sprintf(`{"node_id":"node-123","note":%q}`, strings.Repeat("a", 70*1024)),
+			setup:          func(client *mocks.MockReadingDatabaseServiceClient) {},
+			wantStatusCode: http.StatusRequestEntityTooLarge,
 		},
 		{
 			name:   "internal server error on downstream failure",

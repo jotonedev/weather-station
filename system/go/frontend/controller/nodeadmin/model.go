@@ -20,8 +20,10 @@ type NodeItemView struct {
 
 // PageData holds template context for the node administration page.
 type PageData struct {
-	Title         string
-	Nodes         []NodeItemView
-	StatusMessage string
-	ErrorMessage  string
+	Title                string
+	Nodes                []NodeItemView
+	UnregisteredStations []string
+	StatusMessage        string
+	ErrorMessage         string
+	CSRFToken            string
 }

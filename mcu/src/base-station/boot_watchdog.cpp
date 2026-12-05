@@ -36,10 +36,15 @@ uint32_t getBootCount() {
     return s_watchdog.bootCount();
 }
 
-bool tasksHealthy(uint32_t senderHb, uint32_t ntpHb) {
-    const boot_watchdog::TaskHeartbeat tasks[2] = {
+uint8_t getLastResetReason() {
+    return s_watchdog.lastResetReason();
+}
+
+bool tasksHealthy(uint32_t senderHb, uint32_t ntpHb, uint32_t statusHb) {
+    const boot_watchdog::TaskHeartbeat tasks[3] = {
         {"OutboxSender", "sender_wdt", senderHb},
         {"NtpSync", "ntp_wdt", ntpHb},
+        {"StatusHeartbeat", "status_wdt", statusHb},
     };
-    return s_watchdog.tasksHealthy(tasks, 2);
+    return s_watchdog.tasksHealthy(tasks, 3);
 }

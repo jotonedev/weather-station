@@ -18,6 +18,10 @@ struct PendingReading {
     uint32_t receivedMs;
     // ARQ sequence number, kept for gap detection and diagnostics.
     uint16_t sequence;
+    // RSSI of the CC1101 frame that delivered this reading.
+    int8_t rxRssi;
+    // LQI of the CC1101 frame that delivered this reading.
+    uint8_t rxLqi;
 };
 
 // Outbox is a fixed-capacity ring buffer of readings. It is not thread safe,

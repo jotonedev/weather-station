@@ -55,6 +55,24 @@ func TestSimulatorNextReading(t *testing.T) {
 				if reading.PM1_0 > reading.PM2_5 || reading.PM2_5 > reading.PM10_0 {
 					t.Fatalf("PM invariant violated: pm1=%d pm25=%d pm10=%d", reading.PM1_0, reading.PM2_5, reading.PM10_0)
 				}
+				if reading.AnemoAGC < 55 || reading.AnemoAGC > 70 {
+					t.Fatalf("AnemoAGC %d outside 55..70", reading.AnemoAGC)
+				}
+				if reading.VaneAGC < 55 || reading.VaneAGC > 70 {
+					t.Fatalf("VaneAGC %d outside 55..70", reading.VaneAGC)
+				}
+				if reading.RainAGC < 55 || reading.RainAGC > 70 {
+					t.Fatalf("RainAGC %d outside 55..70", reading.RainAGC)
+				}
+				if reading.HealthFlags != 0x07 {
+					t.Fatalf("HealthFlags = %d, want 0x07 (AHT20, BMP180 and rain all OK)", reading.HealthFlags)
+				}
+				if reading.BootCount <= 0 {
+					t.Fatalf("BootCount = %d, want positive", reading.BootCount)
+				}
+				if reading.AckLQI > 255 || reading.AckLQI < 0 || reading.RxLQI > 255 || reading.RxLQI < 0 {
+					t.Fatalf("LQI values outside 0..255: ack=%d rx=%d", reading.AckLQI, reading.RxLQI)
+				}
 			}
 		})
 	}

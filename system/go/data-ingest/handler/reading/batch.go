@@ -12,6 +12,7 @@ import (
 
 	"weather-station/common/auth/basic"
 	"weather-station/data-ingest/controller/weatherstation"
+	"weather-station/data-ingest/handler/bodylimit"
 )
 
 // BatchHandler handles incoming HTTP requests containing multiple weather readings.
@@ -55,8 +56,14 @@ func (h *BatchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxBatchBodyBytes)
+
 	bodyBytes, err := io.ReadAll(r.Body)
 	if err != nil {
+		if bodylimit.IsBodyTooLarge(err) {
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "failed to read body", http.StatusBadRequest)
 		return
 	}
@@ -90,7 +97,7 @@ func (h *BatchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.controller.StoreReadings(r.Context(), readings); err != nil {
-		if errors.Is(err, weatherstation.ErrMissingNodeID) {
+		if errors.Is(err, weatherstation.ErrMissingNodeID) || errors.Is(err, weatherstation.ErrReadingOutOfRange) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}

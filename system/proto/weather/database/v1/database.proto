@@ -17,6 +17,8 @@ service ReadingDatabaseService {
   rpc GetReadings(GetReadingsRequest) returns (stream GetReadingsResponse);
   // Return the most recent raw readings for a node.
   rpc GetLatestReadings(GetLatestReadingsRequest) returns (GetLatestReadingsResponse);
+  // Return the distinct node IDs that have stored readings.
+  rpc ListReadingNodeIDs(ListReadingNodeIDsRequest) returns (ListReadingNodeIDsResponse);
 }
 
 
@@ -103,6 +105,12 @@ message GetLatestReadingsRequest {
 
 message GetLatestReadingsResponse {
   repeated Reading readings = 1;
+}
+
+message ListReadingNodeIDsRequest {}
+
+message ListReadingNodeIDsResponse {
+  repeated string node_ids = 1;
 }
 
 message GetForecastRequest {
