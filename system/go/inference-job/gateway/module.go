@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	commonDB "weather-station/common/database"
 	"weather-station/common/health"
 	"weather-station/inference-job/gateway/database"
 	"weather-station/inference-job/gateway/inferenceserver"
@@ -11,7 +12,7 @@ import (
 // Module wires service-specific gateways and readiness checkers.
 var Module = fx.Module("gateway",
 	fx.Provide(
-		database.NewConfig,
+		commonDB.NewConfig,
 		database.New,
 		inferenceserver.NewConfig,
 		inferenceserver.New,

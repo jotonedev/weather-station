@@ -11,53 +11,10 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
-
-func TestConfig(t *testing.T) {
-	tests := []struct {
-		name        string
-		envKey      string
-		envVal      string
-		wantAddress string
-	}{
-		{
-			name:        "default address when no env set",
-			wantAddress: "ws-database:8090",
-		},
-		{
-			name:        "database address with port",
-			envKey:      "DATABASE_ADDRESS",
-			envVal:      "custom-db:5432",
-			wantAddress: "custom-db:5432",
-		},
-		{
-			name:        "database address without port appends default port",
-			envKey:      "DATABASE_ADDRESS",
-			envVal:      "custom-db",
-			wantAddress: "custom-db:8090",
-		},
-		{
-			name:        "database grpc address env",
-			envKey:      "DATABASE_GRPC_ADDRESS",
-			envVal:      "grpc-db:9090",
-			wantAddress: "grpc-db:9090",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.envKey != "" {
-				t.Setenv(tt.envKey, tt.envVal)
-			}
-			cfg := NewConfig()
-			if cfg.Address != tt.wantAddress {
-				t.Fatalf("Address = %q, want %q", cfg.Address, tt.wantAddress)
-			}
-		})
-	}
-}
 
 func TestGatewayListNodeCoordinates(t *testing.T) {
 	logger := zap.NewNop()
@@ -403,8 +360,8 @@ func TestGatewayCheck(t *testing.T) {
 			}
 
 			gateway := &Gateway{
-				log:          zap.NewNop(),
-				healthClient: healthClient,
+				log:     zap.NewNop(),
+				Gateway: &commonDB.Gateway{HealthClient: healthClient},
 			}
 
 			err := gateway.Check(context.Background())

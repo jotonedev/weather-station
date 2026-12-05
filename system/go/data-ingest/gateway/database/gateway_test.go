@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health/grpc_health_v1"
 
+	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
@@ -73,7 +74,7 @@ func TestGatewayStoreReading(t *testing.T) {
 
 			gateway, err := New(GatewayParams{
 				Logger: zap.NewNop(),
-				Config: Config{Address: "127.0.0.1:8090"},
+				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: client,
 			})
 			if err != nil {
@@ -100,10 +101,10 @@ func TestGatewayStoreReading(t *testing.T) {
 func TestNewGatewayValidation(t *testing.T) {
 	_, err := New(GatewayParams{
 		Logger: zap.NewNop(),
-		Config: Config{Address: "127.0.0.1:8090"},
+		Config: commonDB.Config{Address: "127.0.0.1:8090"},
 	})
-	if !errors.Is(err, ErrNoClient) {
-		t.Fatalf("New() error = %v, want %v", err, ErrNoClient)
+	if !errors.Is(err, commonDB.ErrNoClient) {
+		t.Fatalf("New() error = %v, want %v", err, commonDB.ErrNoClient)
 	}
 }
 
@@ -168,7 +169,7 @@ func TestGatewayCheck(t *testing.T) {
 
 			gateway, err := New(GatewayParams{
 				Logger:       zap.NewNop(),
-				Config:       Config{Address: "127.0.0.1:8090"},
+				Config:       commonDB.Config{Address: "127.0.0.1:8090"},
 				Client:       mocks.NewMockReadingDatabaseServiceClient(ctrl),
 				HealthClient: healthClient,
 			})
