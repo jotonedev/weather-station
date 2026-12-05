@@ -1,6 +1,6 @@
 package inference
 
-//go:generate mockgen -source controller.go -destination ../../internal/mocks/gateways.go -package mocks
+//go:generate go run go.uber.org/mock/mockgen -source controller.go -destination ../../internal/mocks/gateways.go -package mocks
 
 import (
 	"context"
