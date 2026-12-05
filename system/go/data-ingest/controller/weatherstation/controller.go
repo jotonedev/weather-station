@@ -2,9 +2,10 @@ package weatherstation
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
+
+	"weather-station/common/errs"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -15,10 +16,10 @@ import (
 
 var (
 	// ErrMissingNodeID is returned when a reading lacks a node ID.
-	ErrMissingNodeID = errors.New("node_id is required")
+	ErrMissingNodeID = errs.ErrMissingNodeID
 	// ErrReadingOutOfRange is returned when a reading has a sensor value outside
 	// its physical bounds.
-	ErrReadingOutOfRange = errors.New("sensor value out of range")
+	ErrReadingOutOfRange = errs.ErrReadingOutOfRange
 )
 
 // Controller handles business logic for incoming weather station readings.
@@ -115,7 +116,7 @@ func validateReading(reading *Reading) error {
 	}
 	for _, field := range floatFields {
 		if !inRange(field.value, field.min, field.max) {
-			return fmt.Errorf("%w: %s", ErrReadingOutOfRange, field.name)
+			return errs.Wrap(errs.CodeInvalidArgument, "sensor value out of range: "+field.name, errs.ErrReadingOutOfRange)
 		}
 	}
 
@@ -142,7 +143,7 @@ func validateReading(reading *Reading) error {
 	}
 	for _, field := range intFields {
 		if !inRange(field.value, field.min, field.max) {
-			return fmt.Errorf("%w: %s", ErrReadingOutOfRange, field.name)
+			return errs.Wrap(errs.CodeInvalidArgument, "sensor value out of range: "+field.name, errs.ErrReadingOutOfRange)
 		}
 	}
 	return nil

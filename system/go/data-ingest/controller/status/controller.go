@@ -2,15 +2,16 @@ package status
 
 import (
 	"context"
-	"errors"
 	"time"
+
+	"weather-station/common/errs"
 
 	"go.uber.org/fx"
 )
 
 var (
 	// ErrMissingNodeID is returned when a heartbeat lacks a node ID.
-	ErrMissingNodeID = errors.New("node_id is required")
+	ErrMissingNodeID = errs.ErrMissingNodeID
 )
 
 // Controller handles base-station heartbeat business logic.

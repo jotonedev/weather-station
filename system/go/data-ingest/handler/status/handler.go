@@ -1,13 +1,13 @@
 package status
 
 import (
-	"errors"
 	"net/http"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	"weather-station/common/errs"
 	commonhttp "weather-station/common/server/http"
 	controllerstatus "weather-station/data-ingest/controller/status"
 )
@@ -86,12 +86,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		LastHTTPCode:  payload.LastHTTPCode,
 	}
 	if err := h.controller.StoreHeartbeat(r.Context(), heartbeat); err != nil {
-		if errors.Is(err, controllerstatus.ErrMissingNodeID) {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
+		if errs.CodeOf(err) == errs.CodeInternal {
+			h.log.Error("Failed to store status heartbeat", zap.Error(err))
 		}
-		h.log.Error("Failed to store status heartbeat", zap.Error(err))
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		commonhttp.WriteError(w, err)
 		return
 	}
 

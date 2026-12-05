@@ -3,13 +3,13 @@ package reading
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	"weather-station/common/errs"
 	commonhttp "weather-station/common/server/http"
 	"weather-station/data-ingest/controller/weatherstation"
 )
@@ -95,12 +95,10 @@ func (h *BatchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.controller.StoreReadings(r.Context(), readings); err != nil {
-		if errors.Is(err, weatherstation.ErrMissingNodeID) || errors.Is(err, weatherstation.ErrReadingOutOfRange) {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
+		if errs.CodeOf(err) == errs.CodeInternal {
+			h.log.Error("Failed to store readings batch", zap.Error(err))
 		}
-		h.log.Error("Failed to store readings batch", zap.Error(err))
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		commonhttp.WriteError(w, err)
 		return
 	}
 
