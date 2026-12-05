@@ -9,24 +9,24 @@ import (
 	"testing"
 	"time"
 
+	mockhealth "weather-station/common/mocks"
+
 	"go.uber.org/fx/fxtest"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
-type staticChecker struct {
-	name string
-	err  error
-}
-
-func (checker *staticChecker) Name() string {
-	return checker.name
-}
-
-func (checker *staticChecker) Check(_ context.Context) error {
-	return checker.err
+// mockChecker builds a generated Checker mock with the given name and result.
+func mockChecker(t *testing.T, name string, checkErr error) Checker {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	checker := mockhealth.NewMockChecker(ctrl)
+	checker.EXPECT().Name().Return(name).AnyTimes()
+	checker.EXPECT().Check(gomock.Any()).Return(checkErr).AnyTimes()
+	return checker
 }
 
 func TestHealthHandler(t *testing.T) {
@@ -80,7 +80,7 @@ func TestReadyHandler(t *testing.T) {
 		{
 			name: "passing checker returns ok",
 			checkers: []Checker{
-				&staticChecker{name: "db", err: nil},
+				mockChecker(t, "db", nil),
 			},
 			wantStatus: http.StatusOK,
 			wantBody:   "ok",
@@ -88,7 +88,7 @@ func TestReadyHandler(t *testing.T) {
 		{
 			name: "failing checker returns 503",
 			checkers: []Checker{
-				&staticChecker{name: "db", err: errors.New("connection refused")},
+				mockChecker(t, "db", errors.New("connection refused")),
 			},
 			wantStatus: http.StatusServiceUnavailable,
 			wantBody:   "db: connection refused\n",
@@ -143,7 +143,7 @@ func TestGRPCHandler(t *testing.T) {
 		{
 			name: "ready service with passing checkers returns serving",
 			checkers: []Checker{
-				&staticChecker{name: "storage", err: nil},
+				mockChecker(t, "storage", nil),
 			},
 			service:    "ready",
 			wantStatus: grpc_health_v1.HealthCheckResponse_SERVING,
@@ -151,7 +151,7 @@ func TestGRPCHandler(t *testing.T) {
 		{
 			name: "ready service with failing checker returns not serving",
 			checkers: []Checker{
-				&staticChecker{name: "storage", err: errors.New("timeout")},
+				mockChecker(t, "storage", errors.New("timeout")),
 			},
 			service:    "ready",
 			wantStatus: grpc_health_v1.HealthCheckResponse_NOT_SERVING,
