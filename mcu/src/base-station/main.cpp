@@ -8,6 +8,7 @@
 #include <Ingest.h>
 #include <Outbox.h>
 #include <RadioAdapter.h>
+#include <SequenceGap.h>
 #include <Weather.h>
 #include <cc1101.h>
 
@@ -34,27 +35,10 @@ static volatile uint32_t lastNtpHeartbeatMs = 0;
 static volatile uint32_t lastStatusHeartbeatMs = 0;
 static TaskHandle_t radioRxTaskHandle = nullptr;
 
-// Control-node ARQ sequence tracking. Counts lost frames so the /status
-// heartbeat can report link gaps without relying on the radio counters.
-static uint16_t lastControlSeq = 0;
-static bool hasControlSeq = false;
 // Written by loop() on Core 1 and read by the status heartbeat task on Core
 // 0, so it needs an atomic to avoid a data race.
 static std::atomic<uint32_t> framesMissed{0};
-
-// Count lost control-node frames between consecutive ARQ sequences. A skip of
-// 0x8000 or more means the peer restarted its sequence counter, so the baseline
-// resets without counting a gap.
-void trackSequenceGap(uint16_t sequence) {
-    if (hasControlSeq) {
-        uint16_t const delta = static_cast<uint16_t>(sequence - lastControlSeq);
-        if (delta > 1 && delta < 0x8000) {
-            framesMissed.fetch_add(delta - 1, std::memory_order_relaxed);
-        }
-    }
-    lastControlSeq = sequence;
-    hasControlSeq = true;
-}
+static sequencegap::Tracker controlSeqTracker;
 
 // True once NTP has set the clock. Written by the NTP sync task, read by the
 // loop when stamping received readings.
@@ -72,7 +56,6 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     if (message.type != ARQ::DATA_FRAME || message.source != weather::kControlNodeAddr) {
         return;
     }
-    trackSequenceGap(message.sequence);
     if (message.length != sizeof(WeatherData)) {
         countersNvs.incrementFramesInvalid();
         return;
@@ -81,6 +64,11 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     if (!weather::unpackWeatherData(frame, message.length, data)) {
         countersNvs.incrementFramesInvalid();
         return;
+    }
+    // Only valid frames advance the sequence baseline.
+    uint32_t const missed = controlSeqTracker.observe(message.sequence);
+    if (missed > 0) {
+        framesMissed.fetch_add(missed, std::memory_order_relaxed);
     }
 
     uint32_t nowMs = millis();
