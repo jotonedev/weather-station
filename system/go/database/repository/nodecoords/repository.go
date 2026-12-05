@@ -2,8 +2,8 @@ package nodecoords
 
 import (
 	"context"
-	"fmt"
 
+	"weather-station/common/errs"
 	duckdb "weather-station/database/client"
 	"weather-station/database/repository/prediction"
 
@@ -39,9 +39,7 @@ func (r *Repository) UpsertNodeCoordinates(ctx context.Context, nodes []NodeCoor
 	for _, node := range nodes {
 		res, err := r.client.DB().ExecContext(ctx, upsert, node.NodeID, node.Latitude, node.Longitude, node.ElevationM, node.LocationName)
 		if err != nil {
-			r.log.Error("failed to upsert node coordinates",
-				zap.String("node_id", node.NodeID), zap.Error(err))
-			return total, err
+			return total, errs.Wrap(errs.CodeInternal, "upsert node coordinates", err)
 		}
 		affected, _ := res.RowsAffected()
 		total += affected
@@ -57,23 +55,20 @@ func (r *Repository) GetNodeCoordinates(ctx context.Context, nodeID string) (*No
 
 	rows, err := r.client.DB().QueryContext(ctx, query, nodeID)
 	if err != nil {
-		r.log.Error("failed to query node coordinates", zap.String("node_id", nodeID), zap.Error(err))
-		return nil, err
+		return nil, errs.Wrap(errs.CodeInternal, "query node coordinates", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			r.log.Error("error reading node coordinates", zap.String("node_id", nodeID), zap.Error(err))
-			return nil, err
+			return nil, errs.Wrap(errs.CodeInternal, "read node coordinates", err)
 		}
-		return nil, fmt.Errorf("node %s not found", nodeID)
+		return nil, errs.Wrap(errs.CodeNotFound, "node "+nodeID+" not found", errs.ErrNodeNotFound)
 	}
 
 	var node NodeCoordinates
 	if err := rows.Scan(&node.NodeID, &node.Latitude, &node.Longitude, &node.ElevationM, &node.LocationName); err != nil {
-		r.log.Error("failed to scan node coordinates", zap.String("node_id", nodeID), zap.Error(err))
-		return nil, err
+		return nil, errs.Wrap(errs.CodeInternal, "scan node coordinates", err)
 	}
 	return &node, rows.Err()
 }
@@ -85,8 +80,7 @@ func (r *Repository) ListNodeCoordinates(ctx context.Context) ([]NodeCoordinates
 
 	rows, err := r.client.DB().QueryContext(ctx, query)
 	if err != nil {
-		r.log.Error("failed to query all node coordinates", zap.Error(err))
-		return nil, err
+		return nil, errs.Wrap(errs.CodeInternal, "query all node coordinates", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -94,14 +88,12 @@ func (r *Repository) ListNodeCoordinates(ctx context.Context) ([]NodeCoordinates
 	for rows.Next() {
 		var node NodeCoordinates
 		if err := rows.Scan(&node.NodeID, &node.Latitude, &node.Longitude, &node.ElevationM, &node.LocationName); err != nil {
-			r.log.Error("failed to scan node coordinates", zap.Error(err))
-			return nil, err
+			return nil, errs.Wrap(errs.CodeInternal, "scan node coordinates", err)
 		}
 		nodes = append(nodes, node)
 	}
 	if err := rows.Err(); err != nil {
-		r.log.Error("error reading node coordinate rows", zap.Error(err))
-		return nil, err
+		return nil, errs.Wrap(errs.CodeInternal, "read node coordinate rows", err)
 	}
 	return nodes, nil
 }
@@ -109,13 +101,12 @@ func (r *Repository) ListNodeCoordinates(ctx context.Context) ([]NodeCoordinates
 // DeleteNode removes the node coordinate entry along with all weather readings for the node.
 func (r *Repository) DeleteNode(ctx context.Context, nodeID string) error {
 	if nodeID == "" {
-		return fmt.Errorf("node_id is required")
+		return errs.ErrMissingNodeID
 	}
 
 	tx, err := r.client.DB().BeginTx(ctx, nil)
 	if err != nil {
-		r.log.Error("failed to start transaction for node deletion", zap.String("node_id", nodeID), zap.Error(err))
-		return err
+		return errs.Wrap(errs.CodeInternal, "begin transaction for node deletion", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -126,14 +117,12 @@ func (r *Repository) DeleteNode(ctx context.Context, nodeID string) error {
 
 	for _, stmt := range statements {
 		if _, err := tx.ExecContext(ctx, stmt, nodeID); err != nil {
-			r.log.Error("failed to delete node rows", zap.String("node_id", nodeID), zap.Error(err))
-			return err
+			return errs.Wrap(errs.CodeInternal, "delete node rows", err)
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		r.log.Error("failed to commit node deletion transaction", zap.String("node_id", nodeID), zap.Error(err))
-		return err
+		return errs.Wrap(errs.CodeInternal, "commit node deletion transaction", err)
 	}
 
 	if r.predictions != nil {
