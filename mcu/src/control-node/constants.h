@@ -2,7 +2,7 @@
 #define CONSTANTS_H
 
 // =============================================================================
-// ESP32-S3 Clean & Conflict-Free Pin Assignment
+// ESP32-S3 Dev board Pin Assignment
 // Avoids:
 //   - Flash / PSRAM bus: GPIO 26–37 (strictly reserved on ESP32-S3)
 //   - Native USB (D- / D+): GPIO 19, 20
@@ -46,18 +46,18 @@
 #define WIND_VANE_CALIBRATION_OFFSET 0.0f
 
 // --- Calibration settings ---
-// Set to 1 to disable radio transmissions and stream live sensor telemetry to Serial.
+// Set to 1 to disable radio transmissions and stream telemetry to Serial.
 // Set to 0 for normal production operation.
 #ifndef CALIBRATION_MODE
 #define CALIBRATION_MODE 1
 #endif
 
-// Speed factor for anemometer: m/s per RPM (calculated from cup geometry R=100mm, cup factor f=3.0)
+// Speed factor for anemometer: m/s per RPM
 #define ANEMOMETER_SPEED_FACTOR 0.032f
 
 // --- PMS7003 Particulate Matter Sensor (UART2) ---
-#define PMS_RX_PIN 17 // Connects to PMS7003 TX
-#define PMS_TX_PIN 18 // Connects to PMS7003 RX
+#define PMS_RX_PIN 17
+#define PMS_TX_PIN 18
 
 // =============================================================================
 // Reporting and link policy
