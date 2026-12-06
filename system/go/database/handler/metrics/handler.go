@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -40,6 +41,7 @@ var readingFields = []readingField{
 type Handler struct {
 	log      *zap.Logger
 	readings *timestorage.Repository
+	mu       sync.Mutex
 	gauges   []*prometheus.GaugeVec
 	age      *prometheus.GaugeVec
 	faults   *prometheus.GaugeVec
@@ -112,6 +114,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if err := h.refresh(r.Context()); err != nil {
 		h.log.Warn("Failed to refresh station health metrics", zap.Error(err))
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -145,7 +149,7 @@ func (h *Handler) refresh(ctx context.Context) error {
 			}
 		}
 		if reading.HealthFlags != nil {
-			for _, fault := range metrics.SensorFaults {
+			for _, fault := range metrics.SensorFaults() {
 				value := float64(0)
 				if metrics.IsActive(fault, *reading.HealthFlags) {
 					value = 1

@@ -25,33 +25,27 @@ var (
 	}
 )
 
-// Health flag bits are shared with the metrics handlers and follow the
-// mcu/lib/Weather/src/Weather.h kHealthFlag* constants.
+// sensorFaultLabels maps the shared sensor fault names to dashboard labels.
+var sensorFaultLabels = map[string]string{
+	"aht20":            "AHT20 sensor fault",
+	"bmp180":           "BMP180 sensor fault",
+	"rain_calibration": "Rain meter uncalibrated",
+	"rain_jam":         "Rain meter jammed",
+	"pms_timeout":      "PMS7003 timeout",
+	"pms_error":        "PMS7003 error",
+}
+
 // decodeHealthFlags returns an active fault label per set fault bit in the
 // health_flags bitmask. The OK bits read as faults when they are clear.
 func decodeHealthFlags(flags *int32) []string {
 	if flags == nil {
 		return nil
 	}
-	value := *flags
-	faults := make([]string, 0, 6)
-	if value&commonmetrics.HealthFlagAhtOk == 0 {
-		faults = append(faults, "AHT20 sensor fault")
-	}
-	if value&commonmetrics.HealthFlagBmpOk == 0 {
-		faults = append(faults, "BMP180 sensor fault")
-	}
-	if value&commonmetrics.HealthFlagRainCalibrated == 0 {
-		faults = append(faults, "Rain meter uncalibrated")
-	}
-	if value&commonmetrics.HealthFlagRainJammed != 0 {
-		faults = append(faults, "Rain meter jammed")
-	}
-	if value&commonmetrics.HealthFlagPmsTimeout != 0 {
-		faults = append(faults, "PMS7003 timeout")
-	}
-	if value&commonmetrics.HealthFlagPmsError != 0 {
-		faults = append(faults, "PMS7003 error")
+	faults := make([]string, 0, len(sensorFaultLabels))
+	for _, fault := range commonmetrics.SensorFaults() {
+		if commonmetrics.IsActive(fault, *flags) {
+			faults = append(faults, sensorFaultLabels[fault.Name])
+		}
 	}
 	return faults
 }

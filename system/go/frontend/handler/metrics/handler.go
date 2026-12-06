@@ -3,6 +3,7 @@ package metrics
 import (
 	"math"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -40,6 +41,7 @@ var readingFields = []readingField{
 type Handler struct {
 	log         *zap.Logger
 	db          *database.Gateway
+	mu          sync.Mutex
 	fieldGauges []*prometheus.GaugeVec
 	readingAge  *prometheus.GaugeVec
 	sensorFault *prometheus.GaugeVec
@@ -134,6 +136,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.refresh(time.Now().UTC(), readings)
 	h.metrics.ServeHTTP(w, r)
 }
@@ -161,7 +165,7 @@ func (h *Handler) refresh(now time.Time, readings []*protodatabasev1.Reading) {
 			}
 		}
 		if reading.HealthFlags != nil {
-			for _, fault := range metrics.SensorFaults {
+			for _, fault := range metrics.SensorFaults() {
 				value := float64(0)
 				if metrics.IsActive(fault, *reading.HealthFlags) {
 					value = 1

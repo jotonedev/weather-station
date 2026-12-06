@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +16,6 @@ import (
 	"go.uber.org/zap"
 
 	commonDB "weather-station/common/database"
-	commonmetrics "weather-station/common/metrics"
 	"weather-station/common/mocks"
 	"weather-station/common/pb"
 	database "weather-station/frontend/gateway/database"
@@ -281,27 +279,4 @@ func TestHandlerServeHTTPRejectsNonGet(t *testing.T) {
 
 func int32Ptr(value int32) *int32 {
 	return &value
-}
-
-func TestActiveFaults(t *testing.T) {
-	testCases := []struct {
-		name  string
-		flags *int32
-		want  []string
-	}{
-		{name: "nil flags", flags: nil, want: nil},
-		{name: "healthy", flags: int32Ptr(0x07), want: []string{}},
-		{name: "ok sensors with jam", flags: int32Ptr(0x09), want: []string{"bmp180", "rain_calibration", "rain_jam"}},
-		{name: "all sensors faulty", flags: int32Ptr(0x00), want: []string{"aht20", "bmp180", "rain_calibration"}},
-		{name: "jam and pms faults", flags: int32Ptr(0x3F), want: []string{"rain_jam", "pms_timeout", "pms_error"}},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			got := commonmetrics.ActiveFaults(testCase.flags)
-			if !slices.Equal(got, testCase.want) {
-				t.Errorf("ActiveFaults() = %q, want %q", got, testCase.want)
-			}
-		})
-	}
 }

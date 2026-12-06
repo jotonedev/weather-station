@@ -22,8 +22,8 @@ type SensorFault struct {
 	ActiveWhenClear bool
 }
 
-// SensorFaults lists the known sensor faults with their health_flags bits.
-var SensorFaults = []SensorFault{
+// sensorFaults lists the known sensor faults with their health_flags bits.
+var sensorFaults = [...]SensorFault{
 	{Name: "aht20", Mask: HealthFlagAhtOk, ActiveWhenClear: true},
 	{Name: "bmp180", Mask: HealthFlagBmpOk, ActiveWhenClear: true},
 	{Name: "rain_calibration", Mask: HealthFlagRainCalibrated, ActiveWhenClear: true},
@@ -32,26 +32,18 @@ var SensorFaults = []SensorFault{
 	{Name: "pms_error", Mask: HealthFlagPmsError, ActiveWhenClear: false},
 }
 
+// SensorFaults returns the known sensor faults.
+func SensorFaults() []SensorFault {
+	faults := make([]SensorFault, len(sensorFaults))
+	copy(faults, sensorFaults[:])
+	return faults
+}
+
 // IsActive reports whether a sensor fault is active for a health flag bitmask.
 func IsActive(fault SensorFault, flags int32) bool {
 	active := flags&fault.Mask != 0
 	if fault.ActiveWhenClear {
 		active = !active
-	}
-	return active
-}
-
-// ActiveFaults returns the names of sensor faults active for a flag bitmask.
-// A nil bitmask has no known faults.
-func ActiveFaults(flags *int32) []string {
-	if flags == nil {
-		return nil
-	}
-	active := make([]string, 0, len(SensorFaults))
-	for _, fault := range SensorFaults {
-		if IsActive(fault, *flags) {
-			active = append(active, fault.Name)
-		}
 	}
 	return active
 }

@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"net/http"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -35,6 +36,7 @@ var heartbeatMetrics = []heartbeatMetric{
 // Handler serves latest station heartbeats in Prometheus text format.
 type Handler struct {
 	store    *status.Store
+	mu       sync.Mutex
 	gauges   []*prometheus.GaugeVec
 	received *prometheus.GaugeVec
 	metrics  http.Handler
@@ -92,6 +94,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.refresh()
 	h.metrics.ServeHTTP(w, r)
 }
