@@ -9,6 +9,8 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 //goland:noinspection GoSnakeCaseUsage
@@ -46,7 +48,16 @@ func NewGRPCServer(lc fx.Lifecycle, log *zap.Logger, cfg Config, registrars []Re
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
-			srv.GracefulStop()
+			done := make(chan struct{})
+			go func() {
+				srv.GracefulStop()
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-ctx.Done():
+				srv.Stop()
+			}
 			return nil
 		},
 	})
@@ -78,14 +89,14 @@ func errorStreamInterceptor(log *zap.Logger) grpc.StreamServerInterceptor {
 
 // handleError converts a handler error to a status error. Errors that already
 // are gRPC status errors, such as grpc/health NotFound, pass through unchanged.
-// Internal failures are logged once with the full error chain; client-classified
-// errors and passed-through statuses are not logged as server failures.
+// Only mapped Internal failures are logged with the full error chain; client
+// classified errors, deadlines, and passed-through statuses are not.
 func handleError(log *zap.Logger, method string, err error) error {
 	if errs.PassThrough(err) {
 		return err
 	}
 	mapped := errs.ToGRPC(err)
-	if errs.CodeOf(err) == errs.CodeInternal {
+	if status.Code(mapped) == codes.Internal {
 		log.Error("gRPC handler failed", zap.String("method", method), zap.Error(err))
 	}
 	return mapped

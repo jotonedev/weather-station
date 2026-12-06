@@ -70,19 +70,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "create":
 			input, err := parseCreateForm(r)
 			if err != nil {
-				errorMsg = err.Error()
-				writeStatus = errs.HTTPStatus(errs.CodeOf(err))
+				errorMsg, writeStatus = reportHandlerError(h.log, "Failed to save node", err)
 			} else if err := h.controller.SaveNode(r.Context(), input); err != nil {
-				errorMsg = err.Error()
-				writeStatus = errs.HTTPStatus(errs.CodeOf(err))
+				errorMsg, writeStatus = reportHandlerError(h.log, "Failed to save node", err)
 			} else {
 				statusMsg = "Saved node " + strings.TrimSpace(input.NodeID) + "."
 			}
 		case "delete":
 			nodeID := strings.TrimSpace(r.FormValue("node_id"))
 			if err := h.controller.DeleteNode(r.Context(), nodeID); err != nil {
-				errorMsg = err.Error()
-				writeStatus = errs.HTTPStatus(errs.CodeOf(err))
+				errorMsg, writeStatus = reportHandlerError(h.log, "Failed to delete node", err)
 			} else {
 				statusMsg = "Deleted node " + nodeID + " and all associated data."
 			}
@@ -124,6 +121,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(writeStatus)
 	_, _ = w.Write(htmlBytes)
+}
+
+// reportHandlerError maps a controller error to a status and client message,
+// logging internal failures once.
+func reportHandlerError(log *zap.Logger, message string, err error) (string, int) {
+	status, msg := errs.ToHTTP(err)
+	if status == http.StatusInternalServerError {
+		log.Error(message, zap.Error(err))
+	}
+	return msg, status
 }
 
 func parseCreateForm(r *http.Request) (nodeadmin.NodeFormInput, error) {

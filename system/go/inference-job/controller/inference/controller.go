@@ -123,8 +123,7 @@ func (c *Controller) RunHourlyForecast(ctx context.Context, horizonHours int32) 
 		}
 
 		if err := c.RunHourlyForecastForNodeWithCoord(ctx, node, horizonHours); err != nil {
-			c.log.Error("hourly forecast failed", zap.String("node_id", nodeID), zap.Error(err))
-			return err
+			return fmt.Errorf("hourly forecast for node %q: %w", nodeID, err)
 		}
 	}
 
@@ -232,8 +231,7 @@ func (c *Controller) RunDailyForecast(ctx context.Context, horizonDays int32) er
 		}
 
 		if err := c.RunDailyForecastForNodeWithCoord(ctx, node, horizonDays); err != nil {
-			c.log.Error("daily forecast failed", zap.String("node_id", nodeID), zap.Error(err))
-			return err
+			return fmt.Errorf("daily forecast for node %q: %w", nodeID, err)
 		}
 	}
 

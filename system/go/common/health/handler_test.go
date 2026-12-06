@@ -67,28 +67,28 @@ func TestHealthHandler(t *testing.T) {
 func TestReadyHandler(t *testing.T) {
 	testCases := []struct {
 		name       string
-		checkers   []Checker
+		setup      func(*testing.T) []Checker
 		wantStatus int
 		wantBody   string
 	}{
 		{
 			name:       "empty checkers returns ok",
-			checkers:   nil,
+			setup:      nil,
 			wantStatus: http.StatusOK,
 			wantBody:   "ok",
 		},
 		{
 			name: "passing checker returns ok",
-			checkers: []Checker{
-				mockChecker(t, "db", nil),
+			setup: func(t *testing.T) []Checker {
+				return []Checker{mockChecker(t, "db", nil)}
 			},
 			wantStatus: http.StatusOK,
 			wantBody:   "ok",
 		},
 		{
 			name: "failing checker returns 503",
-			checkers: []Checker{
-				mockChecker(t, "db", errors.New("connection refused")),
+			setup: func(t *testing.T) []Checker {
+				return []Checker{mockChecker(t, "db", errors.New("connection refused"))}
 			},
 			wantStatus: http.StatusServiceUnavailable,
 			wantBody:   "db: connection refused\n",
@@ -97,9 +97,13 @@ func TestReadyHandler(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
+			var checkers []Checker
+			if testCase.setup != nil {
+				checkers = testCase.setup(t)
+			}
 			handler, err := NewReady(ReadyHandlerParams{
 				Logger:   zap.NewNop(),
-				Checkers: testCase.checkers,
+				Checkers: checkers,
 			})
 			if err != nil {
 				t.Fatalf("unexpected error creating handler: %v", err)
@@ -123,42 +127,42 @@ func TestReadyHandler(t *testing.T) {
 func TestGRPCHandler(t *testing.T) {
 	testCases := []struct {
 		name       string
-		checkers   []Checker
+		setup      func(*testing.T) []Checker
 		service    string
 		stopBefore bool
 		wantStatus grpc_health_v1.HealthCheckResponse_ServingStatus
 	}{
 		{
 			name:       "default service returns serving",
-			checkers:   nil,
+			setup:      nil,
 			service:    "",
 			wantStatus: grpc_health_v1.HealthCheckResponse_SERVING,
 		},
 		{
 			name:       "ready service with no checkers returns serving",
-			checkers:   nil,
+			setup:      nil,
 			service:    "ready",
 			wantStatus: grpc_health_v1.HealthCheckResponse_SERVING,
 		},
 		{
 			name: "ready service with passing checkers returns serving",
-			checkers: []Checker{
-				mockChecker(t, "storage", nil),
+			setup: func(t *testing.T) []Checker {
+				return []Checker{mockChecker(t, "storage", nil)}
 			},
 			service:    "ready",
 			wantStatus: grpc_health_v1.HealthCheckResponse_SERVING,
 		},
 		{
 			name: "ready service with failing checker returns not serving",
-			checkers: []Checker{
-				mockChecker(t, "storage", errors.New("timeout")),
+			setup: func(t *testing.T) []Checker {
+				return []Checker{mockChecker(t, "storage", errors.New("timeout"))}
 			},
 			service:    "ready",
 			wantStatus: grpc_health_v1.HealthCheckResponse_NOT_SERVING,
 		},
 		{
 			name:       "default service returns not serving after lifecycle stop",
-			checkers:   nil,
+			setup:      nil,
 			service:    "",
 			stopBefore: true,
 			wantStatus: grpc_health_v1.HealthCheckResponse_NOT_SERVING,
@@ -167,10 +171,14 @@ func TestGRPCHandler(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
+			var checkers []Checker
+			if testCase.setup != nil {
+				checkers = testCase.setup(t)
+			}
 			lifecycle := fxtest.NewLifecycle(t)
 			handler := NewGRPC(lifecycle, ReadyHandlerParams{
 				Logger:   zap.NewNop(),
-				Checkers: testCase.checkers,
+				Checkers: checkers,
 			})
 
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
