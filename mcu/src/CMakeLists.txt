@@ -12,10 +12,10 @@ if(CURRENT_ENV STREQUAL "control-node")
         SRC_DIRS "control-node"
         INCLUDE_DIRS "control-node"
     )
-elseif(CURRENT_ENV STREQUAL "anemometer-test")
+elseif(CURRENT_ENV STREQUAL "as5600-test")
     idf_component_register(
-        SRC_DIRS "anemometer-test"
-        INCLUDE_DIRS "anemometer-test" "control-node"
+        SRC_DIRS "as5600-test"
+        INCLUDE_DIRS "as5600-test" "control-node"
     )
 else()
     # Equivalent to: +<base-station/> -<control-node/>

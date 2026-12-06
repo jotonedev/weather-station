@@ -4,7 +4,7 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 
 ## Build and test boundaries
 
- - Verify changes in `mcu/` with `pio test -e native` and `pio run -e control-node -e base-station -e anemometer-test -e windvane-test -e rain-meter-test`
+- Verify changes in `mcu/` with `pio test -e native` and `pio run -e control-node -e base-station -e as5600-test`
 - Verify `control-node` also compiles with `PLATFORMIO_BUILD_FLAGS='-DCALIBRATION_MODE=0'` when editing production sampling or radio code
 - All PlatformIO environments compile with `-std=gnu++23`
 - Never upload firmware (`-t upload`) or open a serial monitor unless the user explicitly asks

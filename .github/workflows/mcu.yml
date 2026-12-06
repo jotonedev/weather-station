@@ -153,11 +153,5 @@ jobs:
       - name: Build base station
         run: pio run -e base-station
 
-      - name: Build anemometer test
-        run: pio run -e anemometer-test
-
-      - name: Build windvane test
-        run: pio run -e windvane-test
-
-      - name: Build rain meter test
-        run: pio run -e rain-meter-test
+      - name: Build AS5600 test
+        run: pio run -e as5600-test
