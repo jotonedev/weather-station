@@ -245,4 +245,3 @@ func TestGatewayGetModelInfo(t *testing.T) {
 		})
 	}
 }
-

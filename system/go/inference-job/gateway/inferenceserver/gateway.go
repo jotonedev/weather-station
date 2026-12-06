@@ -35,7 +35,7 @@ type GatewayParams struct {
 	Config        Config
 	ClientFactory *grpcclient.ClientFactory               `optional:"true"`
 	Client        protoinferencev1.InferenceServiceClient `optional:"true"`
-	HealthClient  grpc_health_v1.HealthClient `optional:"true"`
+	HealthClient  grpc_health_v1.HealthClient             `optional:"true"`
 }
 
 // New creates a new inference server Gateway instance.

@@ -297,4 +297,3 @@ func TestGatewayStoreDailyPredictions(t *testing.T) {
 		})
 	}
 }
-

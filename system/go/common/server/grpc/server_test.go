@@ -49,10 +49,8 @@ func TestErrorUnaryInterceptorMapping(t *testing.T) {
 			if got := status.Code(err); got != testCase.wantCode {
 				t.Fatalf("status.Code() = %v, want %v", got, testCase.wantCode)
 			}
-			if testCase.input != nil && status.Code(testCase.input) == testCase.wantCode {
-				if err != testCase.input {
-					t.Fatalf("status errors must pass through unchanged")
-				}
+			if errs.PassThrough(testCase.input) && err != testCase.input { //nolint:errorlint // the identity check is the assertion
+				t.Fatalf("status errors must pass through unchanged")
 			}
 		})
 	}

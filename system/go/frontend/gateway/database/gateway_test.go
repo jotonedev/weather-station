@@ -465,4 +465,3 @@ func TestNewGatewayValidation(t *testing.T) {
 		t.Fatalf("New() error = %v, want %v", err, commonDB.ErrNoClient)
 	}
 }
-
