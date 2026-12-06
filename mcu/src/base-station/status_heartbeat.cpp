@@ -22,7 +22,6 @@ struct StatusTaskArgs {
     std::atomic<uint32_t>* framesMissed;
     volatile uint32_t* heartbeatMs;
 };
-
 StatusTaskArgs s_statusArgs = {};
 
 void statusHeartbeatTask(void* param) {
@@ -70,11 +69,11 @@ void statusHeartbeatTask(void* param) {
 } // namespace
 
 void startStatusHeartbeatTask(CountersNvs& counters, const char* nodeId,
-                              std::atomic<uint32_t>* framesMissed,
+                              std::atomic<uint32_t>& framesMissed,
                               volatile uint32_t& statusHeartbeatMs) {
     s_statusArgs.counters = &counters;
     s_statusArgs.nodeId = nodeId;
-    s_statusArgs.framesMissed = framesMissed;
+    s_statusArgs.framesMissed = &framesMissed;
     s_statusArgs.heartbeatMs = &statusHeartbeatMs;
     xTaskCreatePinnedToCore(statusHeartbeatTask, "StatusHeartbeat", 8192, &s_statusArgs, 1, nullptr,
                             0);

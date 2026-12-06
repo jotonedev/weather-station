@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -11,6 +12,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
+	"weather-station/common/metrics"
 	"weather-station/database/repository/timestorage"
 )
 
@@ -35,46 +37,11 @@ var readingFields = []readingField{
 	{"ack_lqi", "Radio acknowledgement link quality indicator.", func(r timestorage.Reading) *int32 { return r.AckLQI }},
 }
 
-// sensorFault describes one sensor fault exported from the health_flags bitmask.
-type sensorFault struct {
-	name            string
-	mask            int32
-	activeWhenClear bool // Fault is active while the OK bit is clear.
-}
-
-// health flag bits follow mcu/lib/Weather/src/Weather.h kHealthFlag* constants.
-const (
-	healthFlagAhtOk          int32 = 1 << 0
-	healthFlagBmpOk          int32 = 1 << 1
-	healthFlagRainCalibrated int32 = 1 << 2
-	healthFlagRainJammed     int32 = 1 << 3
-	healthFlagPmsTimeout     int32 = 1 << 4
-	healthFlagPmsError       int32 = 1 << 5
-)
-
-// sensorFaults lists the known sensor faults with their health_flags bits.
-var sensorFaults = []sensorFault{
-	{"aht20", healthFlagAhtOk, true},
-	{"bmp180", healthFlagBmpOk, true},
-	{"rain_calibration", healthFlagRainCalibrated, true},
-	{"rain_jam", healthFlagRainJammed, false},
-	{"pms_timeout", healthFlagPmsTimeout, false},
-	{"pms_error", healthFlagPmsError, false},
-}
-
-// faultActive reports whether a sensor fault is active for a health flag bitmask.
-func faultActive(fault sensorFault, flags int32) bool {
-	active := flags&fault.mask != 0
-	if fault.activeWhenClear {
-		active = !active
-	}
-	return active
-}
-
 // Handler serves per-node station health metrics in Prometheus text format.
 type Handler struct {
 	log      *zap.Logger
 	readings *timestorage.Repository
+	mu       sync.Mutex
 	gauges   []*prometheus.GaugeVec
 	age      *prometheus.GaugeVec
 	faults   *prometheus.GaugeVec
@@ -147,6 +114,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if err := h.refresh(r.Context()); err != nil {
 		h.log.Warn("Failed to refresh station health metrics", zap.Error(err))
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -180,12 +149,12 @@ func (h *Handler) refresh(ctx context.Context) error {
 			}
 		}
 		if reading.HealthFlags != nil {
-			for _, fault := range sensorFaults {
+			for _, fault := range metrics.SensorFaults() {
 				value := float64(0)
-				if faultActive(fault, *reading.HealthFlags) {
+				if metrics.IsActive(fault, *reading.HealthFlags) {
 					value = 1
 				}
-				h.faults.WithLabelValues(reading.NodeID, fault.name).Set(value)
+				h.faults.WithLabelValues(reading.NodeID, fault.Name).Set(value)
 			}
 		}
 	}

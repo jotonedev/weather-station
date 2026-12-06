@@ -1,13 +1,14 @@
 package inference
 
-//go:generate mockgen -source controller.go -destination ../../internal/mocks/gateways.go -package mocks
+//go:generate go run go.uber.org/mock/mockgen -source controller.go -destination ../../internal/mocks/gateways.go -package mocks
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
+
+	"weather-station/common/errs"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -21,9 +22,9 @@ import (
 
 var (
 	// ErrInvalidHorizon is returned when an invalid prediction horizon is supplied.
-	ErrInvalidHorizon = errors.New("invalid prediction horizon")
+	ErrInvalidHorizon = errs.New(errs.CodeInvalidArgument, "invalid prediction horizon")
 	// ErrNoGateways is returned when required gateways are missing.
-	ErrNoGateways = errors.New("database and inference gateways are required")
+	ErrNoGateways = errs.New(errs.CodeInternal, "database and inference gateways are required")
 )
 
 // DatabaseGateway abstracts database operations needed by the inference controller.
@@ -106,12 +107,15 @@ func New(params ControllerParams) (*Controller, error) {
 
 // RunHourlyForecast generates and stores hourly forecasts for all nodes.
 func (c *Controller) RunHourlyForecast(ctx context.Context, horizonHours int32) error {
+	if horizonHours <= 0 {
+		return ErrInvalidHorizon
+	}
+
 	nodes, err := c.dbGateway.ListNodeCoordinates(ctx)
 	if err != nil {
 		return fmt.Errorf("list nodes: %w", err)
 	}
 
-	var hasErrors bool
 	for _, node := range nodes {
 		nodeID := node.GetNodeId()
 		if nodeID == "" {
@@ -119,13 +123,8 @@ func (c *Controller) RunHourlyForecast(ctx context.Context, horizonHours int32) 
 		}
 
 		if err := c.RunHourlyForecastForNodeWithCoord(ctx, node, horizonHours); err != nil {
-			c.log.Error("failed hourly forecast for node", zap.String("node_id", nodeID), zap.Error(err))
-			hasErrors = true
+			return fmt.Errorf("hourly forecast for node %q: %w", nodeID, err)
 		}
-	}
-
-	if hasErrors {
-		return errors.New("one or more nodes encountered hourly forecast errors")
 	}
 
 	return nil
@@ -216,12 +215,15 @@ func (c *Controller) RunHourlyForecastForNodeWithCoord(ctx context.Context, node
 
 // RunDailyForecast generates and stores daily forecasts for all nodes.
 func (c *Controller) RunDailyForecast(ctx context.Context, horizonDays int32) error {
+	if horizonDays <= 0 {
+		return ErrInvalidHorizon
+	}
+
 	nodes, err := c.dbGateway.ListNodeCoordinates(ctx)
 	if err != nil {
 		return fmt.Errorf("list nodes: %w", err)
 	}
 
-	var hasErrors bool
 	for _, node := range nodes {
 		nodeID := node.GetNodeId()
 		if nodeID == "" {
@@ -229,13 +231,8 @@ func (c *Controller) RunDailyForecast(ctx context.Context, horizonDays int32) er
 		}
 
 		if err := c.RunDailyForecastForNodeWithCoord(ctx, node, horizonDays); err != nil {
-			c.log.Error("failed daily forecast for node", zap.String("node_id", nodeID), zap.Error(err))
-			hasErrors = true
+			return fmt.Errorf("daily forecast for node %q: %w", nodeID, err)
 		}
-	}
-
-	if hasErrors {
-		return errors.New("one or more nodes encountered daily forecast errors")
 	}
 
 	return nil

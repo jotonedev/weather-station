@@ -7,6 +7,8 @@ import (
 )
 
 // Checker verifies the readiness of a component or dependency.
+//
+//go:generate go run go.uber.org/mock/mockgen -destination ../mocks/checker.go -package mocks -self_package weather-station/common/mocks weather-station/common/health Checker
 type Checker interface {
 	Name() string
 	Check(ctx context.Context) error

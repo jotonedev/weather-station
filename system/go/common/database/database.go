@@ -1,8 +1,15 @@
+// Package database provides shared connectivity to the database gRPC service.
 package database
 
 import (
+	"fmt"
 	"os"
 	"strings"
+
+	grpcclient "weather-station/common/client/grpc"
+	"weather-station/common/errs"
+
+	"google.golang.org/grpc"
 )
 
 // Config holds database gateway settings.
@@ -32,4 +39,19 @@ func NewConfig() Config {
 	}
 
 	return Config{Address: address}
+}
+
+// ErrNoClient is returned when neither a client nor a client factory is configured.
+var ErrNoClient = errs.New(errs.CodeUnavailable, "client or client factory is required")
+
+// Connect dials a database connection through the client factory.
+func Connect(cfg Config, factory *grpcclient.ClientFactory) (*grpc.ClientConn, error) {
+	if factory == nil {
+		return nil, ErrNoClient
+	}
+	conn, err := factory.NewConnection(cfg.Address)
+	if err != nil {
+		return nil, fmt.Errorf("connect to database %q: %w", cfg.Address, err)
+	}
+	return conn, nil
 }

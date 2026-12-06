@@ -1,7 +1,6 @@
 package nodes
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"weather-station/common/auth/basic"
+	"weather-station/common/errs"
 	"weather-station/frontend/controller/nodeadmin"
 )
 
@@ -51,6 +51,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	var statusMsg string
 	var errorMsg string
+	writeStatus := http.StatusOK
 
 	switch r.Method {
 	case http.MethodGet:
@@ -69,18 +70,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "create":
 			input, err := parseCreateForm(r)
 			if err != nil {
-				errorMsg = err.Error()
+				errorMsg, writeStatus = reportHandlerError(h.log, "Failed to save node", err)
 			} else if err := h.controller.SaveNode(r.Context(), input); err != nil {
-				errorMsg = err.Error()
+				errorMsg, writeStatus = reportHandlerError(h.log, "Failed to save node", err)
 			} else {
-				statusMsg = fmt.Sprintf("Saved node %q.", strings.TrimSpace(input.NodeID))
+				statusMsg = "Saved node " + strings.TrimSpace(input.NodeID) + "."
 			}
 		case "delete":
 			nodeID := strings.TrimSpace(r.FormValue("node_id"))
 			if err := h.controller.DeleteNode(r.Context(), nodeID); err != nil {
-				errorMsg = err.Error()
+				errorMsg, writeStatus = reportHandlerError(h.log, "Failed to delete node", err)
 			} else {
-				statusMsg = fmt.Sprintf("Deleted node %q and all associated data.", nodeID)
+				statusMsg = "Deleted node " + nodeID + " and all associated data."
 			}
 		default:
 			http.Error(w, "invalid action", http.StatusBadRequest)
@@ -118,22 +119,32 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(writeStatus)
 	_, _ = w.Write(htmlBytes)
+}
+
+// reportHandlerError maps a controller error to a status and client message,
+// logging internal failures once.
+func reportHandlerError(log *zap.Logger, message string, err error) (string, int) {
+	status, msg := errs.ToHTTP(err)
+	if status == http.StatusInternalServerError {
+		log.Error(message, zap.Error(err))
+	}
+	return msg, status
 }
 
 func parseCreateForm(r *http.Request) (nodeadmin.NodeFormInput, error) {
 	lat, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("latitude")), 64)
 	if err != nil {
-		return nodeadmin.NodeFormInput{}, fmt.Errorf("invalid latitude value")
+		return nodeadmin.NodeFormInput{}, errs.Wrap(errs.CodeInvalidArgument, "invalid latitude value", err)
 	}
 	lon, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("longitude")), 64)
 	if err != nil {
-		return nodeadmin.NodeFormInput{}, fmt.Errorf("invalid longitude value")
+		return nodeadmin.NodeFormInput{}, errs.Wrap(errs.CodeInvalidArgument, "invalid longitude value", err)
 	}
 	elev, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("elevation_m")), 64)
 	if err != nil {
-		return nodeadmin.NodeFormInput{}, fmt.Errorf("invalid elevation value")
+		return nodeadmin.NodeFormInput{}, errs.Wrap(errs.CodeInvalidArgument, "invalid elevation value", err)
 	}
 
 	return nodeadmin.NodeFormInput{

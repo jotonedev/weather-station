@@ -8,56 +8,11 @@ import (
 
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
-	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"weather-station/common/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
-
-func TestConfig(t *testing.T) {
-	tests := []struct {
-		name        string
-		envKey      string
-		envVal      string
-		wantAddress string
-	}{
-		{
-			name:        "default address when no env set",
-			wantAddress: "ws-database:8090",
-		},
-		{
-			name:        "database address with port",
-			envKey:      "DATABASE_ADDRESS",
-			envVal:      "custom-db:5432",
-			wantAddress: "custom-db:5432",
-		},
-		{
-			name:        "database address without port appends default port",
-			envKey:      "DATABASE_ADDRESS",
-			envVal:      "custom-db",
-			wantAddress: "custom-db:8090",
-		},
-		{
-			name:        "database grpc address env",
-			envKey:      "DATABASE_GRPC_ADDRESS",
-			envVal:      "grpc-db:9090",
-			wantAddress: "grpc-db:9090",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.envKey != "" {
-				t.Setenv(tt.envKey, tt.envVal)
-			}
-			cfg := NewConfig()
-			if cfg.Address != tt.wantAddress {
-				t.Fatalf("Address = %q, want %q", cfg.Address, tt.wantAddress)
-			}
-		})
-	}
-}
 
 func TestGatewayListNodeCoordinates(t *testing.T) {
 	logger := zap.NewNop()
@@ -338,81 +293,6 @@ func TestGatewayStoreDailyPredictions(t *testing.T) {
 			err = gw.StoreDailyPredictions(context.Background(), tt.predictions)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("StoreDailyPredictions() error = %v, wantErr = %v", err, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestGatewayCheck(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	tests := []struct {
-		name    string
-		setup   func(healthMock *mocks.MockHealthClient)
-		withNil bool
-		wantErr bool
-	}{
-		{
-			name:    "nil health client returns no error",
-			withNil: true,
-			wantErr: false,
-		},
-		{
-			name: "serving status returns no error",
-			setup: func(healthMock *mocks.MockHealthClient) {
-				healthMock.EXPECT().
-					Check(gomock.Any(), gomock.Any()).
-					Return(&grpc_health_v1.HealthCheckResponse{
-						Status: grpc_health_v1.HealthCheckResponse_SERVING,
-					}, nil)
-			},
-			wantErr: false,
-		},
-		{
-			name: "not serving status returns error",
-			setup: func(healthMock *mocks.MockHealthClient) {
-				healthMock.EXPECT().
-					Check(gomock.Any(), gomock.Any()).
-					Return(&grpc_health_v1.HealthCheckResponse{
-						Status: grpc_health_v1.HealthCheckResponse_NOT_SERVING,
-					}, nil)
-			},
-			wantErr: true,
-		},
-		{
-			name: "rpc error returns error",
-			setup: func(healthMock *mocks.MockHealthClient) {
-				healthMock.EXPECT().
-					Check(gomock.Any(), gomock.Any()).
-					Return(nil, errors.New("rpc failed"))
-			},
-			wantErr: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			var healthClient grpc_health_v1.HealthClient
-			if !tc.withNil {
-				healthMock := mocks.NewMockHealthClient(ctrl)
-				if tc.setup != nil {
-					tc.setup(healthMock)
-				}
-				healthClient = healthMock
-			}
-
-			gateway := &Gateway{
-				log:          zap.NewNop(),
-				healthClient: healthClient,
-			}
-
-			err := gateway.Check(context.Background())
-			if tc.wantErr && err == nil {
-				t.Fatal("expected error but got nil")
-			}
-			if !tc.wantErr && err != nil {
-				t.Fatalf("unexpected error: %v", err)
 			}
 		})
 	}

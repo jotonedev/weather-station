@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"weather-station/common/errs"
 )
 
 func TestNewAndStoreHeartbeat(t *testing.T) {
@@ -47,8 +49,8 @@ func TestStoreHeartbeatRequiresNodeID(t *testing.T) {
 	}
 
 	err = controller.StoreHeartbeat(context.Background(), Heartbeat{})
-	if !errors.Is(err, ErrMissingNodeID) {
-		t.Fatalf("StoreHeartbeat() error = %v, want %v", err, ErrMissingNodeID)
+	if !errors.Is(err, errs.ErrMissingNodeID) {
+		t.Fatalf("StoreHeartbeat() error = %v, want %v", err, errs.ErrMissingNodeID)
 	}
 }
 

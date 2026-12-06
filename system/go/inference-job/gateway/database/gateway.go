@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -11,16 +10,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	grpcclient "weather-station/common/client/grpc"
+	commonDB "weather-station/common/database"
+	"weather-station/common/errs"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 
 	"google.golang.org/grpc/health/grpc_health_v1"
-)
-
-var (
-	// ErrNoClient is returned when neither clients nor client factory is provided.
-	ErrNoClient = errors.New("client or client factory is required")
-	// ErrEmptyNodeID is returned when node ID is empty.
-	ErrEmptyNodeID = errors.New("node ID is empty")
 )
 
 // Gateway provides access to the database gRPC services for aggregates, nodes, and predictions.
@@ -29,7 +23,12 @@ type Gateway struct {
 	aggregateClient  protodatabasev1.ReadingAggregateServiceClient
 	predictionClient protodatabasev1.PredictionDatabaseServiceClient
 	nodeClient       protodatabasev1.NodeDatabaseServiceClient
-	healthClient     grpc_health_v1.HealthClient
+	health           grpc_health_v1.HealthClient
+}
+
+// HealthClient returns the health client used by the readiness checker.
+func (g *Gateway) HealthClient() grpc_health_v1.HealthClient {
+	return g.health
 }
 
 // GatewayParams defines dependencies for Gateway.
@@ -37,7 +36,7 @@ type GatewayParams struct {
 	fx.In
 
 	Logger           *zap.Logger
-	Config           Config
+	Config           commonDB.Config
 	ClientFactory    *grpcclient.ClientFactory                       `optional:"true"`
 	AggregateClient  protodatabasev1.ReadingAggregateServiceClient   `optional:"true"`
 	PredictionClient protodatabasev1.PredictionDatabaseServiceClient `optional:"true"`
@@ -53,17 +52,13 @@ func New(params GatewayParams) (*Gateway, error) {
 			aggregateClient:  params.AggregateClient,
 			predictionClient: params.PredictionClient,
 			nodeClient:       params.NodeClient,
-			healthClient:     params.HealthClient,
+			health:           params.HealthClient,
 		}, nil
 	}
 
-	if params.ClientFactory == nil {
-		return nil, ErrNoClient
-	}
-
-	conn, err := params.ClientFactory.NewConnection(params.Config.Address)
+	conn, err := commonDB.Connect(params.Config, params.ClientFactory)
 	if err != nil {
-		return nil, fmt.Errorf("connect to database %q: %w", params.Config.Address, err)
+		return nil, err
 	}
 
 	aggregateClient := params.AggregateClient
@@ -86,28 +81,8 @@ func New(params GatewayParams) (*Gateway, error) {
 		aggregateClient:  aggregateClient,
 		predictionClient: predictionClient,
 		nodeClient:       nodeClient,
-		healthClient:     grpc_health_v1.NewHealthClient(conn),
+		health:           grpc_health_v1.NewHealthClient(conn),
 	}, nil
-}
-
-// Name returns the identifier of the readiness check.
-func (*Gateway) Name() string {
-	return "database"
-}
-
-// Check verifies that the database service is ready.
-func (g *Gateway) Check(ctx context.Context) error {
-	if g.healthClient == nil {
-		return nil
-	}
-	resp, err := g.healthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{Service: "ready"})
-	if err != nil {
-		return fmt.Errorf("check database health: %w", err)
-	}
-	if resp.Status != grpc_health_v1.HealthCheckResponse_SERVING {
-		return fmt.Errorf("database status is %s", resp.Status)
-	}
-	return nil
 }
 
 // ListNodeCoordinates returns the metadata and identifiers of all configured weather nodes.
@@ -123,7 +98,7 @@ func (g *Gateway) ListNodeCoordinates(ctx context.Context) ([]*protodatabasev1.N
 // GetClimateAggregates retrieves aggregated climate observations for a node within a time range.
 func (g *Gateway) GetClimateAggregates(ctx context.Context, nodeID string, start, end time.Time, bucketSeconds uint32) ([]*protodatabasev1.ClimateAggregate, error) {
 	if nodeID == "" {
-		return nil, ErrEmptyNodeID
+		return nil, errs.ErrMissingNodeID
 	}
 
 	res, err := g.aggregateClient.GetClimateAggregates(ctx, &protodatabasev1.GetClimateAggregatesRequest{

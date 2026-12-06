@@ -2,15 +2,11 @@ package status
 
 import (
 	"context"
-	"errors"
 	"time"
 
-	"go.uber.org/fx"
-)
+	"weather-station/common/errs"
 
-var (
-	// ErrMissingNodeID is returned when a heartbeat lacks a node ID.
-	ErrMissingNodeID = errors.New("node_id is required")
+	"go.uber.org/fx"
 )
 
 // Controller handles base-station heartbeat business logic.
@@ -33,7 +29,7 @@ func New(params ControllerParams) (*Controller, error) {
 // StoreHeartbeat records the latest heartbeat for a base station.
 func (c *Controller) StoreHeartbeat(_ context.Context, heartbeat Heartbeat) error {
 	if heartbeat.NodeID == "" {
-		return ErrMissingNodeID
+		return errs.ErrMissingNodeID
 	}
 	heartbeat.ReceivedAt = time.Now().UTC()
 	c.store.Update(heartbeat)

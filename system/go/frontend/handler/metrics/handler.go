@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"math"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -9,7 +11,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
-	"weather-station/frontend/controller/weatherdata"
+	"weather-station/common/metrics"
 	"weather-station/frontend/gateway/database"
 
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
@@ -35,27 +37,11 @@ var readingFields = []readingField{
 	{"ack_lqi", "Radio acknowledgement link quality indicator.", func(r *protodatabasev1.Reading) *int32 { return r.AckLqi }},
 }
 
-// sensorFault describes one sensor fault exported from the health_flags bitmask.
-type sensorFault struct {
-	name            string
-	mask            int32
-	activeWhenClear bool // Fault is active while the OK bit is clear.
-}
-
-// sensorFaults lists the known sensor faults with their health_flags bits.
-var sensorFaults = []sensorFault{
-	{"aht20", weatherdata.HealthFlagAhtOk, true},
-	{"bmp180", weatherdata.HealthFlagBmpOk, true},
-	{"rain_calibration", weatherdata.HealthFlagRainCalibrated, true},
-	{"rain_jam", weatherdata.HealthFlagRainJammed, false},
-	{"pms_timeout", weatherdata.HealthFlagPmsTimeout, false},
-	{"pms_error", weatherdata.HealthFlagPmsError, false},
-}
-
 // Handler serves per-node station health metrics in Prometheus text format.
 type Handler struct {
 	log         *zap.Logger
 	db          *database.Gateway
+	mu          sync.Mutex
 	fieldGauges []*prometheus.GaugeVec
 	readingAge  *prometheus.GaugeVec
 	sensorFault *prometheus.GaugeVec
@@ -150,6 +136,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.refresh(time.Now().UTC(), readings)
 	h.metrics.ServeHTTP(w, r)
 }
@@ -168,34 +156,22 @@ func (h *Handler) refresh(now time.Time, readings []*protodatabasev1.Reading) {
 		}
 		nodeID := reading.NodeId
 		if ts := reading.Timestamp; ts != nil && !ts.AsTime().IsZero() {
-			h.readingAge.WithLabelValues(nodeID).Set(now.Sub(ts.AsTime()).Seconds())
+			// Clamp to zero so a node clock ahead of the server does not export a negative age.
+			h.readingAge.WithLabelValues(nodeID).Set(math.Max(0, now.Sub(ts.AsTime()).Seconds()))
 		}
 		for index, field := range readingFields {
 			if value := field.value(reading); value != nil {
 				h.fieldGauges[index].WithLabelValues(nodeID).Set(float64(*value))
 			}
 		}
-		for _, fault := range activeSensorFaults(reading.HealthFlags) {
-			h.sensorFault.WithLabelValues(nodeID, fault).Set(1)
+		if reading.HealthFlags != nil {
+			for _, fault := range metrics.SensorFaults() {
+				value := float64(0)
+				if metrics.IsActive(fault, *reading.HealthFlags) {
+					value = 1
+				}
+				h.sensorFault.WithLabelValues(nodeID, fault.Name).Set(value)
+			}
 		}
 	}
-}
-
-// activeSensorFaults returns the sensor fault names active for a health flag bitmask.
-func activeSensorFaults(flags *int32) []string {
-	if flags == nil {
-		return nil
-	}
-	value := *flags
-	faults := make([]string, 0, len(sensorFaults))
-	for _, fault := range sensorFaults {
-		active := value&fault.mask != 0
-		if fault.activeWhenClear {
-			active = !active
-		}
-		if active {
-			faults = append(faults, fault.name)
-		}
-	}
-	return faults
 }

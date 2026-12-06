@@ -105,8 +105,7 @@ func (r *Repository) GetClimateAggregates(ctx context.Context, nodeID string, st
 
 	rows, err := r.client.DB().QueryContext(ctx, query, args...)
 	if err != nil {
-		r.log.Error("failed to query climate aggregates", zap.String("node_id", nodeID), zap.Error(err))
-		return nil, err
+		return nil, fmt.Errorf("query climate aggregates: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -128,14 +127,12 @@ func (r *Repository) GetClimateAggregates(ctx context.Context, nodeID string, st
 			&aggregate.MaxRainRateMmh,
 			&aggregate.SampleCount,
 		); err != nil {
-			r.log.Error("failed to scan climate aggregate", zap.String("node_id", nodeID), zap.Error(err))
-			return nil, err
+			return nil, fmt.Errorf("scan climate aggregate: %w", err)
 		}
 		aggregates = append(aggregates, aggregate)
 	}
 	if err := rows.Err(); err != nil {
-		r.log.Error("error reading climate aggregate rows", zap.String("node_id", nodeID), zap.Error(err))
-		return nil, err
+		return nil, fmt.Errorf("read climate aggregate rows: %w", err)
 	}
 	return aggregates, nil
 }
@@ -155,8 +152,7 @@ func (r *Repository) GetAirQualityAggregates(ctx context.Context, nodeID string,
 
 	rows, err := r.client.DB().QueryContext(ctx, query, nodeID, start, end)
 	if err != nil {
-		r.log.Error("failed to query air quality aggregates", zap.String("node_id", nodeID), zap.Error(err))
-		return nil, err
+		return nil, fmt.Errorf("query air quality aggregates: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -169,14 +165,12 @@ func (r *Repository) GetAirQualityAggregates(ctx context.Context, nodeID string,
 			&aggregate.AvgPm1, &aggregate.AvgPm25, &aggregate.AvgPm10,
 			&aggregate.SampleCount,
 		); err != nil {
-			r.log.Error("failed to scan air quality aggregate", zap.String("node_id", nodeID), zap.Error(err))
-			return nil, err
+			return nil, fmt.Errorf("scan air quality aggregate: %w", err)
 		}
 		aggregates = append(aggregates, aggregate)
 	}
 	if err := rows.Err(); err != nil {
-		r.log.Error("error reading air quality aggregate rows", zap.String("node_id", nodeID), zap.Error(err))
-		return nil, err
+		return nil, fmt.Errorf("read air quality aggregate rows: %w", err)
 	}
 	return aggregates, nil
 }

@@ -10,7 +10,7 @@ class CountersNvs;
 // an already-connected WiFi link, so it never races the outbox sender's
 // ensureWifi().
 void startStatusHeartbeatTask(CountersNvs& counters, const char* nodeId,
-                              std::atomic<uint32_t>* framesMissed,
+                              std::atomic<uint32_t>& framesMissed,
                               volatile uint32_t& statusHeartbeatMs);
 
 #endif // BASE_STATUS_HEARTBEAT_H

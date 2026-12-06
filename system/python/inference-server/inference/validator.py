@@ -1,5 +1,6 @@
 import math
 
+from google.protobuf.timestamp_pb2 import Timestamp
 from weather.inference.v1.inference_pb2 import (
     PredictDailyWeatherRequest,
     PredictHourlyWeatherRequest,
@@ -9,6 +10,11 @@ from weather.inference.v1.inference_pb2 import (
 MAX_MISSING_RATIO = 0.50
 HOURLY_STEP_SECONDS = 3600
 DAILY_STEP_SECONDS = 10800
+# Protobuf timestamps represent years 1..9999; values outside this range
+# cannot convert with google.protobuf and would surface as broken requests.
+MIN_TIMESTAMP_SECONDS = -62135596800
+MAX_TIMESTAMP_SECONDS = 253402300799
+SECONDS_PER_DAY = 86400
 HOURLY_REQUIRED_FIELDS: tuple[str, ...] = ("temperature_c", "humidity_pct")
 DAILY_REQUIRED_FIELDS: tuple[str, ...] = (
     "min_temperature_c",
@@ -122,6 +128,38 @@ def _deduplicate_completed_history(
     return list(deduped_by_bucket.values())
 
 
+def _validate_timestamp(label: str, timestamp: Timestamp, index: int | None = None) -> None:
+    """_validate_timestamp bounds one timestamp to the protobuf representable range."""
+    where = f" at index {index}" if index is not None else ""
+    if timestamp.nanos < 0 or timestamp.nanos > 999_999_999:
+        raise ValidationError(f"{label}{where} has invalid nanoseconds")
+    if timestamp.seconds < MIN_TIMESTAMP_SECONDS or timestamp.seconds > MAX_TIMESTAMP_SECONDS:
+        raise ValidationError(f"{label}{where} is out of the representable range")
+
+
+def _validate_history_timestamps(request: PredictHourlyWeatherRequest | PredictDailyWeatherRequest) -> None:
+    """_validate_history_timestamps bounds observation timestamps to the protobuf range."""
+    for index, obs in enumerate(request.history):
+        if not obs.HasField("timestamp"):
+            raise ValidationError(f"observation timestamp at index {index} is missing a timestamp")
+        _validate_timestamp("observation timestamp", obs.timestamp, index=index)
+
+
+def _validate_forecast_end(
+    request: PredictHourlyWeatherRequest | PredictDailyWeatherRequest, reference_sec: int, is_daily: bool
+) -> None:
+    """_validate_forecast_end rejects horizons whose last midpoint overflows the protobuf range."""
+    if is_daily:
+        assert isinstance(request, PredictDailyWeatherRequest)
+        day_start = (reference_sec // SECONDS_PER_DAY) * SECONDS_PER_DAY
+        end_sec = day_start + request.horizon_days * SECONDS_PER_DAY - DAILY_STEP_SECONDS // 2
+    else:
+        assert isinstance(request, PredictHourlyWeatherRequest)
+        end_sec = reference_sec + request.horizon_hours * HOURLY_STEP_SECONDS + HOURLY_STEP_SECONDS // 2
+    if end_sec > MAX_TIMESTAMP_SECONDS:
+        raise ValidationError("forecast horizon extends beyond the representable timestamp range")
+
+
 def _validate_common_request(
     request: PredictHourlyWeatherRequest | PredictDailyWeatherRequest,
     step_seconds: int = HOURLY_STEP_SECONDS,
@@ -130,8 +168,13 @@ def _validate_common_request(
     if not request.node_id or not request.node_id.strip():
         raise ValidationError("node_id is required")
 
-    if not request.HasField("issue_time") or request.issue_time.seconds <= 0:
+    if not request.HasField("issue_time"):
         raise ValidationError("valid issue_time is required")
+    _validate_timestamp("issue_time", request.issue_time)
+    if request.issue_time.seconds <= 0:
+        raise ValidationError("valid issue_time is required")
+
+    _validate_history_timestamps(request)
 
     if len(request.history) == 0:
         raise ValidationError("history observations cannot be empty")
@@ -142,6 +185,7 @@ def _validate_common_request(
     )
 
     reference_sec = (request.issue_time.seconds // step_seconds) * step_seconds
+    _validate_forecast_end(request, reference_sec, is_daily=is_daily)
     completed_history = _deduplicate_completed_history(sorted_history, reference_sec, step_seconds)
 
     required_fields = DAILY_REQUIRED_FIELDS if is_daily else HOURLY_REQUIRED_FIELDS

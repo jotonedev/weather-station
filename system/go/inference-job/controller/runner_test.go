@@ -1,45 +1,23 @@
 package controller
 
 import (
-	"context"
 	"errors"
-	"sync"
 	"testing"
 	"time"
 
+	"weather-station/inference-job/internal/mocks"
+
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 )
 
-type mockRunner struct {
-	mu          sync.Mutex
-	hourlyCalls []int32
-	dailyCalls  []int32
-	failHourly  error
-	failDaily   error
-}
-
-func newMockRunner() *mockRunner {
-	return &mockRunner{}
-}
-
-func (m *mockRunner) RunHourlyForecast(ctx context.Context, horizonHours int32) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.hourlyCalls = append(m.hourlyCalls, horizonHours)
-	return m.failHourly
-}
-
-func (m *mockRunner) RunDailyForecast(ctx context.Context, horizonDays int32) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.dailyCalls = append(m.dailyCalls, horizonDays)
-	return m.failDaily
-}
-
 func TestRunInferenceJobSuccess(t *testing.T) {
-	runner := newMockRunner()
+	ctrl := gomock.NewController(t)
+	runner := mocks.NewMockForecastRunner(ctrl)
+	runner.EXPECT().RunHourlyForecast(gomock.Any(), int32(24)).Return(nil)
+	runner.EXPECT().RunDailyForecast(gomock.Any(), int32(10)).Return(nil)
 	logger := zap.NewNop()
 
 	app := fxtest.New(
@@ -62,20 +40,13 @@ func TestRunInferenceJobSuccess(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for app shutdown")
 	}
-
-	runner.mu.Lock()
-	defer runner.mu.Unlock()
-	if len(runner.hourlyCalls) != 1 || runner.hourlyCalls[0] != 24 {
-		t.Fatalf("expected hourly forecast of 24h, got %v", runner.hourlyCalls)
-	}
-	if len(runner.dailyCalls) != 1 || runner.dailyCalls[0] != 10 {
-		t.Fatalf("expected daily forecast of 10d, got %v", runner.dailyCalls)
-	}
 }
 
 func TestRunInferenceJobFailure(t *testing.T) {
-	runner := newMockRunner()
-	runner.failHourly = errors.New("hourly failed")
+	ctrl := gomock.NewController(t)
+	runner := mocks.NewMockForecastRunner(ctrl)
+	runner.EXPECT().RunHourlyForecast(gomock.Any(), int32(24)).Return(errors.New("hourly failed"))
+	runner.EXPECT().RunDailyForecast(gomock.Any(), int32(10)).Return(nil)
 	logger := zap.NewNop()
 
 	app := fxtest.New(

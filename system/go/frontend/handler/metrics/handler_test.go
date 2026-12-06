@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,9 +15,10 @@ import (
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 
+	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
 	"weather-station/common/pb"
-	"weather-station/frontend/gateway/database"
+	database "weather-station/frontend/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -26,7 +26,7 @@ func newTestGateway(t *testing.T, readingClient *mocks.MockReadingDatabaseServic
 	t.Helper()
 	gateway, err := database.New(database.GatewayParams{
 		Logger:        zap.NewNop(),
-		Config:        database.Config{Address: "127.0.0.1:8090"},
+		Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 		ReadingClient: readingClient,
 		NodeClient:    nodeClient,
 	})
@@ -190,7 +190,10 @@ func TestHandlerServeHTTP(t *testing.T) {
 	if !ok {
 		t.Fatalf("metrics output missing family %ssensor_fault in:\n%s", metricNamePrefix, body)
 	}
-	wantFaults := map[string]bool{"rain_jam": false, "pms_timeout": false, "pms_error": false}
+	wantFaults := map[string]float64{
+		"aht20": 0, "bmp180": 0, "rain_calibration": 0,
+		"rain_jam": 1, "pms_timeout": 1, "pms_error": 1,
+	}
 	for _, sample := range faultFamily.GetMetric() {
 		labels := map[string]string{}
 		for _, label := range sample.GetLabel() {
@@ -201,19 +204,18 @@ func TestHandlerServeHTTP(t *testing.T) {
 			t.Errorf("sensor_fault node_id label = %q, want %q", labels["node_id"], escapingNodeID)
 		}
 		fault := labels["fault"]
-		if _, known := wantFaults[fault]; !known {
+		wantValue, known := wantFaults[fault]
+		if !known {
 			t.Errorf("sensor_fault exported unexpected fault %q", fault)
 			continue
 		}
-		wantFaults[fault] = true
-		if sample.GetGauge().GetValue() != 1 {
-			t.Errorf("sensor_fault %q value = %v, want 1", fault, sample.GetGauge().GetValue())
+		if got := sample.GetGauge().GetValue(); got != wantValue {
+			t.Errorf("sensor_fault %q value = %v, want %v", fault, got, wantValue)
 		}
+		delete(wantFaults, fault)
 	}
-	for fault, exported := range wantFaults {
-		if !exported {
-			t.Errorf("sensor_fault family missing fault %q in:\n%s", fault, body)
-		}
+	for fault, wantValue := range wantFaults {
+		t.Errorf("sensor_fault family missing fault %q (want %v) in:\n%s", fault, wantValue, body)
 	}
 
 	// Nodes without a reading must not produce metric lines.
@@ -277,27 +279,4 @@ func TestHandlerServeHTTPRejectsNonGet(t *testing.T) {
 
 func int32Ptr(value int32) *int32 {
 	return &value
-}
-
-func TestActiveSensorFaults(t *testing.T) {
-	testCases := []struct {
-		name  string
-		flags *int32
-		want  []string
-	}{
-		{name: "nil flags", flags: nil, want: nil},
-		{name: "healthy", flags: int32Ptr(0x07), want: []string{}},
-		{name: "ok sensors with jam", flags: int32Ptr(0x09), want: []string{"bmp180", "rain_calibration", "rain_jam"}},
-		{name: "all sensors faulty", flags: int32Ptr(0x00), want: []string{"aht20", "bmp180", "rain_calibration"}},
-		{name: "jam and pms faults", flags: int32Ptr(0x3F), want: []string{"rain_jam", "pms_timeout", "pms_error"}},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			got := activeSensorFaults(testCase.flags)
-			if !slices.Equal(got, testCase.want) {
-				t.Errorf("activeSensorFaults() = %q, want %q", got, testCase.want)
-			}
-		})
-	}
 }

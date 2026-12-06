@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	grpcclient "weather-station/common/client/grpc"
+	commonDB "weather-station/common/database"
 	"weather-station/common/health"
 	"weather-station/data-ingest/gateway/database"
 
@@ -10,8 +12,13 @@ import (
 // Module wires service-specific gateways and readiness checkers.
 var Module = fx.Module("gateway",
 	fx.Provide(
-		database.NewConfig,
+		commonDB.NewConfig,
 		database.New,
-		health.AsChecker(func(g *database.Gateway) health.Checker { return g }),
+		health.AsChecker(newDatabaseChecker),
 	),
 )
+
+// newDatabaseChecker builds the readiness checker from the database gateway's health client.
+func newDatabaseChecker(gw *database.Gateway) (health.Checker, error) {
+	return grpcclient.NewHealthChecker("database", gw.HealthClient())
+}

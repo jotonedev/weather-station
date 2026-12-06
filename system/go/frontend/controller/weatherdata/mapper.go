@@ -5,6 +5,8 @@ import (
 	"math"
 	"time"
 
+	commonmetrics "weather-station/common/metrics"
+
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -23,22 +25,15 @@ var (
 	}
 )
 
-// Health flag bits are defined by the control-node firmware in
-// mcu/lib/Weather/src/Weather.h as the kHealthFlag* constants.
-const (
-	// HealthFlagAhtOk marks the AHT20 temperature and humidity sensor healthy.
-	HealthFlagAhtOk int32 = 1 << 0
-	// HealthFlagBmpOk marks the BMP180 pressure sensor healthy.
-	HealthFlagBmpOk int32 = 1 << 1
-	// HealthFlagRainCalibrated marks the rain meter calibrated.
-	HealthFlagRainCalibrated int32 = 1 << 2
-	// HealthFlagRainJammed marks the rain meter reed switch jammed.
-	HealthFlagRainJammed int32 = 1 << 3
-	// HealthFlagPmsTimeout marks a PMS7003 frame timeout.
-	HealthFlagPmsTimeout int32 = 1 << 4
-	// HealthFlagPmsError marks a PMS7003 serial error.
-	HealthFlagPmsError int32 = 1 << 5
-)
+// sensorFaultLabels maps the shared sensor fault names to dashboard labels.
+var sensorFaultLabels = map[string]string{
+	"aht20":            "AHT20 sensor fault",
+	"bmp180":           "BMP180 sensor fault",
+	"rain_calibration": "Rain meter uncalibrated",
+	"rain_jam":         "Rain meter jammed",
+	"pms_timeout":      "PMS7003 timeout",
+	"pms_error":        "PMS7003 error",
+}
 
 // decodeHealthFlags returns an active fault label per set fault bit in the
 // health_flags bitmask. The OK bits read as faults when they are clear.
@@ -46,25 +41,11 @@ func decodeHealthFlags(flags *int32) []string {
 	if flags == nil {
 		return nil
 	}
-	value := *flags
-	faults := make([]string, 0, 6)
-	if value&HealthFlagAhtOk == 0 {
-		faults = append(faults, "AHT20 sensor fault")
-	}
-	if value&HealthFlagBmpOk == 0 {
-		faults = append(faults, "BMP180 sensor fault")
-	}
-	if value&HealthFlagRainCalibrated == 0 {
-		faults = append(faults, "Rain meter uncalibrated")
-	}
-	if value&HealthFlagRainJammed != 0 {
-		faults = append(faults, "Rain meter jammed")
-	}
-	if value&HealthFlagPmsTimeout != 0 {
-		faults = append(faults, "PMS7003 timeout")
-	}
-	if value&HealthFlagPmsError != 0 {
-		faults = append(faults, "PMS7003 error")
+	faults := make([]string, 0, len(sensorFaultLabels))
+	for _, fault := range commonmetrics.SensorFaults() {
+		if commonmetrics.IsActive(fault, *flags) {
+			faults = append(faults, sensorFaultLabels[fault.Name])
+		}
 	}
 	return faults
 }

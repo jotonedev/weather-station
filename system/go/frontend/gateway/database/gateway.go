@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -11,14 +10,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	grpcclient "weather-station/common/client/grpc"
+	commonDB "weather-station/common/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 
 	"google.golang.org/grpc/health/grpc_health_v1"
-)
-
-var (
-	// ErrNoClient is returned when neither clients nor client factory are provided.
-	ErrNoClient = errors.New("client or client factory is required")
 )
 
 // Gateway provides access to the database gRPC services for the frontend.
@@ -28,7 +23,12 @@ type Gateway struct {
 	predictionClient protodatabasev1.PredictionDatabaseServiceClient
 	nodeClient       protodatabasev1.NodeDatabaseServiceClient
 	aggregateClient  protodatabasev1.ReadingAggregateServiceClient
-	healthClient     grpc_health_v1.HealthClient
+	health           grpc_health_v1.HealthClient
+}
+
+// HealthClient returns the health client used by the readiness checker.
+func (g *Gateway) HealthClient() grpc_health_v1.HealthClient {
+	return g.health
 }
 
 // GatewayParams defines dependencies for Gateway.
@@ -36,7 +36,7 @@ type GatewayParams struct {
 	fx.In
 
 	Logger           *zap.Logger
-	Config           Config
+	Config           commonDB.Config
 	ClientFactory    *grpcclient.ClientFactory                       `optional:"true"`
 	ReadingClient    protodatabasev1.ReadingDatabaseServiceClient    `optional:"true"`
 	PredictionClient protodatabasev1.PredictionDatabaseServiceClient `optional:"true"`
@@ -54,17 +54,13 @@ func New(params GatewayParams) (*Gateway, error) {
 			predictionClient: params.PredictionClient,
 			nodeClient:       params.NodeClient,
 			aggregateClient:  params.AggregateClient,
-			healthClient:     params.HealthClient,
+			health:           params.HealthClient,
 		}, nil
 	}
 
-	if params.ClientFactory == nil {
-		return nil, ErrNoClient
-	}
-
-	conn, err := params.ClientFactory.NewConnection(params.Config.Address)
+	conn, err := commonDB.Connect(params.Config, params.ClientFactory)
 	if err != nil {
-		return nil, fmt.Errorf("connect to database %q: %w", params.Config.Address, err)
+		return nil, err
 	}
 
 	return &Gateway{
@@ -73,32 +69,15 @@ func New(params GatewayParams) (*Gateway, error) {
 		predictionClient: protodatabasev1.NewPredictionDatabaseServiceClient(conn),
 		nodeClient:       protodatabasev1.NewNodeDatabaseServiceClient(conn),
 		aggregateClient:  protodatabasev1.NewReadingAggregateServiceClient(conn),
-		healthClient:     grpc_health_v1.NewHealthClient(conn),
+		health:           grpc_health_v1.NewHealthClient(conn),
 	}, nil
-}
-
-// Name returns the identifier of the readiness check.
-func (*Gateway) Name() string {
-	return "database"
-}
-
-// Check verifies that the database service is ready.
-func (g *Gateway) Check(ctx context.Context) error {
-	if g.healthClient == nil {
-		return nil
-	}
-	resp, err := g.healthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{Service: "ready"})
-	if err != nil {
-		return fmt.Errorf("check database health: %w", err)
-	}
-	if resp.Status != grpc_health_v1.HealthCheckResponse_SERVING {
-		return fmt.Errorf("database status is %s", resp.Status)
-	}
-	return nil
 }
 
 // GetLatestReadings retrieves the most recent raw readings for a given node.
 func (g *Gateway) GetLatestReadings(ctx context.Context, nodeID string, limit uint32) ([]*protodatabasev1.Reading, error) {
+	if g.readingClient == nil {
+		return nil, nil
+	}
 	resp, err := g.readingClient.GetLatestReadings(ctx, &protodatabasev1.GetLatestReadingsRequest{
 		NodeId: nodeID,
 		Limit:  limit,
@@ -167,7 +146,7 @@ func (g *Gateway) ListNodeCoordinates(ctx context.Context) ([]*protodatabasev1.N
 // CreateNode creates or updates a node's coordinates in the database.
 func (g *Gateway) CreateNode(ctx context.Context, node *protodatabasev1.NodeCoordinates) error {
 	if g.nodeClient == nil {
-		return ErrNoClient
+		return commonDB.ErrNoClient
 	}
 	_, err := g.nodeClient.CreateNode(ctx, &protodatabasev1.CreateNodeRequest{
 		Node: node,
@@ -181,7 +160,7 @@ func (g *Gateway) CreateNode(ctx context.Context, node *protodatabasev1.NodeCoor
 // DeleteNode removes a node and its readings and predictions from the database.
 func (g *Gateway) DeleteNode(ctx context.Context, nodeID string) error {
 	if g.nodeClient == nil {
-		return ErrNoClient
+		return commonDB.ErrNoClient
 	}
 	_, err := g.nodeClient.DeleteNode(ctx, &protodatabasev1.DeleteNodeRequest{
 		NodeId: nodeID,

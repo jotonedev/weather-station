@@ -23,9 +23,14 @@ var (
 
 // Gateway provides access to the inference server gRPC service.
 type Gateway struct {
-	log          *zap.Logger
-	client       protoinferencev1.InferenceServiceClient
-	healthClient grpc_health_v1.HealthClient
+	log    *zap.Logger
+	client protoinferencev1.InferenceServiceClient
+	health grpc_health_v1.HealthClient
+}
+
+// HealthClient returns the health client used by the readiness checker.
+func (g *Gateway) HealthClient() grpc_health_v1.HealthClient {
+	return g.health
 }
 
 // GatewayParams defines dependencies for Gateway.
@@ -43,9 +48,9 @@ type GatewayParams struct {
 func New(params GatewayParams) (*Gateway, error) {
 	if params.Client != nil {
 		return &Gateway{
-			log:          params.Logger,
-			client:       params.Client,
-			healthClient: params.HealthClient,
+			log:    params.Logger,
+			client: params.Client,
+			health: params.HealthClient,
 		}, nil
 	}
 
@@ -59,30 +64,10 @@ func New(params GatewayParams) (*Gateway, error) {
 	}
 
 	return &Gateway{
-		log:          params.Logger,
-		client:       protoinferencev1.NewInferenceServiceClient(conn),
-		healthClient: grpc_health_v1.NewHealthClient(conn),
+		log:    params.Logger,
+		client: protoinferencev1.NewInferenceServiceClient(conn),
+		health: grpc_health_v1.NewHealthClient(conn),
 	}, nil
-}
-
-// Name returns the identifier of the readiness check.
-func (*Gateway) Name() string {
-	return "inference-server"
-}
-
-// Check verifies that the inference server service is ready.
-func (g *Gateway) Check(ctx context.Context) error {
-	if g.healthClient == nil {
-		return nil
-	}
-	resp, err := g.healthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{Service: "ready"})
-	if err != nil {
-		return fmt.Errorf("check inference server health: %w", err)
-	}
-	if resp.Status != grpc_health_v1.HealthCheckResponse_SERVING {
-		return fmt.Errorf("inference server status is %s", resp.Status)
-	}
-	return nil
 }
 
 // PredictHourlyWeather sends time series observations and returns hourly forecasted predictions.

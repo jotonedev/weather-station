@@ -1,6 +1,11 @@
 package database
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"weather-station/common/errs"
+)
 
 func TestNewConfig(t *testing.T) {
 	testCases := []struct {
@@ -40,5 +45,15 @@ func TestNewConfig(t *testing.T) {
 				t.Fatalf("NewConfig() = %+v, want %+v", got, testCase.want)
 			}
 		})
+	}
+}
+
+func TestConnectRequiresClientFactory(t *testing.T) {
+	_, err := Connect(Config{Address: "127.0.0.1:8090"}, nil)
+	if !errors.Is(err, ErrNoClient) {
+		t.Fatalf("Connect() error = %v, want %v", err, ErrNoClient)
+	}
+	if errs.CodeOf(err) != errs.CodeUnavailable {
+		t.Fatalf("CodeOf(err) = %v, want CodeUnavailable", errs.CodeOf(err))
 	}
 }

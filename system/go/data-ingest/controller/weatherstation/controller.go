@@ -2,23 +2,16 @@ package weatherstation
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
+
+	"weather-station/common/errs"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
 	"weather-station/data-ingest/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
-)
-
-var (
-	// ErrMissingNodeID is returned when a reading lacks a node ID.
-	ErrMissingNodeID = errors.New("node_id is required")
-	// ErrReadingOutOfRange is returned when a reading has a sensor value outside
-	// its physical bounds.
-	ErrReadingOutOfRange = errors.New("sensor value out of range")
 )
 
 // Controller handles business logic for incoming weather station readings.
@@ -46,7 +39,7 @@ func New(params ControllerParams) (*Controller, error) {
 // StoreReading validates and forwards a weather reading to the database gateway.
 func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 	if reading.NodeID == "" {
-		return ErrMissingNodeID
+		return errs.ErrMissingNodeID
 	}
 	if err := validateReading(&reading); err != nil {
 		return err
@@ -73,7 +66,7 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 	now := time.Now().UTC()
 	for index, reading := range readings {
 		if reading.NodeID == "" {
-			return fmt.Errorf("reading at index %d: %w", index, ErrMissingNodeID)
+			return fmt.Errorf("reading at index %d: %w", index, errs.ErrMissingNodeID)
 		}
 		if err := validateReading(&reading); err != nil {
 			return fmt.Errorf("reading at index %d: %w", index, err)
@@ -115,7 +108,7 @@ func validateReading(reading *Reading) error {
 	}
 	for _, field := range floatFields {
 		if !inRange(field.value, field.min, field.max) {
-			return fmt.Errorf("%w: %s", ErrReadingOutOfRange, field.name)
+			return errs.Wrap(errs.CodeInvalidArgument, "sensor value out of range: "+field.name, errs.ErrReadingOutOfRange)
 		}
 	}
 
@@ -142,7 +135,7 @@ func validateReading(reading *Reading) error {
 	}
 	for _, field := range intFields {
 		if !inRange(field.value, field.min, field.max) {
-			return fmt.Errorf("%w: %s", ErrReadingOutOfRange, field.name)
+			return errs.Wrap(errs.CodeInvalidArgument, "sensor value out of range: "+field.name, errs.ErrReadingOutOfRange)
 		}
 	}
 	return nil
