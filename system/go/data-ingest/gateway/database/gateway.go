@@ -24,6 +24,12 @@ var (
 type Gateway struct {
 	log    *zap.Logger
 	client protodatabasev1.ReadingDatabaseServiceClient
+	health grpc_health_v1.HealthClient
+}
+
+// HealthClient returns the health client used by the readiness checker.
+func (g *Gateway) HealthClient() grpc_health_v1.HealthClient {
+	return g.health
 }
 
 // GatewayParams defines dependencies for Gateway.
@@ -43,6 +49,7 @@ func New(params GatewayParams) (*Gateway, error) {
 		return &Gateway{
 			log:    params.Logger,
 			client: params.Client,
+			health: params.HealthClient,
 		}, nil
 	}
 
@@ -54,6 +61,7 @@ func New(params GatewayParams) (*Gateway, error) {
 	return &Gateway{
 		log:    params.Logger,
 		client: protodatabasev1.NewReadingDatabaseServiceClient(conn),
+		health: grpc_health_v1.NewHealthClient(conn),
 	}, nil
 }
 

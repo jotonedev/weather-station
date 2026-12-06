@@ -23,6 +23,12 @@ type Gateway struct {
 	aggregateClient  protodatabasev1.ReadingAggregateServiceClient
 	predictionClient protodatabasev1.PredictionDatabaseServiceClient
 	nodeClient       protodatabasev1.NodeDatabaseServiceClient
+	health           grpc_health_v1.HealthClient
+}
+
+// HealthClient returns the health client used by the readiness checker.
+func (g *Gateway) HealthClient() grpc_health_v1.HealthClient {
+	return g.health
 }
 
 // GatewayParams defines dependencies for Gateway.
@@ -46,6 +52,7 @@ func New(params GatewayParams) (*Gateway, error) {
 			aggregateClient:  params.AggregateClient,
 			predictionClient: params.PredictionClient,
 			nodeClient:       params.NodeClient,
+			health:           params.HealthClient,
 		}, nil
 	}
 
@@ -74,6 +81,7 @@ func New(params GatewayParams) (*Gateway, error) {
 		aggregateClient:  aggregateClient,
 		predictionClient: predictionClient,
 		nodeClient:       nodeClient,
+		health:           grpc_health_v1.NewHealthClient(conn),
 	}, nil
 }
 

@@ -22,12 +22,12 @@ var Module = fx.Module("gateway",
 	),
 )
 
-// newDatabaseChecker builds the shared readiness checker for the database gRPC service.
-func newDatabaseChecker(params database.GatewayParams) (health.Checker, error) {
-	return grpcclient.NewHealthChecker("database", params.HealthClient)
+// newDatabaseChecker builds the readiness checker from the database gateway's health client.
+func newDatabaseChecker(gw *database.Gateway) (health.Checker, error) {
+	return grpcclient.NewHealthChecker("database", gw.HealthClient())
 }
 
-// newInferenceServerChecker builds the shared readiness checker for the inference server gRPC service.
-func newInferenceServerChecker(params inferenceserver.GatewayParams) (health.Checker, error) {
-	return grpcclient.NewHealthChecker("inference-server", params.HealthClient)
+// newInferenceServerChecker builds the readiness checker from the inference server gateway's health client.
+func newInferenceServerChecker(gw *inferenceserver.Gateway) (health.Checker, error) {
+	return grpcclient.NewHealthChecker("inference-server", gw.HealthClient())
 }
