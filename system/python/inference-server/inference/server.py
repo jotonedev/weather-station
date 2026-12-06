@@ -62,9 +62,11 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 self.backend.model_name,
             )
 
-    def _fail_internal(self, context: grpc.ServicerContext, node_id: str, horizon: int, err: Exception) -> None:
+    def _fail_internal(
+        self, context: grpc.ServicerContext, rpc: str, node_id: str, horizon: int, err: Exception
+    ) -> None:
         """_fail_internal maps an unexpected failure to INTERNAL and logs it with request context."""
-        logger.exception("inference failed node=%s horizon=%s", node_id, horizon)
+        logger.exception("inference failed rpc=%s node=%s horizon=%s", rpc, node_id, horizon)
         context.set_code(grpc.StatusCode.INTERNAL)
         context.set_details(f"inference failed: {err}")
 
@@ -137,7 +139,7 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
             self._fail_validation(context, validation_err)
             return inference_pb2.PredictHourlyWeatherResponse()
         except Exception as inference_err:  # noqa: BLE001 - gRPC boundary must map any failure to INTERNAL
-            self._fail_internal(context, request.node_id, request.horizon_hours, inference_err)
+            self._fail_internal(context, "PredictHourlyWeather", request.node_id, request.horizon_hours, inference_err)
             return inference_pb2.PredictHourlyWeatherResponse()
 
         return inference_pb2.PredictHourlyWeatherResponse(
@@ -235,7 +237,7 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
             self._fail_validation(context, validation_err)
             return inference_pb2.PredictDailyWeatherResponse()
         except Exception as inference_err:  # noqa: BLE001 - gRPC boundary must map any failure to INTERNAL
-            self._fail_internal(context, request.node_id, request.horizon_days, inference_err)
+            self._fail_internal(context, "PredictDailyWeather", request.node_id, request.horizon_days, inference_err)
             return inference_pb2.PredictDailyWeatherResponse()
 
         return inference_pb2.PredictDailyWeatherResponse(

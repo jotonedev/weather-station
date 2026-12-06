@@ -15,7 +15,7 @@ from weather.inference.v1 import inference_pb2, inference_pb2_grpc
 from inference.backends.base import QUANTILE_LEVELS, ForecastBackend
 from inference.config import Config
 from inference.server import InferenceServer, InferenceServicer
-from inference.validator import MAX_SAFE_ISSUE_SECONDS, MAX_TIMESTAMP_SECONDS
+from inference.validator import MAX_TIMESTAMP_SECONDS
 
 
 class StubForecastBackend(ForecastBackend[object]):
@@ -485,7 +485,7 @@ def test_grpc_predict_weather_rejects_unrepresentable_issue_time(
 ) -> None:
     """Test_grpc_predict_weather_rejects_unrepresentable_issue_time maps overflow to INVALID_ARGUMENT."""
     request = _build_hourly_request() if rpc == "hourly" else _build_daily_request()
-    request.issue_time.seconds = MAX_SAFE_ISSUE_SECONDS + 1
+    request.issue_time.seconds = MAX_TIMESTAMP_SECONDS + 1
 
     call = grpc_service.PredictHourlyWeather if rpc == "hourly" else grpc_service.PredictDailyWeather
     with pytest.raises(grpc.RpcError) as exc_info:
@@ -509,17 +509,21 @@ def test_grpc_predict_weather_rejects_unrepresentable_observation_time(
     assert "observation timestamp at index 0" in (cast(grpc.Call, exc_info.value).details() or "")
 
 
+@pytest.mark.parametrize("rpc", ["hourly", "daily"])
 def test_grpc_predict_weather_maps_non_backend_failure_to_internal(
     grpc_service: inference_pb2_grpc.InferenceServiceStub,
     monkeypatch: pytest.MonkeyPatch,
+    rpc: str,
 ) -> None:
     """Test_grpc_predict_weather_maps_non_backend_failure_to_internal maps feature errors to INTERNAL."""
     import inference.server as server_module
 
     monkeypatch.setattr(server_module, "sort_observations", lambda history: (_ for _ in ()).throw(RuntimeError("bug")))
 
+    request = _build_hourly_request() if rpc == "hourly" else _build_daily_request()
+    call = grpc_service.PredictHourlyWeather if rpc == "hourly" else grpc_service.PredictDailyWeather
     with pytest.raises(grpc.RpcError) as exc_info:
-        grpc_service.PredictHourlyWeather(_build_hourly_request())
+        call(request)
 
     assert cast(grpc.Call, exc_info.value).code() == grpc.StatusCode.INTERNAL
     assert "bug" in (cast(grpc.Call, exc_info.value).details() or "")

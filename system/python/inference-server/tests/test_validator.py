@@ -7,8 +7,9 @@ from weather.inference.v1.inference_pb2 import (
 )
 
 from inference.validator import (
-    MAX_SAFE_ISSUE_SECONDS,
+    HOURLY_STEP_SECONDS,
     MAX_TIMESTAMP_SECONDS,
+    MIN_TIMESTAMP_SECONDS,
     ValidationError,
     validate_daily_request,
     validate_hourly_request,
@@ -422,7 +423,9 @@ def test_validate_request_early_outage_multi_gap_and_unrecoverable() -> None:
 @pytest.mark.parametrize(
     ("seconds", "nanos", "match"),
     [
-        (MAX_SAFE_ISSUE_SECONDS + 1, 0, "issue_time is out of the representable range"),
+        (MAX_TIMESTAMP_SECONDS + 1, 0, "issue_time is out of the representable range"),
+        (MIN_TIMESTAMP_SECONDS - 1, 0, "issue_time is out of the representable range"),
+        (1700000000, -1, "issue_time has invalid nanoseconds"),
         (1700000000, 1_000_000_000, "issue_time has invalid nanoseconds"),
     ],
 )
@@ -437,15 +440,19 @@ def test_validator_rejects_unrepresentable_issue_time(seconds: int, nanos: int, 
 
 
 @pytest.mark.parametrize(
-    ("seconds", "match"),
+    ("seconds", "nanos", "match"),
     [
-        (MAX_TIMESTAMP_SECONDS + 1, "observation timestamp at index 0 is out of the representable range"),
+        (MAX_TIMESTAMP_SECONDS + 1, 0, "observation timestamp at index 0 is out of the representable range"),
+        (MIN_TIMESTAMP_SECONDS - 1, 0, "observation timestamp at index 0 is out of the representable range"),
+        (1700000000, -1, "observation timestamp at index 0 has invalid nanoseconds"),
+        (1700000000, 1_000_000_000, "observation timestamp at index 0 has invalid nanoseconds"),
     ],
 )
-def test_validator_rejects_unrepresentable_observation_time(seconds: int, match: str) -> None:
+def test_validator_rejects_unrepresentable_observation_time(seconds: int, nanos: int, match: str) -> None:
     """Test_validator_rejects_unrepresentable_observation_time bounds history timestamps."""
     request = create_valid_hourly_request()
     request.history[0].timestamp.seconds = seconds
+    request.history[0].timestamp.nanos = nanos
 
     with pytest.raises(ValidationError, match=match):
         validate_hourly_request(request)
@@ -456,14 +463,64 @@ def test_validator_rejects_missing_observation_timestamp() -> None:
     request = create_valid_hourly_request()
     request.history[0].ClearField("timestamp")
 
-    with pytest.raises(ValidationError, match="observation at index 0 is missing a timestamp"):
+    with pytest.raises(ValidationError, match="observation timestamp at index 0 is missing a timestamp"):
         validate_hourly_request(request)
 
 
 def test_validator_rejects_unrepresentable_daily_issue_time() -> None:
     """Test_validator_rejects_unrepresentable_daily_issue_time applies the same bound to daily requests."""
     request = create_valid_daily_request()
-    request.issue_time.seconds = MAX_SAFE_ISSUE_SECONDS + 1
+    request.issue_time.seconds = MAX_TIMESTAMP_SECONDS + 1
 
     with pytest.raises(ValidationError, match="issue_time is out of the representable range"):
         validate_daily_request(request)
+
+
+@pytest.mark.parametrize(
+    ("rpc", "match"),
+    [
+        ("hourly", "forecast horizon extends beyond the representable timestamp range"),
+        ("daily", "forecast horizon extends beyond the representable timestamp range"),
+    ],
+)
+def test_validator_rejects_horizon_overflow(rpc: str, match: str) -> None:
+    """Test_validator_rejects_horizon_overflow rejects horizons past the representable timestamp range."""
+    issue = Timestamp()
+    issue.FromSeconds(MAX_TIMESTAMP_SECONDS - 3600)
+
+    history = []
+    for step_index in range(3):
+        timestamp = Timestamp()
+        timestamp.FromSeconds(
+            MAX_TIMESTAMP_SECONDS - 2 * HOURLY_STEP_SECONDS - ((3 - step_index) * HOURLY_STEP_SECONDS)
+        )
+        history.append(
+            TimeSeriesObservation(
+                timestamp=timestamp,
+                temperature_c=21.5,
+                humidity_pct=55.0,
+                min_temperature_c=15.0,
+                max_temperature_c=25.0,
+                min_humidity_pct=40.0,
+                max_humidity_pct=70.0,
+            )
+        )
+
+    if rpc == "hourly":
+        request = PredictHourlyWeatherRequest(
+            node_id="station-node-alpha",
+            issue_time=issue,
+            horizon_hours=2,
+            history=history,
+        )
+        with pytest.raises(ValidationError, match=match):
+            validate_hourly_request(request)
+    else:
+        request = PredictDailyWeatherRequest(
+            node_id="station-node-alpha",
+            issue_time=issue,
+            horizon_days=30,
+            history=history,
+        )
+        with pytest.raises(ValidationError, match=match):
+            validate_daily_request(request)
