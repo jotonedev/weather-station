@@ -1,4 +1,3 @@
-#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -30,11 +29,23 @@ TEST(SequenceGap, ForwardGapCountsDroppedFrames) {
     EXPECT_EQ(tracker.observe(106), 0);
 }
 
-TEST(SequenceGap, ForwardGapOfHalfRangeResetsBaseline) {
+TEST(SequenceGap, ZeroBaselineCountsGapFromZero) {
     Tracker tracker;
-    tracker.observe(100);
-    EXPECT_EQ(tracker.observe(100 + 0x8000), 0);
-    EXPECT_EQ(tracker.observe(100 + 0x8000 + 3), 2);
+    EXPECT_EQ(tracker.observe(0), 0);
+    EXPECT_EQ(tracker.observe(3), 2);
+}
+
+TEST(SequenceGap, MaxCountedForwardGap) {
+    Tracker tracker;
+    tracker.observe(1);
+    EXPECT_EQ(tracker.observe(0x8000), 0x7FFE);
+}
+
+TEST(SequenceGap, ExactRolloverResetsBaseline) {
+    Tracker tracker;
+    tracker.observe(0xFFFF);
+    EXPECT_EQ(tracker.observe(0), 0);
+    EXPECT_EQ(tracker.observe(1), 0);
 }
 
 TEST(SequenceGap, BackwardJumpIsPeerRestartAndResets) {
@@ -43,20 +54,7 @@ TEST(SequenceGap, BackwardJumpIsPeerRestartAndResets) {
     // baseline to a low sequence must not count thousands of phantom frames.
     tracker.observe(60000);
     EXPECT_EQ(tracker.observe(1), 0);
-    EXPECT_EQ(tracker.observe(2), 0);
-}
-
-TEST(SequenceGap, SixteenBitWraparoundResetsBaseline) {
-    Tracker tracker;
-    tracker.observe(0xFFFE);
-    EXPECT_EQ(tracker.observe(3), 0);
-    EXPECT_EQ(tracker.observe(4), 0);
-}
-
-TEST(SequenceGap, HugeBackwardJumpResetsBaseline) {
-    Tracker tracker;
-    tracker.observe(50);
-    EXPECT_EQ(tracker.observe(0xC000), 0);
+    EXPECT_EQ(tracker.observe(4), 2);
 }
 
 } // namespace

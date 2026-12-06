@@ -153,7 +153,7 @@ void setup() {
 
     startNtpSyncTask(rtcOutbox, clockSynced, lastNtpHeartbeatMs);
     startOutboxSenderTask(rtcOutbox, countersNvs, nodeId, clockSynced, lastSenderHeartbeatMs);
-    startStatusHeartbeatTask(countersNvs, nodeId, &framesMissed, lastStatusHeartbeatMs);
+    startStatusHeartbeatTask(countersNvs, nodeId, framesMissed, lastStatusHeartbeatMs);
     Serial.printf("Outbox capacity %d, node id %s\n", OUTBOX_CAPACITY, nodeId);
 }
 
