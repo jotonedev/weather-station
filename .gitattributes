@@ -1,0 +1,16 @@
+# Collapse machine-generated files in pull request diffs (Gitea / GitHub)
+
+# Protobuf generated bindings
+system/proto/gen/**/*.pb.go linguist-generated=true
+system/proto/gen/**/*_pb2.py linguist-generated=true
+system/proto/gen/**/*_pb2.pyi linguist-generated=true
+system/proto/gen/**/*_pb2_grpc.py linguist-generated=true
+
+# Generated Go mocks (keep hand-written doc.go visible)
+system/go/**/mocks/*.go linguist-generated=true
+system/go/**/mocks/doc.go linguist-generated=false
+
+# Machine-maintained lock and checksum files
+go.sum linguist-generated=true
+go.work.sum linguist-generated=true
+uv.lock linguist-generated=true
