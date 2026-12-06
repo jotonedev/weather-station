@@ -21,3 +21,5 @@ require (
 )
 
 replace weather-station/common => ../common
+
+replace weather-station/gen/go => ../../proto/gen/go
