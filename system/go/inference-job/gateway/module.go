@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	grpcclient "weather-station/common/client/grpc"
 	commonDB "weather-station/common/database"
 	"weather-station/common/health"
 	"weather-station/inference-job/gateway/database"
@@ -16,7 +17,17 @@ var Module = fx.Module("gateway",
 		database.New,
 		inferenceserver.NewConfig,
 		inferenceserver.New,
-		health.AsChecker(func(g *database.Gateway) health.Checker { return g }),
-		health.AsChecker(func(g *inferenceserver.Gateway) health.Checker { return g }),
+		health.AsChecker(newDatabaseChecker),
+		health.AsChecker(newInferenceServerChecker),
 	),
 )
+
+// newDatabaseChecker builds the shared readiness checker for the database gRPC service.
+func newDatabaseChecker(params database.GatewayParams) (health.Checker, error) {
+	return grpcclient.NewHealthChecker("database", params.HealthClient)
+}
+
+// newInferenceServerChecker builds the shared readiness checker for the inference server gRPC service.
+func newInferenceServerChecker(params inferenceserver.GatewayParams) (health.Checker, error) {
+	return grpcclient.NewHealthChecker("inference-server", params.HealthClient)
+}

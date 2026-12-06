@@ -2,7 +2,6 @@
 package database
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"weather-station/common/errs"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
 // Config holds database gateway settings.
@@ -45,33 +43,6 @@ func NewConfig() Config {
 
 // ErrNoClient is returned when neither a client nor a client factory is configured.
 var ErrNoClient = errs.New(errs.CodeUnavailable, "client or client factory is required")
-
-// Gateway is the embedded base for service-specific database gateways. It
-// provides the shared readiness contract for the database gRPC service.
-type Gateway struct {
-	// HealthClient is the health client used by Check, nil when not configured.
-	HealthClient grpc_health_v1.HealthClient
-}
-
-// Name returns the identifier of the readiness check.
-func (*Gateway) Name() string {
-	return "database"
-}
-
-// Check verifies that the database service is ready.
-func (g *Gateway) Check(ctx context.Context) error {
-	if g.HealthClient == nil {
-		return nil
-	}
-	resp, err := g.HealthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{Service: "ready"})
-	if err != nil {
-		return fmt.Errorf("check database health: %w", err)
-	}
-	if resp.Status != grpc_health_v1.HealthCheckResponse_SERVING {
-		return fmt.Errorf("database status is %s", resp.Status)
-	}
-	return nil
-}
 
 // Connect dials a database connection through the client factory.
 func Connect(cfg Config, factory *grpcclient.ClientFactory) (*grpc.ClientConn, error) {

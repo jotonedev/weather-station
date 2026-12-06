@@ -23,9 +23,8 @@ var (
 
 // Gateway provides access to the inference server gRPC service.
 type Gateway struct {
-	log          *zap.Logger
-	client       protoinferencev1.InferenceServiceClient
-	healthClient grpc_health_v1.HealthClient
+	log    *zap.Logger
+	client protoinferencev1.InferenceServiceClient
 }
 
 // GatewayParams defines dependencies for Gateway.
@@ -36,16 +35,15 @@ type GatewayParams struct {
 	Config        Config
 	ClientFactory *grpcclient.ClientFactory               `optional:"true"`
 	Client        protoinferencev1.InferenceServiceClient `optional:"true"`
-	HealthClient  grpc_health_v1.HealthClient             `optional:"true"`
+	HealthClient  grpc_health_v1.HealthClient `optional:"true"`
 }
 
 // New creates a new inference server Gateway instance.
 func New(params GatewayParams) (*Gateway, error) {
 	if params.Client != nil {
 		return &Gateway{
-			log:          params.Logger,
-			client:       params.Client,
-			healthClient: params.HealthClient,
+			log:    params.Logger,
+			client: params.Client,
 		}, nil
 	}
 
@@ -59,30 +57,9 @@ func New(params GatewayParams) (*Gateway, error) {
 	}
 
 	return &Gateway{
-		log:          params.Logger,
-		client:       protoinferencev1.NewInferenceServiceClient(conn),
-		healthClient: grpc_health_v1.NewHealthClient(conn),
+		log:    params.Logger,
+		client: protoinferencev1.NewInferenceServiceClient(conn),
 	}, nil
-}
-
-// Name returns the identifier of the readiness check.
-func (*Gateway) Name() string {
-	return "inference-server"
-}
-
-// Check verifies that the inference server service is ready.
-func (g *Gateway) Check(ctx context.Context) error {
-	if g.healthClient == nil {
-		return nil
-	}
-	resp, err := g.healthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{Service: "ready"})
-	if err != nil {
-		return fmt.Errorf("check inference server health: %w", err)
-	}
-	if resp.Status != grpc_health_v1.HealthCheckResponse_SERVING {
-		return fmt.Errorf("inference server status is %s", resp.Status)
-	}
-	return nil
 }
 
 // PredictHourlyWeather sends time series observations and returns hourly forecasted predictions.

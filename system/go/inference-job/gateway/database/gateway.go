@@ -19,7 +19,6 @@ import (
 
 // Gateway provides access to the database gRPC services for aggregates, nodes, and predictions.
 type Gateway struct {
-	*commonDB.Gateway
 	log              *zap.Logger
 	aggregateClient  protodatabasev1.ReadingAggregateServiceClient
 	predictionClient protodatabasev1.PredictionDatabaseServiceClient
@@ -43,7 +42,6 @@ type GatewayParams struct {
 func New(params GatewayParams) (*Gateway, error) {
 	if params.AggregateClient != nil && params.PredictionClient != nil && params.NodeClient != nil {
 		return &Gateway{
-			Gateway:          &commonDB.Gateway{HealthClient: params.HealthClient},
 			log:              params.Logger,
 			aggregateClient:  params.AggregateClient,
 			predictionClient: params.PredictionClient,
@@ -72,7 +70,6 @@ func New(params GatewayParams) (*Gateway, error) {
 	}
 
 	return &Gateway{
-		Gateway:          &commonDB.Gateway{HealthClient: grpc_health_v1.NewHealthClient(conn)},
 		log:              params.Logger,
 		aggregateClient:  aggregateClient,
 		predictionClient: predictionClient,
