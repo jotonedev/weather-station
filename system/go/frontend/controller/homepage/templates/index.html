@@ -26,7 +26,7 @@
     {{ else }}
     <span class="forecast-time">{{ .HorizonLabel }}</span>
     {{ end }}
-    <span class="forecast-horizon-badge"><span class="visually-hidden">Horizon: </span>{{ .TimeSubLabel }}</span>
+    <span class="forecast-horizon-label"><span class="visually-hidden">Horizon: </span>{{ .TimeSubLabel }}</span>
   </div>
   <div class="forecast-icon-wrap">
     <i class="wi {{ .ConditionIcon }} wx-icon" aria-hidden="true"></i>
@@ -90,7 +90,7 @@
       {{ end }}
 
       {{ if .UnregisteredStations }}
-      <section class="section-card">
+      <section class="page-section">
         <div class="section-header">
           <h2 class="section-title">Unregistered Stations</h2>
           <span class="section-subtitle">{{ len .UnregisteredStations }} reporting</span>
@@ -127,7 +127,7 @@
                 {{ end }}
               </div>
               {{ end }}
-              {{ if .LatestReading.StatusLabel }}
+              {{ if and .LatestReading.StatusLabel (ne .LatestReading.StatusClass "online") }}
               <div class="hero-meta">
                 <span class="status-badge status-{{ .LatestReading.StatusClass }}"><span class="visually-hidden">Station status: </span>{{ .LatestReading.StatusLabel }}</span>
               </div>
@@ -170,10 +170,7 @@
             </div>
             {{ if $.HasSunTimes }}
             <div class="hero-pill">
-              <div class="hero-pill-head">
-                <span class="hero-pill-label">Sun</span>
-                {{ if not $.SunIsDay }}<span class="widget-badge-night">Night</span>{{ end }}
-              </div>
+              <span class="hero-pill-label">Sun</span>
               <div class="sun-times-row">
                 <span class="sun-time-item">
                   <i class="wi wi-sunrise sun-icon" aria-hidden="true"></i>
@@ -190,7 +187,7 @@
         </section>
         {{ end }}
 
-        <section class="section-card">
+        <section class="page-section">
           <div class="section-header">
             <h2 class="section-title">Hourly Forecast</h2>
             {{ if .HourlyIssuedAt }}
@@ -209,7 +206,7 @@
           {{ end }}
         </section>
 
-        <section class="section-card">
+        <section class="page-section">
           <div class="section-header">
             <h2 class="section-title">Daily Forecast</h2>
             {{ if .DailyIssuedAt }}
@@ -230,7 +227,7 @@
 
         {{ if .LatestReading }}
         {{ if or $.HasTempSpark $.HasPressureSpark $.HasPressureTrend }}
-        <section class="section-card">
+        <section class="page-section">
           <div class="section-header">
             <h2 class="section-title">Trends</h2>
           </div>
@@ -284,7 +281,7 @@
                 <span>High {{ $.PressureSparkMax }}</span>
               </div>
               {{ else }}
-              <p class="section-subtitle">Trend from the last three hours of climate aggregates.</p>
+              <p class="section-subtitle">Based on the last 3 hours of readings.</p>
               {{ end }}
             </div>
             {{ end }}
@@ -292,11 +289,9 @@
         </section>
         {{ end }}
 
-        <div class="grid">
-          <div class="card">
-            <div class="card-header">
-              <h3 class="card-title">Rainfall</h3>
-            </div>
+        <section class="page-section secondary-metrics">
+          <div class="metric-group">
+            <h2 class="section-title">Rainfall</h2>
             <div class="metrics">
               <div class="metric">
                 <span class="metric-label">Last 1 Hour</span>
@@ -309,10 +304,8 @@
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-header">
-              <h3 class="card-title">Air Quality</h3>
-            </div>
+          <div class="metric-group">
+            <h2 class="section-title">Air Quality</h2>
             <div class="metrics">
               <div class="metric">
                 <span class="metric-label">PM2.5</span>
@@ -328,7 +321,7 @@
               </div>
             </div>
           </div>
-        </div>
+        </section>
         {{ end }}
 
       {{ else if .NoNodes }}
@@ -339,7 +332,7 @@
       {{ else }}
       <div class="empty-state">
         <h3>No Readings Recorded Yet</h3>
-        <p>Station <strong>{{ .SelectedNodeID }}</strong> has not reported any sensor readings to the database.</p>
+        <p>Station <strong>{{ .SelectedNodeID }}</strong> has not reported any readings yet.</p>
       </div>
       {{ end }}
     </main>

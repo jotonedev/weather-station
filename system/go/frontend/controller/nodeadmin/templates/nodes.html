@@ -41,29 +41,28 @@
         <form method="post" action="/nodes" class="admin-form">
           <input type="hidden" name="action" value="create">
           <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
-          <p class="form-note">Fields marked <span aria-hidden="true">*</span> are required.</p>
           <div class="form-grid">
             <div class="form-field">
-              <label for="node_id">Node ID <span aria-hidden="true">*</span></label>
+              <label for="node_id">Node ID</label>
               <input type="text" id="node_id" name="node_id" placeholder="station-alpha" required autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="node-id-error">
               <p id="node-id-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Node ID is required.</p>
             </div>
             <div class="form-field">
-              <label for="location_name">Location Name</label>
+              <label for="location_name">Location Name (optional)</label>
               <input type="text" id="location_name" name="location_name" placeholder="Alpine Ridge" autocomplete="off">
             </div>
             <div class="form-field">
-              <label for="latitude">Latitude (-90 to 90) <span aria-hidden="true">*</span></label>
+              <label for="latitude">Latitude (-90 to 90)</label>
               <input type="number" step="any" min="-90" max="90" id="latitude" name="latitude" placeholder="45.0703" inputmode="decimal" required aria-invalid="false" data-error="latitude-error">
               <p id="latitude-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Latitude is required.</p>
             </div>
             <div class="form-field">
-              <label for="longitude">Longitude (-180 to 180) <span aria-hidden="true">*</span></label>
+              <label for="longitude">Longitude (-180 to 180)</label>
               <input type="number" step="any" min="-180" max="180" id="longitude" name="longitude" placeholder="7.6869" inputmode="decimal" required aria-invalid="false" data-error="longitude-error">
               <p id="longitude-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Longitude is required.</p>
             </div>
             <div class="form-field">
-              <label for="elevation_m">Elevation (m) <span aria-hidden="true">*</span></label>
+              <label for="elevation_m">Elevation (m)</label>
               <input type="number" step="any" id="elevation_m" name="elevation_m" placeholder="240" inputmode="decimal" required aria-invalid="false" data-error="elevation-error">
               <p id="elevation-error" class="field-error"><span class="field-error-icon" role="img" aria-label="Error">!</span> Elevation is required.</p>
             </div>
@@ -75,7 +74,7 @@
       </section>
 
       {{ if .UnregisteredStations }}
-      <section class="section-card">
+      <section class="page-section">
         <div class="section-header">
           <h2 class="section-title">Unregistered Stations</h2>
           <span class="section-subtitle">{{ len .UnregisteredStations }} reporting</span>
@@ -89,7 +88,7 @@
       </section>
       {{ end }}
 
-      <section class="section-card">
+      <section class="page-section">
         <div class="section-header">
           <h2 class="section-title">Registered Nodes</h2>
           <span class="section-subtitle">{{ len .Nodes }} total</span>

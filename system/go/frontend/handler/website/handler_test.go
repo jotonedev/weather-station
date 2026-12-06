@@ -6,12 +6,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 
 	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
+	"weather-station/common/pb"
 	homepage "weather-station/frontend/controller/homepage"
 	"weather-station/frontend/controller/weatherdata"
 	database "weather-station/frontend/gateway/database"
@@ -20,12 +22,13 @@ import (
 
 func TestWebsiteHandlerServeHTTP(t *testing.T) {
 	testCases := []struct {
-		name           string
-		method         string
-		url            string
-		setup          func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient)
-		wantStatusCode int
-		wantContains   string
+		name            string
+		method          string
+		url             string
+		setup           func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient)
+		wantStatusCode  int
+		wantContains    string
+		wantNotContains string
 	}{
 		{
 			name:   "success serving homepage on GET",
@@ -72,6 +75,65 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 			},
 			wantStatusCode: http.StatusOK,
 			wantContains:   "station-omega",
+		},
+		{
+			name:   "omits status badge when station is online",
+			method: http.MethodGet,
+			url:    "/",
+			setup: func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient) {
+				temp := float32(20.0)
+				healthFlags := int32(0x07)
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{
+							{NodeId: "station-omega"},
+						},
+					}, nil)
+				client.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{
+								NodeId:      "station-omega",
+								Timestamp:   pb.Time(time.Now().UTC().Add(-1 * time.Minute)),
+								Temperature: &temp,
+								HealthFlags: &healthFlags,
+							},
+						},
+					}, nil)
+			},
+			wantStatusCode:  http.StatusOK,
+			wantContains:    "20.0 °C",
+			wantNotContains: "status-badge",
+		},
+		{
+			name:   "renders status badge when station is offline",
+			method: http.MethodGet,
+			url:    "/",
+			setup: func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient) {
+				temp := float32(20.0)
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{
+							{NodeId: "station-omega"},
+						},
+					}, nil)
+				client.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{
+								NodeId:      "station-omega",
+								Timestamp:   pb.Time(time.Now().UTC().Add(-20 * time.Minute)),
+								Temperature: &temp,
+							},
+						},
+					}, nil)
+			},
+			wantStatusCode: http.StatusOK,
+			wantContains:   "status-badge status-offline",
 		},
 		{
 			name:   "method not allowed for POST",
@@ -137,11 +199,12 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 				t.Fatalf("ServeHTTP() status = %d, want %d", recorder.Code, testCase.wantStatusCode)
 			}
 
-			if testCase.wantContains != "" {
-				body := recorder.Body.String()
-				if !strings.Contains(body, testCase.wantContains) {
-					t.Fatalf("body does not contain %q", testCase.wantContains)
-				}
+			body := recorder.Body.String()
+			if testCase.wantContains != "" && !strings.Contains(body, testCase.wantContains) {
+				t.Fatalf("body does not contain %q", testCase.wantContains)
+			}
+			if testCase.wantNotContains != "" && strings.Contains(body, testCase.wantNotContains) {
+				t.Fatalf("body unexpectedly contains %q", testCase.wantNotContains)
 			}
 		})
 	}
