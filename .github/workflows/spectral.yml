@@ -3,6 +3,8 @@ name: Lint OpenAPI Specifications
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - '**/.spectral.yaml'
       - '**/.spectral.yml'
@@ -23,6 +25,10 @@ on:
       - '**/openapi.yml'
       - '.github/workflows/spectral.yml'
 
+concurrency:
+  group: spectral-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -30,6 +36,7 @@ jobs:
   lint:
     name: Spectral Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -40,7 +47,7 @@ jobs:
           node-version: '26'
 
       - name: Install Spectral CLI
-        run: npm install -g @stoplight/spectral-cli
+        run: npm install -g @stoplight/spectral-cli@6
 
       - name: Discover and lint OpenAPI specs
         run: |
@@ -49,21 +56,19 @@ jobs:
           while IFS= read -r config; do
             dir=$(dirname "$config")
             echo "::group::Linting specs in $dir using $config"
-            
-            # Find OpenAPI specs matching standard naming in the same directory tree
-            specs=$(find "$dir" -maxdepth 2 -type f \( -name "openapi.json" -o -name "openapi.yaml" -o -name "openapi.yml" \))
-            
-            if [ -z "$specs" ]; then
-              echo "No OpenAPI specification files found in $dir"
-              echo "::endgroup::"
-              continue
-            fi
 
-            for spec in $specs; do
+            # Find OpenAPI specs matching standard naming in the same directory tree
+            dir_specs=0
+            while IFS= read -r spec; do
               echo "Linting $spec..."
               spectral lint --ruleset "$config" "$spec"
+              dir_specs=$((dir_specs + 1))
               found_count=$((found_count + 1))
-            done
+            done < <(find "$dir" -maxdepth 2 -type f \( -name "openapi.json" -o -name "openapi.yaml" -o -name "openapi.yml" \))
+
+            if [ "$dir_specs" -eq 0 ]; then
+              echo "No OpenAPI specification files found in $dir"
+            fi
             echo "::endgroup::"
           done < <(find . -type f \( -name ".spectral.yaml" -o -name ".spectral.yml" -o -name "spectral.yaml" -o -name "spectral.yml" \) -not -path "*/node_modules/*")
 

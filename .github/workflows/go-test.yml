@@ -3,6 +3,8 @@ name: Go Tests
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - '.github/workflows/go-test.yml'
       - 'system/.golangci.yml'
@@ -19,13 +21,21 @@ on:
       - 'system/go.work'
       - 'system/go.work.sum'
 
+concurrency:
+  group: go-test-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
+env:
+  GO_PACKAGES: ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
 
 jobs:
   test:
     name: Run Go tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       CGO_ENABLED: '1'
     defaults:
@@ -41,18 +51,15 @@ jobs:
           go-version-file: 'system/go.work'
           cache-dependency-path: 'system/go.work.sum'
 
-      - name: Sync dependencies
-        run: go work sync
-
       - name: Run go vet
-        run: go vet ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
+        run: go vet ${{ env.GO_PACKAGES }}
 
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          version: v2
           working-directory: system
-          args: ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
+          args: ${{ env.GO_PACKAGES }}
 
       - name: Run Go tests
-        run: go test -race -v -cover ./go/common/... ./go/data-ingest/... ./go/database/... ./go/frontend/... ./go/inference-job/... ./go/test-generator/...
+        run: go test -race -v -cover ${{ env.GO_PACKAGES }}
