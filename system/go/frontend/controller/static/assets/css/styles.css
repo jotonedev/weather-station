@@ -743,8 +743,14 @@
 
   .forecast-grid-daily {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 108px), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.625rem;
+  }
+
+  @container section (inline-size >= 640px) {
+    .forecast-grid-daily {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
   }
 
   .daily-card {
@@ -1543,11 +1549,6 @@
   .card {
     padding: 0.875rem;
     border-radius: 0.75rem;
-  }
-
-  .forecast-grid-daily {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
   }
 
   .form-grid {

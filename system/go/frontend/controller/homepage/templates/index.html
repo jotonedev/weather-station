@@ -123,7 +123,7 @@
                 <span class="hero-detail">Feels like <strong>{{ .LatestReading.FeelsLike }}</strong></span>
                 {{ end }}
                 {{ if and $.TodayHigh $.TodayLow }}
-                <span class="hero-detail">Today <strong>H {{ $.TodayHigh }}</strong> / <strong>L {{ $.TodayLow }}</strong></span>
+                <span class="hero-detail">Today <strong>{{ $.TodayHigh }}</strong> / <strong>{{ $.TodayLow }}</strong></span>
                 {{ end }}
               </div>
               {{ end }}
