@@ -107,13 +107,15 @@ func New(params ControllerParams) (*Controller, error) {
 
 // RunHourlyForecast generates and stores hourly forecasts for all nodes.
 func (c *Controller) RunHourlyForecast(ctx context.Context, horizonHours int32) error {
+	if horizonHours <= 0 {
+		return ErrInvalidHorizon
+	}
+
 	nodes, err := c.dbGateway.ListNodeCoordinates(ctx)
 	if err != nil {
 		return fmt.Errorf("list nodes: %w", err)
 	}
 
-	var firstErr error
-	var hasErrors bool
 	for _, node := range nodes {
 		nodeID := node.GetNodeId()
 		if nodeID == "" {
@@ -121,16 +123,9 @@ func (c *Controller) RunHourlyForecast(ctx context.Context, horizonHours int32) 
 		}
 
 		if err := c.RunHourlyForecastForNodeWithCoord(ctx, node, horizonHours); err != nil {
-			c.log.Error("failed hourly forecast for node", zap.String("node_id", nodeID), zap.Error(err))
-			if firstErr == nil {
-				firstErr = err
-			}
-			hasErrors = true
+			c.log.Error("hourly forecast failed", zap.String("node_id", nodeID), zap.Error(err))
+			return err
 		}
-	}
-
-	if hasErrors {
-		return errs.Wrap(errs.CodeInternal, "one or more nodes encountered hourly forecast errors", firstErr)
 	}
 
 	return nil
@@ -221,13 +216,15 @@ func (c *Controller) RunHourlyForecastForNodeWithCoord(ctx context.Context, node
 
 // RunDailyForecast generates and stores daily forecasts for all nodes.
 func (c *Controller) RunDailyForecast(ctx context.Context, horizonDays int32) error {
+	if horizonDays <= 0 {
+		return ErrInvalidHorizon
+	}
+
 	nodes, err := c.dbGateway.ListNodeCoordinates(ctx)
 	if err != nil {
 		return fmt.Errorf("list nodes: %w", err)
 	}
 
-	var firstErr error
-	var hasErrors bool
 	for _, node := range nodes {
 		nodeID := node.GetNodeId()
 		if nodeID == "" {
@@ -235,16 +232,9 @@ func (c *Controller) RunDailyForecast(ctx context.Context, horizonDays int32) er
 		}
 
 		if err := c.RunDailyForecastForNodeWithCoord(ctx, node, horizonDays); err != nil {
-			c.log.Error("failed daily forecast for node", zap.String("node_id", nodeID), zap.Error(err))
-			if firstErr == nil {
-				firstErr = err
-			}
-			hasErrors = true
+			c.log.Error("daily forecast failed", zap.String("node_id", nodeID), zap.Error(err))
+			return err
 		}
-	}
-
-	if hasErrors {
-		return errs.Wrap(errs.CodeInternal, "one or more nodes encountered daily forecast errors", firstErr)
 	}
 
 	return nil

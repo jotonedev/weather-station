@@ -509,6 +509,42 @@ func TestRunHourlyForecast(t *testing.T) {
 	}
 }
 
+func TestRunHourlyForecastStopsAtFirstFailedNode(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockDB := mocks.NewMockDatabaseGateway(ctrl)
+	mockInf := mocks.NewMockInferenceGateway(ctrl)
+
+	fixedTime := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
+	nodeErr := errors.New("node inference failed")
+
+	mockDB.EXPECT().
+		ListNodeCoordinates(gomock.Any()).
+		Return([]*protodatabasev1.NodeCoordinates{
+			{NodeId: "node-1"},
+			{NodeId: "node-2"},
+		}, nil)
+	mockDB.EXPECT().
+		GetClimateAggregates(gomock.Any(), "node-1", fixedTime.Add(-40*24*time.Hour), fixedTime, uint32(3600)).
+		Return([]*protodatabasev1.ClimateAggregate{
+			{BucketStart: timestamppb.New(fixedTime.Add(-time.Hour))},
+		}, nil)
+	mockInf.EXPECT().
+		PredictHourlyWeather(gomock.Any(), gomock.Any()).
+		Return(nil, nodeErr)
+
+	c := &Controller{
+		log:        zap.NewNop(),
+		dbGateway:  mockDB,
+		infGateway: mockInf,
+		nowFunc:    func() time.Time { return fixedTime },
+	}
+
+	err := c.RunHourlyForecast(context.Background(), 24)
+	if !errors.Is(err, nodeErr) {
+		t.Fatalf("RunHourlyForecast() error = %v, want %v", err, nodeErr)
+	}
+}
+
 func TestRunDailyForecast(t *testing.T) {
 	logger := zap.NewNop()
 	fixedTime := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
