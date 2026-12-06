@@ -62,6 +62,17 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 self.backend.model_name,
             )
 
+    def _fail_internal(self, context: grpc.ServicerContext, node_id: str, horizon: int, err: Exception) -> None:
+        """_fail_internal maps an unexpected failure to INTERNAL and logs it with request context."""
+        logger.exception("inference failed node=%s horizon=%s", node_id, horizon)
+        context.set_code(grpc.StatusCode.INTERNAL)
+        context.set_details(f"inference failed: {err}")
+
+    def _fail_validation(self, context: grpc.ServicerContext, err: ValidationError) -> None:
+        """_fail_validation maps a request validation failure to INVALID_ARGUMENT."""
+        context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+        context.set_details(str(err))
+
     def PredictHourlyWeather(
         self,
         request: inference_pb2.PredictHourlyWeatherRequest,
@@ -70,13 +81,8 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
         """PredictHourlyWeather runs ingress validation, feature transformations, and hourly forecasting."""
         try:
             validate_hourly_request(request, max_horizon_hours=self.config.max_horizon_hours)
-        except ValidationError as validation_err:
-            context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
-            context.set_details(str(validation_err))
-            return inference_pb2.PredictHourlyWeatherResponse()
 
-        prediction_length = request.horizon_hours
-        try:
+            prediction_length = request.horizon_hours
             issue_time_dt = floor_to_hour(request.issue_time.ToDatetime().replace(tzinfo=UTC))
             aligned_issue_time = Timestamp()
             aligned_issue_time.FromDatetime(issue_time_dt)
@@ -128,13 +134,10 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
             computed_at = Timestamp()
             computed_at.FromDatetime(now)
         except ValidationError as validation_err:
-            context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
-            context.set_details(str(validation_err))
+            self._fail_validation(context, validation_err)
             return inference_pb2.PredictHourlyWeatherResponse()
-        except Exception as inference_err:
-            logger.exception("inference execution failed")
-            context.set_code(grpc.StatusCode.INTERNAL)
-            context.set_details(f"inference execution failed: {inference_err}")
+        except Exception as inference_err:  # noqa: BLE001 - gRPC boundary must map any failure to INTERNAL
+            self._fail_internal(context, request.node_id, request.horizon_hours, inference_err)
             return inference_pb2.PredictHourlyWeatherResponse()
 
         return inference_pb2.PredictHourlyWeatherResponse(
@@ -150,12 +153,7 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
         """PredictDailyWeather runs ingress validation, feature transformations, and daily forecasting."""
         try:
             validate_daily_request(request)
-        except ValidationError as validation_err:
-            context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
-            context.set_details(str(validation_err))
-            return inference_pb2.PredictDailyWeatherResponse()
 
-        try:
             issue_time_dt = floor_to_hour(request.issue_time.ToDatetime().replace(tzinfo=UTC))
             aligned_issue_time = Timestamp()
             aligned_issue_time.FromDatetime(issue_time_dt)
@@ -234,13 +232,10 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
             computed_at = Timestamp()
             computed_at.FromDatetime(now)
         except ValidationError as validation_err:
-            context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
-            context.set_details(str(validation_err))
+            self._fail_validation(context, validation_err)
             return inference_pb2.PredictDailyWeatherResponse()
-        except Exception as inference_err:
-            logger.exception("inference execution failed")
-            context.set_code(grpc.StatusCode.INTERNAL)
-            context.set_details(f"inference execution failed: {inference_err}")
+        except Exception as inference_err:  # noqa: BLE001 - gRPC boundary must map any failure to INTERNAL
+            self._fail_internal(context, request.node_id, request.horizon_days, inference_err)
             return inference_pb2.PredictDailyWeatherResponse()
 
         return inference_pb2.PredictDailyWeatherResponse(

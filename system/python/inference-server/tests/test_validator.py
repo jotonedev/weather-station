@@ -7,6 +7,8 @@ from weather.inference.v1.inference_pb2 import (
 )
 
 from inference.validator import (
+    MAX_SAFE_ISSUE_SECONDS,
+    MAX_TIMESTAMP_SECONDS,
     ValidationError,
     validate_daily_request,
     validate_hourly_request,
@@ -417,19 +419,51 @@ def test_validate_request_early_outage_multi_gap_and_unrecoverable() -> None:
         )
 
 
-def test_validator_rejects_unrepresentable_issue_time() -> None:
+@pytest.mark.parametrize(
+    ("seconds", "nanos", "match"),
+    [
+        (MAX_SAFE_ISSUE_SECONDS + 1, 0, "issue_time is out of the representable range"),
+        (1700000000, 1_000_000_000, "issue_time has invalid nanoseconds"),
+    ],
+)
+def test_validator_rejects_unrepresentable_issue_time(seconds: int, nanos: int, match: str) -> None:
     """Test_validator_rejects_unrepresentable_issue_time bounds issue_time to the protobuf range."""
     request = create_valid_hourly_request()
-    request.issue_time.seconds = 253402300800  # one second past year 9999
+    request.issue_time.seconds = seconds
+    request.issue_time.nanos = nanos
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=match):
         validate_hourly_request(request)
 
 
-def test_validator_rejects_unrepresentable_observation_time() -> None:
+@pytest.mark.parametrize(
+    ("seconds", "match"),
+    [
+        (MAX_TIMESTAMP_SECONDS + 1, "observation timestamp at index 0 is out of the representable range"),
+    ],
+)
+def test_validator_rejects_unrepresentable_observation_time(seconds: int, match: str) -> None:
     """Test_validator_rejects_unrepresentable_observation_time bounds history timestamps."""
     request = create_valid_hourly_request()
-    request.history[0].timestamp.seconds = 253402300800
+    request.history[0].timestamp.seconds = seconds
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=match):
         validate_hourly_request(request)
+
+
+def test_validator_rejects_missing_observation_timestamp() -> None:
+    """Test_validator_rejects_missing_observation_timestamp rejects an observation without a timestamp field."""
+    request = create_valid_hourly_request()
+    request.history[0].ClearField("timestamp")
+
+    with pytest.raises(ValidationError, match="observation at index 0 is missing a timestamp"):
+        validate_hourly_request(request)
+
+
+def test_validator_rejects_unrepresentable_daily_issue_time() -> None:
+    """Test_validator_rejects_unrepresentable_daily_issue_time applies the same bound to daily requests."""
+    request = create_valid_daily_request()
+    request.issue_time.seconds = MAX_SAFE_ISSUE_SECONDS + 1
+
+    with pytest.raises(ValidationError, match="issue_time is out of the representable range"):
+        validate_daily_request(request)
