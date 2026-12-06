@@ -3,9 +3,9 @@
 namespace sensors {
 
 bool MagnetDiagnostics::isValidStatus(uint8_t status) {
-    return ((status & kStatusReservedMask) == 0u) &&
-           ((status & (kStatusMagnetLow | kStatusMagnetHigh)) !=
-            (kStatusMagnetLow | kStatusMagnetHigh));
+    // Reserved bits in AS5600 STATUS (0x0B) can read non-zero (e.g. 0x67 when MD=1).
+    return (status & (kStatusMagnetLow | kStatusMagnetHigh)) !=
+           (kStatusMagnetLow | kStatusMagnetHigh);
 }
 
 bool MagnetDiagnostics::isHealthyStatus(uint8_t status) {

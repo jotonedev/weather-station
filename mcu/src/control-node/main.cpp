@@ -45,6 +45,7 @@ static TaskHandle_t mainLoopTaskHandle = nullptr;
 static bool pendingHasPms = false;
 static uint32_t lastReadingMs = 0;
 static uint32_t lastDiagMs = 0;
+static uint32_t lastCalibEnvMs = 0;
 
 void IRAM_ATTR onRadioPacketIsr() {
     if (mainLoopTaskHandle != nullptr) {
@@ -110,6 +111,8 @@ void setup() {
 
     mainLoopTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
+    // Single-transmitter 433 MHz link; default CCA threshold trips on board/ambient noise.
+    arq.enableCca(false);
 
     ARQ::Status radioStatus = arq.initializeCC1101();
     if (radioStatus != ARQ::STATUS_OK) {
@@ -143,9 +146,30 @@ void loop() {
 #if CALIBRATION_MODE
     if (nowMs - lastReadingMs >= 1000uL) {
         lastReadingMs = nowMs;
-        Serial.printf("[CALIB] Vane raw=%.1f deg, cal=%.1f deg | Anemo RPM=%.1f, speed=%.2f m/s\n",
+        Serial.printf("[CALIB] Vane raw=%.1f deg, cal=%.1f deg | Anemo RPM=%.1f, speed=%.2f m/s"
+                      " | Rain=%.2f mm\n",
                       windVane.getRawAngle(), windVane.getAngle(), anemometer.getRPM(),
-                      anemometer.getWindSpeed());
+                      anemometer.getWindSpeed(), rainMeter.getRainfall1h());
+    }
+    if (nowMs - lastCalibEnvMs >= 5000uL) {
+        lastCalibEnvMs = nowMs;
+        float temperatureC = 0.0f;
+        float humidityPct = 0.0f;
+        bool ahtOk = false;
+        if (aht.isOk()) {
+            aht20::Aht20Reading ahtReading;
+            ahtOk = aht.read(ahtReading);
+            temperatureC = ahtReading.temperatureC;
+            humidityPct = ahtReading.humidityPct;
+        }
+        int32_t pressurePa = 0;
+        bool bmpOk = bmpSensor.isOk() && bmpSensor.readPressurePa(pressurePa);
+        const pms7003::PmsFrame& pmsFrame = pms.latestFrame();
+        Serial.printf("[CALIB] AHT ok=%d T=%.1f C RH=%.1f%% | BMP ok=%d P=%.1f hPa"
+                      " | PMS state=%d PM1.0=%u PM2.5=%u PM10=%u\n",
+                      ahtOk, temperatureC, humidityPct, bmpOk, pressurePa / 100.0f,
+                      static_cast<int>(pms.state()), pmsFrame.pm1_0_sp, pmsFrame.pm2_5_sp,
+                      pmsFrame.pm10_0_sp);
     }
 #else
     ARQ::TxLinkStepResult txResult = txLink.poll(nowMs);

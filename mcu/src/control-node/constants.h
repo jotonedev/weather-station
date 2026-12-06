@@ -21,8 +21,8 @@
 // --- I2C Bus 1 (Hardware Wire) ---
 // Shared: Anemometer AS5600 (@ 0x36) + Environmental: AHT20 (@ 0x38), BMP180 (@ 0x77)
 // All AS5600 DIR pins are tied to GND in hardware.
-#define I2C_1_SDA_PIN 4
-#define I2C_1_SCL_PIN 5
+#define I2C_1_SDA_PIN 42
+#define I2C_1_SCL_PIN 2
 
 #define SENSOR_I2C_SDA_PIN I2C_1_SDA_PIN
 #define SENSOR_I2C_SCL_PIN I2C_1_SCL_PIN
@@ -64,7 +64,9 @@
 // =============================================================================
 
 // How often a reading is sampled and scheduled for the radio link.
+#ifndef REPORT_INTERVAL_MS
 #define REPORT_INTERVAL_MS 60000uL
+#endif
 // How long a send waits for an ACK before ARQ retransmits.
 #define TX_ACK_TIMEOUT_MS 1200uL
 // Attempts per reading before it is dropped.

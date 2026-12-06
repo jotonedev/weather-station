@@ -66,8 +66,8 @@ TEST(Sensors, MagnetDiagnosticsValidationAndI2cErrorPreservesStats) {
     const uint16_t varianceBeforeFault = diag.agcVariance();
     EXPECT_GT(varianceBeforeFault, 0u);
 
-    // Stuck-high 0xFF, reserved-bit 0xE7, and impossible ML|MH 0x18 map to kStatusI2cError.
-    const uint8_t invalidStatuses[] = {0xFFu, 0xE7u, 0x18u};
+    // Stuck-high 0xFF and impossible ML|MH 0x18 map to kStatusI2cError.
+    const uint8_t invalidStatuses[] = {0xFFu, 0x18u};
     for (const uint8_t badStatus : invalidStatuses) {
         diag.update(true, badStatus, 42u, 999u);
         EXPECT_EQ(diag.lastStatus, sensors::MagnetDiagnostics::kStatusI2cError);
@@ -94,6 +94,6 @@ TEST(As5600, MagnetDiagnosticsIsHealthyStatus) {
     EXPECT_FALSE(sensors::MagnetDiagnostics::isHealthyStatus(kMagnetWeak));
     EXPECT_FALSE(sensors::MagnetDiagnostics::isHealthyStatus(kMagnetStrong));
     EXPECT_FALSE(sensors::MagnetDiagnostics::isHealthyStatus(0x00));
-    EXPECT_FALSE(sensors::MagnetDiagnostics::isHealthyStatus(kMagnetOk | 0x01));
+    EXPECT_TRUE(sensors::MagnetDiagnostics::isHealthyStatus(kMagnetOk | 0x47));
     EXPECT_FALSE(sensors::MagnetDiagnostics::isHealthyStatus(kMagnetOk | 0x18));
 }
