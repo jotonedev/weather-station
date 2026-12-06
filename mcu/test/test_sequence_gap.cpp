@@ -48,6 +48,13 @@ TEST(SequenceGap, ExactRolloverResetsBaseline) {
     EXPECT_EQ(tracker.observe(1), 0);
 }
 
+TEST(SequenceGap, ForwardGapOfHalfRangeResetsBaseline) {
+    Tracker tracker;
+    tracker.observe(100);
+    EXPECT_EQ(tracker.observe(100 + 0x8000), 0);
+    EXPECT_EQ(tracker.observe(100 + 0x8000 + 3), 2);
+}
+
 TEST(SequenceGap, BackwardJumpIsPeerRestartAndResets) {
     Tracker tracker;
     // Control-node reboots reset the sequence counter, so a drop from a high
