@@ -27,7 +27,7 @@ func TestModuleResolvesDatabaseChecker(t *testing.T) {
 
 	app := fxtest.New(t,
 		fx.Provide(
-			func() *zap.Logger { return zap.NewNop() },
+			zap.NewNop,
 			func() protodatabasev1.ReadingDatabaseServiceClient { return readingClient },
 			func() grpc_health_v1.HealthClient { return healthClient },
 		),
