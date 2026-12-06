@@ -14,6 +14,11 @@ import (
 //goland:noinspection GoSnakeCaseUsage
 const NET_PROTOCOL = "tcp"
 
+// NewGRPCServer installs interceptors that convert coded errors to gRPC status
+// errors. UnaryInterceptor covers standard request/response RPCs such as
+// StoreReadings; StreamInterceptor covers server-streaming RPCs such as
+// ReadingDatabaseService/GetReadings and grpc.health.v1.Health/Watch, whose
+// errors would otherwise bypass errs.ToGRPC and the error logging.
 func NewGRPCServer(lc fx.Lifecycle, log *zap.Logger, cfg Config, registrars []Registrar) *grpc.Server {
 	srv := grpc.NewServer(
 		grpc.UnaryInterceptor(errorUnaryInterceptor(log)),
@@ -71,12 +76,17 @@ func errorStreamInterceptor(log *zap.Logger) grpc.StreamServerInterceptor {
 	}
 }
 
-// handleError converts a handler error to a status error. Internal failures
-// are logged once with the full cause chain; client-classified errors are not.
+// handleError converts a handler error to a status error. Errors that already
+// are gRPC status errors, such as grpc/health NotFound, pass through unchanged.
+// Internal failures are logged once with the full error chain; client-classified
+// errors and passed-through statuses are not logged as server failures.
 func handleError(log *zap.Logger, method string, err error) error {
-	if errs.CodeOf(err) != errs.CodeInternal {
-		return errs.ToGRPC(err)
+	if errs.PassThrough(err) {
+		return err
 	}
-	log.Error("gRPC handler failed", zap.String("method", method), zap.String("detail", errs.Chain(err)))
-	return errs.ToGRPC(err)
+	mapped := errs.ToGRPC(err)
+	if errs.CodeOf(err) == errs.CodeInternal {
+		log.Error("gRPC handler failed", zap.String("method", method), zap.Error(err))
+	}
+	return mapped
 }

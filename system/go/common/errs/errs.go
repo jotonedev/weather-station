@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -35,16 +34,21 @@ const (
 	CodeResourceExhausted
 )
 
-// Error is a coded error with a client-safe message and an optional cause.
+// Error is a coded error with a message that may carry caller context and an
+// optional cause. Error() returns the full wrapped chain so client-facing
+// responses keep the detail added by callers.
 type Error struct {
 	Code  Code
 	Msg   string
 	Cause error
 }
 
-// Error returns the client-safe message.
+// Error returns the message, appending the wrapped cause chain when present.
 func (e *Error) Error() string {
-	return e.Msg
+	if e.Cause == nil {
+		return e.Msg
+	}
+	return e.Msg + ": " + e.Cause.Error()
 }
 
 // Unwrap returns the wrapped cause, keeping errors.Is and errors.As chains intact.
@@ -70,22 +74,6 @@ var (
 	// ErrNodeNotFound is returned when a node has no coordinate row.
 	ErrNodeNotFound = New(CodeNotFound, "node not found")
 )
-
-// Chain returns the message and cause chain for log output. Coded error
-// messages are client-safe, so log the full chain instead of Error().
-func Chain(err error) string {
-	parts := make([]string, 0, 2)
-	for err != nil {
-		if coded, ok := err.(*Error); ok {
-			parts = append(parts, coded.Msg)
-			err = coded.Cause
-			continue
-		}
-		parts = append(parts, err.Error())
-		break
-	}
-	return strings.Join(parts, ": ")
-}
 
 // CodeOf returns the code of the first coded error in the chain, defaulting to CodeInternal.
 func CodeOf(err error) Code {
@@ -120,31 +108,53 @@ func HTTPStatus(code Code) int {
 	}
 }
 
-// ToHTTP maps an error to an HTTP status and a client-safe message.
-// Unclassified errors become 500 with a generic message.
+// ToHTTP maps an error to an HTTP status and a client-safe message. Deadline
+// and cancellation are checked before codes so a wrapped timeout is not masked
+// as 500. Coded errors keep their caller-added detail; uncategorized errors
+// become 500 with a generic message.
 func ToHTTP(err error) (int, string) {
-	var target *Error
-	if errors.As(err, &target) {
-		return HTTPStatus(target.Code), target.Msg
-	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return http.StatusGatewayTimeout, "request timed out"
+	}
+	if errors.Is(err, context.Canceled) {
+		return 499, "request canceled"
+	}
+	var target *Error
+	if errors.As(err, &target) {
+		if target.Code == CodeInternal {
+			return http.StatusInternalServerError, "internal server error"
+		}
+		return HTTPStatus(target.Code), err.Error()
 	}
 	return http.StatusInternalServerError, "internal server error"
 }
 
 // ToGRPC maps an error to a gRPC status error for returning from a handler.
-// Unclassified errors become codes.Internal with a generic message; caller
-// detail stays in the server log.
+// Deadline and cancellation are checked before codes. Unclassified errors
+// become codes.Internal with a generic message; caller detail stays in the
+// server log.
 func ToGRPC(err error) error {
-	var target *Error
-	if errors.As(err, &target) {
-		return status.Error(GRPCCode(target.Code), target.Msg)
-	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return status.Error(codes.DeadlineExceeded, "request timed out")
 	}
+	if errors.Is(err, context.Canceled) {
+		return status.Error(codes.Canceled, "request canceled")
+	}
+	var target *Error
+	if errors.As(err, &target) {
+		if target.Code == CodeInternal {
+			return status.Error(codes.Internal, "internal error")
+		}
+		return status.Error(GRPCCode(target.Code), err.Error())
+	}
 	return status.Error(codes.Internal, "internal error")
+}
+
+// PassThrough reports whether err already is a gRPC status error that should
+// be returned unchanged, such as grpc/health NotFound.
+func PassThrough(err error) bool {
+	_, ok := err.(interface{ GRPCStatus() *status.Status })
+	return ok
 }
 
 // GRPCCode maps a code to its gRPC status code.

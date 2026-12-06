@@ -41,12 +41,18 @@ func TestErrorUnaryInterceptorMapping(t *testing.T) {
 		{name: "unavailable maps to unavailable", input: errs.New(errs.CodeUnavailable, "down"), wantCode: codes.Unavailable},
 		{name: "plain error maps to internal", input: errors.New("boom"), wantCode: codes.Internal},
 		{name: "deadline maps to deadline exceeded", input: context.DeadlineExceeded, wantCode: codes.DeadlineExceeded},
+		{name: "existing status error passes through", input: status.Error(codes.PermissionDenied, "forbidden"), wantCode: codes.PermissionDenied},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			_, err := interceptor(context.Background(), testCase.input, &grpc.UnaryServerInfo{FullMethod: "/test/Unary"}, handler)
 			if got := status.Code(err); got != testCase.wantCode {
 				t.Fatalf("status.Code() = %v, want %v", got, testCase.wantCode)
+			}
+			if testCase.input != nil && status.Code(testCase.input) == testCase.wantCode {
+				if err != testCase.input {
+					t.Fatalf("status errors must pass through unchanged")
+				}
 			}
 		})
 	}
