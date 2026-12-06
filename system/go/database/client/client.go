@@ -223,5 +223,98 @@ func (c *Client) initSchema(ctx context.Context) error {
 		}
 	}
 
+	return c.initViews(ctx)
+}
+
+func (c *Client) initViews(ctx context.Context) error {
+	// Skip view creation on minimal legacy test fixtures that lack full sensor columns.
+	var hasPressure int
+	if err := c.db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'weather' AND column_name = 'pressure'`).Scan(&hasPressure); err != nil {
+		return fmt.Errorf("check weather columns for views: %w", err)
+	}
+	if hasPressure == 0 {
+		return nil
+	}
+
+	views := []string{
+		`CREATE OR REPLACE VIEW weather_hourly AS
+		SELECT
+			node_id,
+			time_bucket(INTERVAL '1 hour', ts) AS bucket_start,
+			avg(temperature) AS avg_temperature,
+			min(temperature) AS min_temperature,
+			max(temperature) AS max_temperature,
+			avg(humidity) AS avg_humidity,
+			min(humidity) AS min_humidity,
+			max(humidity) AS max_humidity,
+			avg(pressure) AS avg_pressure,
+			min(pressure) AS min_pressure,
+			max(pressure) AS max_pressure,
+			arg_max(rain_1h, ts) FILTER (WHERE rain_1h IS NOT NULL) AS rainfall_mm,
+			max(rain_rate) AS max_rain_rate,
+			avg(wind_speed) AS avg_wind_speed,
+			max(wind_speed) AS max_wind_speed,
+			fmod(degrees(atan2(avg(sin(radians(wind_angle))), avg(cos(radians(wind_angle))))) + 360.0, 360.0) AS avg_wind_direction,
+			avg(pm1_0) AS avg_pm1_0,
+			avg(pm2_5) AS avg_pm2_5,
+			avg(pm10_0) AS avg_pm10_0,
+			count(*) AS sample_count
+		FROM weather
+		GROUP BY node_id, bucket_start;`,
+
+		`CREATE OR REPLACE VIEW weather_daily AS
+		WITH base AS (
+			SELECT
+				node_id,
+				time_bucket(INTERVAL '1 day', ts) AS bucket_start,
+				avg(temperature) AS avg_temperature,
+				min(temperature) AS min_temperature,
+				max(temperature) AS max_temperature,
+				avg(humidity) AS avg_humidity,
+				min(humidity) AS min_humidity,
+				max(humidity) AS max_humidity,
+				avg(pressure) AS avg_pressure,
+				min(pressure) AS min_pressure,
+				max(pressure) AS max_pressure,
+				max(rain_rate) AS max_rain_rate,
+				avg(wind_speed) AS avg_wind_speed,
+				max(wind_speed) AS max_wind_speed,
+				fmod(degrees(atan2(avg(sin(radians(wind_angle))), avg(cos(radians(wind_angle))))) + 360.0, 360.0) AS avg_wind_direction,
+				avg(pm1_0) AS avg_pm1_0,
+				avg(pm2_5) AS avg_pm2_5,
+				avg(pm10_0) AS avg_pm10_0,
+				count(*) AS sample_count
+			FROM weather
+			GROUP BY node_id, bucket_start
+		),
+		hourly_rain AS (
+			SELECT
+				node_id,
+				time_bucket(INTERVAL '1 day', bucket_start) AS bucket_start,
+				sum(rainfall_mm) AS rainfall_mm
+			FROM weather_hourly
+			GROUP BY node_id, time_bucket(INTERVAL '1 day', bucket_start)
+		)
+		SELECT
+			b.node_id,
+			b.bucket_start,
+			b.avg_temperature, b.min_temperature, b.max_temperature,
+			b.avg_humidity, b.min_humidity, b.max_humidity,
+			b.avg_pressure, b.min_pressure, b.max_pressure,
+			hr.rainfall_mm,
+			b.max_rain_rate,
+			b.avg_wind_speed, b.max_wind_speed, b.avg_wind_direction,
+			b.avg_pm1_0, b.avg_pm2_5, b.avg_pm10_0,
+			b.sample_count
+		FROM base b
+		LEFT JOIN hourly_rain hr ON b.node_id = hr.node_id AND b.bucket_start = hr.bucket_start;`,
+	}
+
+	for _, v := range views {
+		if _, err := c.db.ExecContext(ctx, v); err != nil {
+			return fmt.Errorf("exec view statement failed: %w", err)
+		}
+	}
 	return nil
 }

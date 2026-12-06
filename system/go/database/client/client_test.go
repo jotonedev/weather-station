@@ -366,3 +366,49 @@ func TestNewClient_MaxMemoryValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestRollupViews(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewTestClient(ctx)
+	if err != nil {
+		t.Fatalf("NewTestClient: %v", err)
+	}
+	defer func() { _ = c.DB().Close() }()
+
+	_, err = c.DB().ExecContext(ctx, `
+		INSERT INTO weather (node_id, ts, temperature, humidity, pressure, rain_1h, rain_rate, wind_speed, wind_angle, pm1_0, pm2_5, pm10_0)
+		VALUES
+			('node-a', TIMESTAMP '2026-12-06 10:15:00', 10.0, 50.0, 1010.0, 1.2, 2.0, 3.0, 90.0, 5, 10, 15),
+			('node-a', TIMESTAMP '2026-12-06 10:45:00', 12.0, 60.0, 1012.0, 2.5, 4.0, 5.0, 90.0, 7, 14, 21),
+			('node-a', TIMESTAMP '2026-12-06 11:30:00', 14.0, 70.0, 1014.0, 1.5, 3.0, 4.0, 90.0, 6, 12, 18);
+	`)
+	if err != nil {
+		t.Fatalf("insert test weather rows: %v", err)
+	}
+
+	var hourlyCount int
+	var avgTemp, rainfall float64
+	if err := c.DB().QueryRowContext(ctx, `
+		SELECT sample_count, avg_temperature, rainfall_mm
+		FROM weather_hourly
+		WHERE node_id = 'node-a' AND bucket_start = TIMESTAMP '2026-12-06 10:00:00'
+	`).Scan(&hourlyCount, &avgTemp, &rainfall); err != nil {
+		t.Fatalf("query weather_hourly: %v", err)
+	}
+	if hourlyCount != 2 || avgTemp != 11.0 || rainfall != 2.5 {
+		t.Fatalf("unexpected weather_hourly row: count=%d avgTemp=%v rainfall=%v", hourlyCount, avgTemp, rainfall)
+	}
+
+	var dailyCount int
+	var dailyTemp, dailyRain float64
+	if err := c.DB().QueryRowContext(ctx, `
+		SELECT sample_count, avg_temperature, rainfall_mm
+		FROM weather_daily
+		WHERE node_id = 'node-a' AND bucket_start = TIMESTAMP '2026-12-06 00:00:00'
+	`).Scan(&dailyCount, &dailyTemp, &dailyRain); err != nil {
+		t.Fatalf("query weather_daily: %v", err)
+	}
+	if dailyCount != 3 || dailyTemp != 12.0 || dailyRain != 4.0 {
+		t.Fatalf("unexpected weather_daily row: count=%d avgTemp=%v dailyRain=%v", dailyCount, dailyTemp, dailyRain)
+	}
+}

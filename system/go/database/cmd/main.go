@@ -8,6 +8,7 @@ import (
 	dbclient "weather-station/database/client"
 	"weather-station/database/controller"
 	"weather-station/database/handler"
+	"weather-station/database/pgwire"
 	"weather-station/database/repository"
 
 	"go.uber.org/fx"
@@ -26,5 +27,6 @@ func main() {
 		handler.Module,
 		controller.Module,
 		repository.Module,
+		pgwire.Module,
 	).Run()
 }
