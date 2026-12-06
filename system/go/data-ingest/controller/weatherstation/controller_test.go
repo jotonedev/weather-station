@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc"
 
 	commonDB "weather-station/common/database"
+	"weather-station/common/errs"
 	"weather-station/common/mocks"
 	database "weather-station/data-ingest/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
@@ -81,7 +82,7 @@ func TestControllerStoreReading(t *testing.T) {
 			},
 			setup:       func(client *mocks.MockReadingDatabaseServiceClient) {},
 			wantErr:     true,
-			expectedErr: ErrMissingNodeID,
+			expectedErr: errs.ErrMissingNodeID,
 		},
 		{
 			name: "gateway error is wrapped",
@@ -185,7 +186,7 @@ func TestControllerStoreReadings(t *testing.T) {
 			},
 			setup:       func(client *mocks.MockReadingDatabaseServiceClient) {},
 			wantErr:     true,
-			expectedErr: ErrMissingNodeID,
+			expectedErr: errs.ErrMissingNodeID,
 		},
 		{
 			name: "gateway error is wrapped in batch",
@@ -305,7 +306,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				AnemoAGCVariance: int32Ptr(65536),
 			},
 			wantErr:     true,
-			expectedErr: ErrReadingOutOfRange,
+			expectedErr: errs.ErrReadingOutOfRange,
 		},
 		{
 			name: "rejects temperature above physical bounds",
@@ -315,7 +316,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				Temperature: float32Value(500),
 			},
 			wantErr:     true,
-			expectedErr: ErrReadingOutOfRange,
+			expectedErr: errs.ErrReadingOutOfRange,
 		},
 		{
 			name: "rejects humidity above 100 percent",
@@ -325,7 +326,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				Humidity:  float32Value(150),
 			},
 			wantErr:     true,
-			expectedErr: ErrReadingOutOfRange,
+			expectedErr: errs.ErrReadingOutOfRange,
 		},
 		{
 			name: "rejects negative wind speed",
@@ -335,7 +336,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				WindSpeed: float32Value(-5),
 			},
 			wantErr:     true,
-			expectedErr: ErrReadingOutOfRange,
+			expectedErr: errs.ErrReadingOutOfRange,
 		},
 		{
 			name: "rejects NaN temperature",
@@ -345,7 +346,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				Temperature: float32Value(float32(math.NaN())),
 			},
 			wantErr:     true,
-			expectedErr: ErrReadingOutOfRange,
+			expectedErr: errs.ErrReadingOutOfRange,
 		},
 		{
 			name: "rejects negative pm1_0",
@@ -355,7 +356,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				PM1_0:     int32Ptr(-1),
 			},
 			wantErr:     true,
-			expectedErr: ErrReadingOutOfRange,
+			expectedErr: errs.ErrReadingOutOfRange,
 		},
 	}
 
@@ -433,7 +434,7 @@ func TestControllerStoreReadingsRejectsOutOfRange(t *testing.T) {
 		{NodeID: "bad", Timestamp: testTime, Temperature: &ofRange},
 	}
 	err = controller.StoreReadings(context.Background(), readings)
-	if !errors.Is(err, ErrReadingOutOfRange) {
-		t.Fatalf("StoreReadings() error = %v, want %v", err, ErrReadingOutOfRange)
+	if !errors.Is(err, errs.ErrReadingOutOfRange) {
+		t.Fatalf("StoreReadings() error = %v, want %v", err, errs.ErrReadingOutOfRange)
 	}
 }

@@ -16,8 +16,6 @@ import (
 )
 
 var (
-	// ErrMissingNodeID is returned when node_id is blank.
-	ErrMissingNodeID = errs.ErrMissingNodeID
 	// ErrInvalidLatitude is returned when latitude is outside [-90, 90].
 	ErrInvalidLatitude = errs.New(errs.CodeInvalidArgument, "latitude must be between -90 and 90")
 	// ErrInvalidLongitude is returned when longitude is outside [-180, 180].
@@ -50,7 +48,7 @@ func New(params ControllerParams) (*Controller, error) {
 func (c *Controller) SaveNode(ctx context.Context, input NodeFormInput) error {
 	nodeID := strings.TrimSpace(input.NodeID)
 	if nodeID == "" {
-		return ErrMissingNodeID
+		return errs.ErrMissingNodeID
 	}
 	if input.Latitude < -90 || input.Latitude > 90 {
 		return ErrInvalidLatitude
@@ -69,7 +67,7 @@ func (c *Controller) SaveNode(ctx context.Context, input NodeFormInput) error {
 func (c *Controller) DeleteNode(ctx context.Context, nodeID string) error {
 	trimmedID := strings.TrimSpace(nodeID)
 	if trimmedID == "" {
-		return ErrMissingNodeID
+		return errs.ErrMissingNodeID
 	}
 	if err := c.db.DeleteNode(ctx, trimmedID); err != nil {
 		return fmt.Errorf("delete node %q: %w", trimmedID, err)

@@ -2,10 +2,10 @@ package timestorage
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
-	"weather-station/common/errs"
 	duckdb "weather-station/database/client"
 
 	"go.uber.org/zap"
@@ -19,11 +19,6 @@ type Repository struct {
 
 func New(client *duckdb.Client, log *zap.Logger) *Repository {
 	return &Repository{client: client, log: log}
-}
-
-// wrapDBError wraps a DuckDB failure with an operation context for the boundary log.
-func wrapDBError(msg string, err error) error {
-	return errs.Wrap(errs.CodeInternal, msg, err)
 }
 
 const insertReadingSQL = `INSERT INTO weather (
@@ -48,13 +43,13 @@ func (r *Repository) StoreReadings(ctx context.Context, readings []Reading) (int
 
 	tx, err := r.client.DB().BeginTx(ctx, nil)
 	if err != nil {
-		return 0, wrapDBError("begin transaction for weather readings", err)
+		return 0, fmt.Errorf("begin transaction for weather readings: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	stmt, err := tx.PrepareContext(ctx, insertReadingSQL)
 	if err != nil {
-		return 0, wrapDBError("prepare insert statement for weather readings", err)
+		return 0, fmt.Errorf("prepare insert statement for weather readings: %w", err)
 	}
 	defer func() { _ = stmt.Close() }()
 
@@ -63,19 +58,19 @@ func (r *Repository) StoreReadings(ctx context.Context, readings []Reading) (int
 		vals := extractValues(reading)
 		res, err := stmt.ExecContext(ctx, vals...)
 		if err != nil {
-			return 0, wrapDBError("insert weather reading for node "+reading.NodeID, err)
+			return 0, fmt.Errorf("insert weather reading for node %q: %w", reading.NodeID, err)
 		}
 		// ON CONFLICT DO NOTHING skips rows whose (node_id, ts) already exists, and
 		// RowsAffected reports 0 for those, so stored counts rows actually written.
 		written, err := res.RowsAffected()
 		if err != nil {
-			return 0, wrapDBError("read affected rows for weather reading for node "+reading.NodeID, err)
+			return 0, fmt.Errorf("read affected rows for weather reading for node %q: %w", reading.NodeID, err)
 		}
 		stored += written
 	}
 
 	if err := tx.Commit(); err != nil {
-		return 0, wrapDBError("commit transaction for weather readings", err)
+		return 0, fmt.Errorf("commit transaction for weather readings: %w", err)
 	}
 
 	r.log.Debug("stored weather readings", zap.Int64("stored", stored))
@@ -93,7 +88,7 @@ func (r *Repository) GetReadings(ctx context.Context, nodeID string, start, end 
 
 	rows, err := r.client.DB().QueryContext(ctx, query, nodeID, start, end)
 	if err != nil {
-		return nil, wrapDBError("query weather readings", err)
+		return nil, fmt.Errorf("query weather readings: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -101,12 +96,12 @@ func (r *Repository) GetReadings(ctx context.Context, nodeID string, start, end 
 	for rows.Next() {
 		reading, err := scanReading(rows)
 		if err != nil {
-			return nil, wrapDBError("scan weather reading", err)
+			return nil, fmt.Errorf("scan weather reading: %w", err)
 		}
 		readings = append(readings, reading)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, wrapDBError("read weather rows", err)
+		return nil, fmt.Errorf("read weather rows: %w", err)
 	}
 	return readings, nil
 }
@@ -120,7 +115,7 @@ func (r *Repository) GetLatestReadings(ctx context.Context, nodeID string, limit
 
 	rows, err := r.client.DB().QueryContext(ctx, query, nodeID, limit)
 	if err != nil {
-		return nil, wrapDBError("query latest weather readings", err)
+		return nil, fmt.Errorf("query latest weather readings: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -128,12 +123,12 @@ func (r *Repository) GetLatestReadings(ctx context.Context, nodeID string, limit
 	for rows.Next() {
 		reading, err := scanReading(rows)
 		if err != nil {
-			return nil, wrapDBError("scan latest weather reading", err)
+			return nil, fmt.Errorf("scan latest weather reading: %w", err)
 		}
 		readings = append(readings, reading)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, wrapDBError("read latest weather rows", err)
+		return nil, fmt.Errorf("read latest weather rows: %w", err)
 	}
 	return readings, nil
 }
@@ -147,7 +142,7 @@ func (r *Repository) GetLatestReadingsByNode(ctx context.Context) ([]Reading, er
 
 	rows, err := r.client.DB().QueryContext(ctx, query)
 	if err != nil {
-		return nil, wrapDBError("query latest weather readings by node", err)
+		return nil, fmt.Errorf("query latest weather readings by node: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -155,12 +150,12 @@ func (r *Repository) GetLatestReadingsByNode(ctx context.Context) ([]Reading, er
 	for rows.Next() {
 		reading, err := scanReading(rows)
 		if err != nil {
-			return nil, wrapDBError("scan latest weather reading by node", err)
+			return nil, fmt.Errorf("scan latest weather reading by node: %w", err)
 		}
 		readings = append(readings, reading)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, wrapDBError("read latest weather rows by node", err)
+		return nil, fmt.Errorf("read latest weather rows by node: %w", err)
 	}
 	return readings, nil
 }
@@ -171,7 +166,7 @@ func (r *Repository) ListReadingNodeIDs(ctx context.Context) ([]string, error) {
 
 	rows, err := r.client.DB().QueryContext(ctx, query)
 	if err != nil {
-		return nil, wrapDBError("query distinct reading node ids", err)
+		return nil, fmt.Errorf("query distinct reading node ids: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -179,12 +174,12 @@ func (r *Repository) ListReadingNodeIDs(ctx context.Context) ([]string, error) {
 	for rows.Next() {
 		var nodeID string
 		if err := rows.Scan(&nodeID); err != nil {
-			return nil, wrapDBError("scan reading node id", err)
+			return nil, fmt.Errorf("scan reading node id: %w", err)
 		}
 		nodeIDs = append(nodeIDs, nodeID)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, wrapDBError("read reading node id rows", err)
+		return nil, fmt.Errorf("read reading node id rows: %w", err)
 	}
 	return nodeIDs, nil
 }

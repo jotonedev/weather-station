@@ -17,11 +17,6 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
-var (
-	// ErrEmptyNodeID is returned when node ID is empty.
-	ErrEmptyNodeID = errs.New(errs.CodeInvalidArgument, "node ID is empty")
-)
-
 // Gateway provides access to the database gRPC services for aggregates, nodes, and predictions.
 type Gateway struct {
 	*commonDB.Gateway
@@ -98,7 +93,7 @@ func (g *Gateway) ListNodeCoordinates(ctx context.Context) ([]*protodatabasev1.N
 // GetClimateAggregates retrieves aggregated climate observations for a node within a time range.
 func (g *Gateway) GetClimateAggregates(ctx context.Context, nodeID string, start, end time.Time, bucketSeconds uint32) ([]*protodatabasev1.ClimateAggregate, error) {
 	if nodeID == "" {
-		return nil, ErrEmptyNodeID
+		return nil, errs.ErrMissingNodeID
 	}
 
 	res, err := g.aggregateClient.GetClimateAggregates(ctx, &protodatabasev1.GetClimateAggregatesRequest{

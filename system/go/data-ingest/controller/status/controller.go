@@ -9,11 +9,6 @@ import (
 	"go.uber.org/fx"
 )
 
-var (
-	// ErrMissingNodeID is returned when a heartbeat lacks a node ID.
-	ErrMissingNodeID = errs.ErrMissingNodeID
-)
-
 // Controller handles base-station heartbeat business logic.
 type Controller struct {
 	store *Store
@@ -34,7 +29,7 @@ func New(params ControllerParams) (*Controller, error) {
 // StoreHeartbeat records the latest heartbeat for a base station.
 func (c *Controller) StoreHeartbeat(_ context.Context, heartbeat Heartbeat) error {
 	if heartbeat.NodeID == "" {
-		return ErrMissingNodeID
+		return errs.ErrMissingNodeID
 	}
 	heartbeat.ReceivedAt = time.Now().UTC()
 	c.store.Update(heartbeat)

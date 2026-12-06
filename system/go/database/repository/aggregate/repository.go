@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"weather-station/common/errs"
 	duckdb "weather-station/database/client"
 
 	"go.uber.org/zap"
@@ -106,7 +105,7 @@ func (r *Repository) GetClimateAggregates(ctx context.Context, nodeID string, st
 
 	rows, err := r.client.DB().QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "query climate aggregates", err)
+		return nil, fmt.Errorf("query climate aggregates: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -128,12 +127,12 @@ func (r *Repository) GetClimateAggregates(ctx context.Context, nodeID string, st
 			&aggregate.MaxRainRateMmh,
 			&aggregate.SampleCount,
 		); err != nil {
-			return nil, errs.Wrap(errs.CodeInternal, "scan climate aggregate", err)
+			return nil, fmt.Errorf("scan climate aggregate: %w", err)
 		}
 		aggregates = append(aggregates, aggregate)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "read climate aggregate rows", err)
+		return nil, fmt.Errorf("read climate aggregate rows: %w", err)
 	}
 	return aggregates, nil
 }
@@ -153,7 +152,7 @@ func (r *Repository) GetAirQualityAggregates(ctx context.Context, nodeID string,
 
 	rows, err := r.client.DB().QueryContext(ctx, query, nodeID, start, end)
 	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "query air quality aggregates", err)
+		return nil, fmt.Errorf("query air quality aggregates: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -166,12 +165,12 @@ func (r *Repository) GetAirQualityAggregates(ctx context.Context, nodeID string,
 			&aggregate.AvgPm1, &aggregate.AvgPm25, &aggregate.AvgPm10,
 			&aggregate.SampleCount,
 		); err != nil {
-			return nil, errs.Wrap(errs.CodeInternal, "scan air quality aggregate", err)
+			return nil, fmt.Errorf("scan air quality aggregate: %w", err)
 		}
 		aggregates = append(aggregates, aggregate)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "read air quality aggregate rows", err)
+		return nil, fmt.Errorf("read air quality aggregate rows: %w", err)
 	}
 	return aggregates, nil
 }

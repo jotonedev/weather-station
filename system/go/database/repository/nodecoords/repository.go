@@ -2,6 +2,7 @@ package nodecoords
 
 import (
 	"context"
+	"fmt"
 
 	"weather-station/common/errs"
 	duckdb "weather-station/database/client"
@@ -39,7 +40,7 @@ func (r *Repository) UpsertNodeCoordinates(ctx context.Context, nodes []NodeCoor
 	for _, node := range nodes {
 		res, err := r.client.DB().ExecContext(ctx, upsert, node.NodeID, node.Latitude, node.Longitude, node.ElevationM, node.LocationName)
 		if err != nil {
-			return total, errs.Wrap(errs.CodeInternal, "upsert node coordinates", err)
+			return total, fmt.Errorf("upsert node coordinates: %w", err)
 		}
 		affected, _ := res.RowsAffected()
 		total += affected
@@ -55,20 +56,20 @@ func (r *Repository) GetNodeCoordinates(ctx context.Context, nodeID string) (*No
 
 	rows, err := r.client.DB().QueryContext(ctx, query, nodeID)
 	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "query node coordinates", err)
+		return nil, fmt.Errorf("query node coordinates: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, errs.Wrap(errs.CodeInternal, "read node coordinates", err)
+			return nil, fmt.Errorf("read node coordinates: %w", err)
 		}
 		return nil, errs.Wrap(errs.CodeNotFound, "node "+nodeID+" not found", errs.ErrNodeNotFound)
 	}
 
 	var node NodeCoordinates
 	if err := rows.Scan(&node.NodeID, &node.Latitude, &node.Longitude, &node.ElevationM, &node.LocationName); err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "scan node coordinates", err)
+		return nil, fmt.Errorf("scan node coordinates: %w", err)
 	}
 	return &node, rows.Err()
 }
@@ -80,7 +81,7 @@ func (r *Repository) ListNodeCoordinates(ctx context.Context) ([]NodeCoordinates
 
 	rows, err := r.client.DB().QueryContext(ctx, query)
 	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "query all node coordinates", err)
+		return nil, fmt.Errorf("query all node coordinates: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -88,12 +89,12 @@ func (r *Repository) ListNodeCoordinates(ctx context.Context) ([]NodeCoordinates
 	for rows.Next() {
 		var node NodeCoordinates
 		if err := rows.Scan(&node.NodeID, &node.Latitude, &node.Longitude, &node.ElevationM, &node.LocationName); err != nil {
-			return nil, errs.Wrap(errs.CodeInternal, "scan node coordinates", err)
+			return nil, fmt.Errorf("scan node coordinates: %w", err)
 		}
 		nodes = append(nodes, node)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(errs.CodeInternal, "read node coordinate rows", err)
+		return nil, fmt.Errorf("read node coordinate rows: %w", err)
 	}
 	return nodes, nil
 }
@@ -106,7 +107,7 @@ func (r *Repository) DeleteNode(ctx context.Context, nodeID string) error {
 
 	tx, err := r.client.DB().BeginTx(ctx, nil)
 	if err != nil {
-		return errs.Wrap(errs.CodeInternal, "begin transaction for node deletion", err)
+		return fmt.Errorf("begin transaction for node deletion: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -117,12 +118,12 @@ func (r *Repository) DeleteNode(ctx context.Context, nodeID string) error {
 
 	for _, stmt := range statements {
 		if _, err := tx.ExecContext(ctx, stmt, nodeID); err != nil {
-			return errs.Wrap(errs.CodeInternal, "delete node rows", err)
+			return fmt.Errorf("delete node rows: %w", err)
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return errs.Wrap(errs.CodeInternal, "commit node deletion transaction", err)
+		return fmt.Errorf("commit node deletion transaction: %w", err)
 	}
 
 	if r.predictions != nil {
