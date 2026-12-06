@@ -26,14 +26,14 @@ func TestExtractValues(t *testing.T) {
 		{
 			name:       "full reading",
 			reading:    Reading{NodeID: "n1", Timestamp: timestamp, Temperature: &temperature, PM2_5: &pm2_5},
-			wantLen:    32,
+			wantLen:    16,
 			wantFirst:  "n1",
 			wantSecond: timestamp,
 		},
 		{
 			name:    "node id and timestamp present",
 			reading: Reading{NodeID: "n1", Timestamp: timestamp},
-			wantLen: 32,
+			wantLen: 16,
 		},
 	}
 
@@ -69,10 +69,8 @@ func TestExtractValuesNullAndPresentColumns(t *testing.T) {
 			t.Errorf("index %d should be nil (absent field), got %v", columnIndex, values[columnIndex])
 		}
 	}
-	for _, columnIndex := range []int{15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31} {
-		if values[columnIndex] != nil {
-			t.Errorf("index %d should be nil (absent field), got %v", columnIndex, values[columnIndex])
-		}
+	if values[15] != nil {
+		t.Errorf("index 15 (status) should be nil (absent field), got %v", values[15])
 	}
 }
 
@@ -98,20 +96,16 @@ func TestStoreAndGetReadingHealthFields(t *testing.T) {
 	repo := New(client, zap.NewNop())
 	timestamp := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 	temperature := float32(21.5)
-	bootCount := int32(12)
-	ackLqi := int32(220)
-	bufferDropped := int32(3)
-	healthFlags := int32(4)
+	rawWindSpeed := float32(4.2)
+	status := "degraded"
 
 	stored, err := repo.StoreReadings(ctx, []Reading{
 		{
-			NodeID:        "n1",
-			Timestamp:     timestamp,
-			Temperature:   &temperature,
-			BootCount:     &bootCount,
-			AckLQI:        &ackLqi,
-			BufferDropped: &bufferDropped,
-			HealthFlags:   &healthFlags,
+			NodeID:       "n1",
+			Timestamp:    timestamp,
+			Temperature:  &temperature,
+			RawWindSpeed: &rawWindSpeed,
+			Status:       &status,
 		},
 	})
 	if err != nil {
@@ -129,20 +123,14 @@ func TestStoreAndGetReadingHealthFields(t *testing.T) {
 		t.Fatalf("GetReadings() length = %d, want 1", len(readings))
 	}
 	got := readings[0]
-	if got.BootCount == nil || *got.BootCount != bootCount {
-		t.Fatalf("BootCount = %v, want %d", got.BootCount, bootCount)
+	if got.RawWindSpeed == nil || *got.RawWindSpeed != rawWindSpeed {
+		t.Fatalf("RawWindSpeed = %v, want %v", got.RawWindSpeed, rawWindSpeed)
 	}
-	if got.AckLQI == nil || *got.AckLQI != ackLqi {
-		t.Fatalf("AckLQI = %v, want %d", got.AckLQI, ackLqi)
+	if got.Status == nil || *got.Status != status {
+		t.Fatalf("Status = %v, want %q", got.Status, status)
 	}
-	if got.BufferDropped == nil || *got.BufferDropped != bufferDropped {
-		t.Fatalf("BufferDropped = %v, want %d", got.BufferDropped, bufferDropped)
-	}
-	if got.HealthFlags == nil || *got.HealthFlags != healthFlags {
-		t.Fatalf("HealthFlags = %v, want %d", got.HealthFlags, healthFlags)
-	}
-	if got.ResetReason != nil {
-		t.Fatalf("ResetReason = %v, want nil", got.ResetReason)
+	if got.WindSpeed != nil {
+		t.Fatalf("WindSpeed = %v, want nil", got.WindSpeed)
 	}
 }
 
@@ -192,7 +180,6 @@ func TestGetLatestReadingsByNode(t *testing.T) {
 
 	repo := New(client, zap.NewNop())
 	base := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
-	bootCount := int32(7)
 
 	readings, err := repo.GetLatestReadingsByNode(ctx)
 	if err != nil {
@@ -202,11 +189,12 @@ func TestGetLatestReadingsByNode(t *testing.T) {
 		t.Fatalf("GetLatestReadingsByNode() on empty table = %v, want empty", readings)
 	}
 
+	status := "okay"
 	if _, err := repo.StoreReadings(ctx, []Reading{
-		{NodeID: "n2", Timestamp: base, BootCount: &bootCount},
-		{NodeID: "n1", Timestamp: base, BootCount: &bootCount},
+		{NodeID: "n2", Timestamp: base, Status: &status},
+		{NodeID: "n1", Timestamp: base, Status: &status},
 		{NodeID: "n1", Timestamp: base.Add(time.Minute)},
-		{NodeID: "n2", Timestamp: base.Add(2 * time.Minute), BootCount: &bootCount},
+		{NodeID: "n2", Timestamp: base.Add(2 * time.Minute), Status: &status},
 	}); err != nil {
 		t.Fatalf("StoreReadings: %v", err)
 	}
@@ -219,12 +207,12 @@ func TestGetLatestReadingsByNode(t *testing.T) {
 		t.Fatalf("GetLatestReadingsByNode() length = %d, want 2 (one per node)", len(readings))
 	}
 	// Results are ordered by node id and carry only the newest reading per node.
-	if got := readings[0]; got.NodeID != "n1" || !got.Timestamp.Equal(base.Add(time.Minute)) || got.BootCount != nil {
-		t.Errorf("first reading = %+v, want n1 at %v with no boot count", got, base.Add(time.Minute))
+	if got := readings[0]; got.NodeID != "n1" || !got.Timestamp.Equal(base.Add(time.Minute)) || got.Status != nil {
+		t.Errorf("first reading = %+v, want n1 at %v with nil status", got, base.Add(time.Minute))
 	}
 	if got := readings[1]; got.NodeID != "n2" || !got.Timestamp.Equal(base.Add(2*time.Minute)) ||
-		got.BootCount == nil || *got.BootCount != bootCount {
-		t.Errorf("second reading = %+v, want n2 at %v with boot count %d", got, base.Add(2*time.Minute), bootCount)
+		got.Status == nil || *got.Status != status {
+		t.Errorf("second reading = %+v, want n2 at %v with status %q", got, base.Add(2*time.Minute), status)
 	}
 }
 

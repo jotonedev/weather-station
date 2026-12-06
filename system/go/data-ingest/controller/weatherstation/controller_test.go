@@ -266,14 +266,8 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				BufferDropped: int32Ptr(65535),
 			},
 			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
-				if got.AckLqi == nil || *got.AckLqi != 255 {
-					t.Fatalf("stored AckLqi = %v, want 255", got.AckLqi)
-				}
-				if got.BootCount == nil || *got.BootCount != -3 {
-					t.Fatalf("stored BootCount = %v, want -3", got.BootCount)
-				}
-				if got.BufferDropped == nil || *got.BufferDropped != 65535 {
-					t.Fatalf("stored BufferDropped = %v, want 65535", got.BufferDropped)
+				if got.GetStatus() != protodatabasev1.ReadingStatus_READING_STATUS_OKAY {
+					t.Fatalf("stored Status = %v, want OKAY", got.GetStatus())
 				}
 			},
 		},
@@ -287,14 +281,8 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				RainAGCVariance:  int32Ptr(65535),
 			},
 			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
-				if got.AnemoAgcVariance == nil || *got.AnemoAgcVariance != 65535 {
-					t.Fatalf("stored AnemoAgcVariance = %v, want 65535", got.AnemoAgcVariance)
-				}
-				if got.VaneAgcVariance == nil || *got.VaneAgcVariance != 300 {
-					t.Fatalf("stored VaneAgcVariance = %v, want 300", got.VaneAgcVariance)
-				}
-				if got.RainAgcVariance == nil || *got.RainAgcVariance != 65535 {
-					t.Fatalf("stored RainAgcVariance = %v, want 65535", got.RainAgcVariance)
+				if got.GetStatus() != protodatabasev1.ReadingStatus_READING_STATUS_OKAY {
+					t.Fatalf("stored Status = %v, want OKAY", got.GetStatus())
 				}
 			},
 		},
@@ -436,5 +424,47 @@ func TestControllerStoreReadingsRejectsOutOfRange(t *testing.T) {
 	err = controller.StoreReadings(context.Background(), readings)
 	if !errors.Is(err, errs.ErrReadingOutOfRange) {
 		t.Fatalf("StoreReadings() error = %v, want %v", err, errs.ErrReadingOutOfRange)
+	}
+}
+
+func TestControllerTelemetryUpdatedOnlyOnDBSuccess(t *testing.T) {
+	testTime := time.Now().UTC()
+	anemoStatus := int32(32)
+
+	ctrl := gomock.NewController(t)
+	mockClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+	mockClient.EXPECT().
+		StoreReadings(gomock.Any(), gomock.Any()).
+		Return(nil, errors.New("db down"))
+
+	dbGateway, err := database.New(database.GatewayParams{
+		Logger: zap.NewNop(),
+		Config: commonDB.Config{Address: "127.0.0.1:8090"},
+		Client: mockClient,
+	})
+	if err != nil {
+		t.Fatalf("database.New() unexpected error = %v", err)
+	}
+
+	telemetryStore := NewTelemetryStore()
+	controller, err := New(ControllerParams{
+		Logger:    zap.NewNop(),
+		Database:  dbGateway,
+		Telemetry: telemetryStore,
+	})
+	if err != nil {
+		t.Fatalf("New() unexpected error = %v", err)
+	}
+
+	err = controller.StoreReading(context.Background(), Reading{
+		NodeID:      "station-1",
+		Timestamp:   testTime,
+		AnemoStatus: &anemoStatus,
+	})
+	if err == nil {
+		t.Fatal("StoreReading() expected error, got nil")
+	}
+	if snap := telemetryStore.Snapshot(); len(snap) != 0 {
+		t.Fatalf("TelemetryStore.Snapshot() len = %d, want 0 after DB failure", len(snap))
 	}
 }

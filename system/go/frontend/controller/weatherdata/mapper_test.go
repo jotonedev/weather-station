@@ -1,7 +1,6 @@
 package weatherdata
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -151,30 +150,27 @@ func TestLatestPMIgnoresStaleSamples(t *testing.T) {
 	}
 }
 
-func TestDecodeHealthFlags(t *testing.T) {
-	id := func(flags int32) *int32 { return &flags }
-
+func TestClassifyStationStatus(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name  string
-		flags *int32
-		want  []string
+		name      string
+		ts        time.Time
+		status    protodatabasev1.ReadingStatus
+		wantLabel string
+		wantClass string
 	}{
-		{"nil flags", nil, nil},
-		{"all faults when every OK bit is clear", id(0), []string{
-			"AHT20 sensor fault", "BMP180 sensor fault", "Rain meter uncalibrated",
-		}},
-		{"all sensors healthy when all OK bits set", id(0x07), nil},
-		{"rain jam and PMS timeout and PMS error", id(0x3F), []string{"Rain meter jammed", "PMS7003 timeout", "PMS7003 error"}},
-		{"mixed aht ok and rain jam", id(0x09), []string{"BMP180 sensor fault", "Rain meter uncalibrated", "Rain meter jammed"}},
-	}
-
-	join := func(faults []string) string {
-		return strings.Join(faults, "|")
+		{"recent okay", now.Add(-1 * time.Minute), protodatabasev1.ReadingStatus_READING_STATUS_OKAY, "Online", "online"},
+		{"recent degraded", now.Add(-1 * time.Minute), protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED, "Degraded", "degraded"},
+		{"recent offline status", now.Add(-1 * time.Minute), protodatabasev1.ReadingStatus_READING_STATUS_OFFLINE, "Offline", "offline"},
+		{"stale reading degraded", now.Add(-6 * time.Minute), protodatabasev1.ReadingStatus_READING_STATUS_OKAY, "Degraded", "degraded"},
+		{"very stale reading offline", now.Add(-16 * time.Minute), protodatabasev1.ReadingStatus_READING_STATUS_OKAY, "Offline", "offline"},
+		{"missing timestamp is offline", time.Time{}, protodatabasev1.ReadingStatus_READING_STATUS_OKAY, "Offline", "offline"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := join(decodeHealthFlags(tt.flags)); got != join(tt.want) {
-				t.Errorf("decodeHealthFlags(%v) = %q, want %q", tt.flags, got, join(tt.want))
+			label, class := classifyStationStatus(tt.ts, now, tt.status)
+			if label != tt.wantLabel || class != tt.wantClass {
+				t.Errorf("classifyStationStatus() = (%q, %q), want (%q, %q)", label, class, tt.wantLabel, tt.wantClass)
 			}
 		})
 	}
@@ -282,33 +278,6 @@ func TestHeroBackdropVariant(t *testing.T) {
 		t.Run(tt.label, func(t *testing.T) {
 			if got := heroBackdropVariant(tt.label, tt.isNight); got != tt.want {
 				t.Errorf("heroBackdropVariant(%q, %v) = %q, want %q", tt.label, tt.isNight, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestClassifyStationStatus(t *testing.T) {
-	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
-
-	tests := []struct {
-		name        string
-		readingTime time.Time
-		faults      []string
-		wantLabel   string
-		wantClass   string
-	}{
-		{"fresh and healthy is online", now.Add(-2 * time.Minute), nil, "Online", "online"},
-		{"fresh with faults is degraded", now.Add(-2 * time.Minute), []string{"Rain meter jammed"}, "Degraded", "degraded"},
-		{"older but under the offline bound is degraded", now.Add(-10 * time.Minute), nil, "Degraded", "degraded"},
-		{"older than the offline bound is offline", now.Add(-16 * time.Minute), nil, "Offline", "offline"},
-		{"missing timestamp is offline", time.Time{}, nil, "Offline", "offline"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			label, class := classifyStationStatus(tt.readingTime, now, tt.faults)
-			if label != tt.wantLabel || class != tt.wantClass {
-				t.Errorf("classifyStationStatus() = (%q, %q), want (%q, %q)", label, class, tt.wantLabel, tt.wantClass)
 			}
 		})
 	}

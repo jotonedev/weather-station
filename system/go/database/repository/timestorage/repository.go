@@ -27,12 +27,8 @@ const insertReadingSQL = `INSERT INTO weather (
 	temperature, humidity, pressure,
 	rain_1h, rain_24h, rain_rate,
 	pm1_0, pm2_5, pm10_0,
-	anemo_status, anemo_agc, anemo_agc_variance,
-	vane_status, vane_agc, vane_agc_variance,
-	rain_status, rain_agc, rain_agc_variance,
-	health_flags, reset_reason, boot_count,
-	ack_rssi, ack_lqi, rx_rssi, rx_lqi, buffer_dropped
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	status
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;`
 
 // StoreReadings inserts readings into the weather table and returns the number of rows written.

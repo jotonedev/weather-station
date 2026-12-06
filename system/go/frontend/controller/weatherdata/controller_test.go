@@ -279,34 +279,18 @@ func TestGetDashboardData(t *testing.T) {
 
 				pm25 := int32(12)
 				pm10 := int32(18)
-				boots := int32(0)
-				resetReason := int32(1)
-				rxRssi := int32(-70)
-				rxLqi := int32(60)
-				ackRssi := int32(-65)
-				ackLqi := int32(65)
-				healthFlags := int32(0x07) // AHT20, BMP180, and rain calibrated.
-				staleFlags := int32(0x0F)
-				agc := int32(145)
-				variance := int32(35)
+				statusOkay := protodatabasev1.ReadingStatus_READING_STATUS_OKAY
+				statusDegraded := protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED
 
 				readingClient.EXPECT().
 					GetLatestReadings(gomock.Any(), gomock.Any()).
 					Return(&protodatabasev1.GetLatestReadingsResponse{
 						Readings: []*protodatabasev1.Reading{
 							{
-								NodeId:           "station-beta",
-								Timestamp:        pb.Time(now.Add(-2 * time.Minute)),
-								Temperature:      &temp,
-								HealthFlags:      &healthFlags,
-								BootCount:        &boots,
-								ResetReason:      &resetReason,
-								RxRssi:           &rxRssi,
-								RxLqi:            &rxLqi,
-								AckRssi:          &ackRssi,
-								AckLqi:           &ackLqi,
-								AnemoAgc:         &agc,
-								AnemoAgcVariance: &variance,
+								NodeId:      "station-beta",
+								Timestamp:   pb.Time(now.Add(-2 * time.Minute)),
+								Temperature: &temp,
+								Status:      &statusOkay,
 							},
 							{
 								NodeId:    "station-beta",
@@ -318,7 +302,7 @@ func TestGetDashboardData(t *testing.T) {
 								NodeId:      "station-beta",
 								Timestamp:   pb.Time(now.Add(-20 * time.Minute)),
 								Temperature: &temp,
-								HealthFlags: &staleFlags,
+								Status:      &statusDegraded,
 								Pm25:        &pm25,
 							},
 						},
@@ -335,9 +319,6 @@ func TestGetDashboardData(t *testing.T) {
 				if data.LatestReading.StatusLabel != "Online" || data.LatestReading.StatusClass != "online" {
 					t.Fatalf("status = %q %q, want Online online", data.LatestReading.StatusLabel, data.LatestReading.StatusClass)
 				}
-				if len(data.LatestReading.HealthFaults) != 0 {
-					t.Fatalf("HealthFaults = %v, want none", data.LatestReading.HealthFaults)
-				}
 				if data.LatestPM == nil {
 					t.Fatal("expected LatestPM to not be nil")
 				}
@@ -351,9 +332,8 @@ func TestGetDashboardData(t *testing.T) {
 			requestedNode: "station-beta",
 			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
 				now := time.Now().UTC()
-				rt := int32(1)
 				tempVal := float32(21.0)
-				degradedFlags := int32(0x0F) // Sensors OK, rain jammed only.
+				degradedStatus := protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED
 				nodeClient.EXPECT().
 					ListNodeCoordinates(gomock.Any(), gomock.Any()).
 					Return(&protodatabasev1.ListNodeCoordinatesResponse{
@@ -368,13 +348,12 @@ func TestGetDashboardData(t *testing.T) {
 								NodeId:      "station-beta",
 								Timestamp:   pb.Time(now.Add(-2 * time.Minute)),
 								Temperature: &tempVal,
-								HealthFlags: &degradedFlags,
+								Status:      &degradedStatus,
 							},
 							{
 								NodeId:      "station-beta",
 								Timestamp:   pb.Time(now.Add(-20 * time.Minute)),
 								Temperature: &tempVal,
-								ResetReason: &rt,
 							},
 						},
 					}, nil)
@@ -389,9 +368,6 @@ func TestGetDashboardData(t *testing.T) {
 				}
 				if data.LatestReading.StatusLabel != "Degraded" || data.LatestReading.StatusClass != "degraded" {
 					t.Fatalf("status = %q %q, want Degraded degraded", data.LatestReading.StatusLabel, data.LatestReading.StatusClass)
-				}
-				if len(data.LatestReading.HealthFaults) != 1 || data.LatestReading.HealthFaults[0] != "Rain meter jammed" {
-					t.Fatalf("HealthFaults = %v, want Rain meter jammed", data.LatestReading.HealthFaults)
 				}
 				if data.LatestPM != nil {
 					t.Fatal("expected LatestPM to be nil without recent PM samples")

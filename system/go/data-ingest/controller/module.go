@@ -12,6 +12,7 @@ var Module = fx.Module("controller",
 	fx.Provide(
 		status.NewStore,
 		status.New,
+		weatherstation.NewTelemetryStore,
 		weatherstation.New,
 	),
 )

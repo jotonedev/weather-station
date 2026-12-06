@@ -14,16 +14,14 @@ func TestModelReadingToPB(t *testing.T) {
 	timestamp := time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC)
 	temperature := float32(21.5)
 	pm2_5 := int32(12)
-	bootCount := int32(12)
-	rxLqi := int32(214)
+	status := "degraded"
 
 	model := timestorage.Reading{
 		NodeID:      "n1",
 		Timestamp:   timestamp,
 		Temperature: &temperature,
 		PM2_5:       &pm2_5,
-		BootCount:   &bootCount,
-		RxLQI:       &rxLqi,
+		Status:      &status,
 	}
 
 	response := modelReadingToPB(model)
@@ -39,11 +37,8 @@ func TestModelReadingToPB(t *testing.T) {
 	if response.Pm25 == nil || *response.Pm25 != pm2_5 {
 		t.Errorf("Pm25 = %v, want %v", response.Pm25, pm2_5)
 	}
-	if response.BootCount == nil || *response.BootCount != bootCount {
-		t.Errorf("BootCount = %v, want %v", response.BootCount, bootCount)
-	}
-	if response.RxLqi == nil || *response.RxLqi != rxLqi {
-		t.Errorf("RxLqi = %v, want %v", response.RxLqi, rxLqi)
+	if response.GetStatus() != protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED {
+		t.Errorf("Status = %v, want DEGRADED", response.GetStatus())
 	}
 	if response.WindSpeed != nil {
 		t.Errorf("WindSpeed = %v, want nil", response.WindSpeed)
@@ -53,13 +48,13 @@ func TestModelReadingToPB(t *testing.T) {
 func TestPBReadingToModel(t *testing.T) {
 	timestamp := time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC)
 	temperature := float32(21.5)
-	bufferDropped := int32(3)
+	status := protodatabasev1.ReadingStatus_READING_STATUS_OKAY
 
 	pbReading := &protodatabasev1.Reading{
-		NodeId:        "n1",
-		Timestamp:     pb.Time(timestamp),
-		Temperature:   &temperature,
-		BufferDropped: &bufferDropped,
+		NodeId:      "n1",
+		Timestamp:   pb.Time(timestamp),
+		Temperature: &temperature,
+		Status:      &status,
 	}
 
 	model := pbReadingToModel(pbReading)
@@ -72,8 +67,8 @@ func TestPBReadingToModel(t *testing.T) {
 	if model.Temperature == nil || *model.Temperature != temperature {
 		t.Errorf("Temperature = %v, want %v", model.Temperature, temperature)
 	}
-	if model.BufferDropped == nil || *model.BufferDropped != bufferDropped {
-		t.Errorf("BufferDropped = %v, want %v", model.BufferDropped, bufferDropped)
+	if model.Status == nil || *model.Status != "okay" {
+		t.Errorf("Status = %v, want okay", model.Status)
 	}
 	if model.Rain1h != nil {
 		t.Errorf("Rain1h = %v, want nil", model.Rain1h)

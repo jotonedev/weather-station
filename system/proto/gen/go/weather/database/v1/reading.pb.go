@@ -22,6 +22,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// ReadingStatus classifies the operational health of a weather reading.
+type ReadingStatus int32
+
+const (
+	ReadingStatus_READING_STATUS_UNSPECIFIED ReadingStatus = 0
+	ReadingStatus_READING_STATUS_OKAY        ReadingStatus = 1
+	ReadingStatus_READING_STATUS_DEGRADED    ReadingStatus = 2
+	ReadingStatus_READING_STATUS_OFFLINE     ReadingStatus = 3
+)
+
+// Enum value maps for ReadingStatus.
+var (
+	ReadingStatus_name = map[int32]string{
+		0: "READING_STATUS_UNSPECIFIED",
+		1: "READING_STATUS_OKAY",
+		2: "READING_STATUS_DEGRADED",
+		3: "READING_STATUS_OFFLINE",
+	}
+	ReadingStatus_value = map[string]int32{
+		"READING_STATUS_UNSPECIFIED": 0,
+		"READING_STATUS_OKAY":        1,
+		"READING_STATUS_DEGRADED":    2,
+		"READING_STATUS_OFFLINE":     3,
+	}
+)
+
+func (x ReadingStatus) Enum() *ReadingStatus {
+	p := new(ReadingStatus)
+	*p = x
+	return p
+}
+
+func (x ReadingStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ReadingStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_weather_database_v1_reading_proto_enumTypes[0].Descriptor()
+}
+
+func (ReadingStatus) Type() protoreflect.EnumType {
+	return &file_weather_database_v1_reading_proto_enumTypes[0]
+}
+
+func (x ReadingStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ReadingStatus.Descriptor instead.
+func (ReadingStatus) EnumDescriptor() ([]byte, []int) {
+	return file_weather_database_v1_reading_proto_rawDescGZIP(), []int{0}
+}
+
 // Reading is a single raw weather sample collected from a station.
 // It mirrors the weather table. Only node_id and timestamp are required.
 // Measurement fields are optional (explicit presence), so an unset field reads
@@ -45,27 +98,8 @@ type Reading struct {
 	// PM2.5 particle concentration below 2.5 micrometres.
 	Pm25 *int32 `protobuf:"varint,14,opt,name=pm25,proto3,oneof" json:"pm25,omitempty"`
 	// PM10 particle concentration below 10 micrometres.
-	Pm10             *int32 `protobuf:"varint,15,opt,name=pm10,proto3,oneof" json:"pm10,omitempty"`
-	AnemoStatus      *int32 `protobuf:"varint,16,opt,name=anemo_status,json=anemoStatus,proto3,oneof" json:"anemo_status,omitempty"`
-	AnemoAgc         *int32 `protobuf:"varint,17,opt,name=anemo_agc,json=anemoAgc,proto3,oneof" json:"anemo_agc,omitempty"`
-	AnemoAgcVariance *int32 `protobuf:"varint,18,opt,name=anemo_agc_variance,json=anemoAgcVariance,proto3,oneof" json:"anemo_agc_variance,omitempty"`
-	VaneStatus       *int32 `protobuf:"varint,19,opt,name=vane_status,json=vaneStatus,proto3,oneof" json:"vane_status,omitempty"`
-	VaneAgc          *int32 `protobuf:"varint,20,opt,name=vane_agc,json=vaneAgc,proto3,oneof" json:"vane_agc,omitempty"`
-	VaneAgcVariance  *int32 `protobuf:"varint,21,opt,name=vane_agc_variance,json=vaneAgcVariance,proto3,oneof" json:"vane_agc_variance,omitempty"`
-	RainStatus       *int32 `protobuf:"varint,22,opt,name=rain_status,json=rainStatus,proto3,oneof" json:"rain_status,omitempty"`
-	RainAgc          *int32 `protobuf:"varint,23,opt,name=rain_agc,json=rainAgc,proto3,oneof" json:"rain_agc,omitempty"`
-	RainAgcVariance  *int32 `protobuf:"varint,24,opt,name=rain_agc_variance,json=rainAgcVariance,proto3,oneof" json:"rain_agc_variance,omitempty"`
-	// Bit flags for station sensor and radio health conditions.
-	HealthFlags *int32 `protobuf:"varint,25,opt,name=health_flags,json=healthFlags,proto3,oneof" json:"health_flags,omitempty"`
-	// ESP32 reset reason code from the last boot.
-	ResetReason *int32 `protobuf:"varint,26,opt,name=reset_reason,json=resetReason,proto3,oneof" json:"reset_reason,omitempty"`
-	// Boot count since first provisioning.
-	BootCount     *int32 `protobuf:"varint,27,opt,name=boot_count,json=bootCount,proto3,oneof" json:"boot_count,omitempty"`
-	AckRssi       *int32 `protobuf:"varint,28,opt,name=ack_rssi,json=ackRssi,proto3,oneof" json:"ack_rssi,omitempty"`
-	AckLqi        *int32 `protobuf:"varint,29,opt,name=ack_lqi,json=ackLqi,proto3,oneof" json:"ack_lqi,omitempty"`
-	RxRssi        *int32 `protobuf:"varint,30,opt,name=rx_rssi,json=rxRssi,proto3,oneof" json:"rx_rssi,omitempty"`
-	RxLqi         *int32 `protobuf:"varint,31,opt,name=rx_lqi,json=rxLqi,proto3,oneof" json:"rx_lqi,omitempty"`
-	BufferDropped *int32 `protobuf:"varint,32,opt,name=buffer_dropped,json=bufferDropped,proto3,oneof" json:"buffer_dropped,omitempty"`
+	Pm10          *int32         `protobuf:"varint,15,opt,name=pm10,proto3,oneof" json:"pm10,omitempty"`
+	Status        *ReadingStatus `protobuf:"varint,33,opt,name=status,proto3,enum=weather.database.v1.ReadingStatus,oneof" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -205,130 +239,18 @@ func (x *Reading) GetPm10() int32 {
 	return 0
 }
 
-func (x *Reading) GetAnemoStatus() int32 {
-	if x != nil && x.AnemoStatus != nil {
-		return *x.AnemoStatus
+func (x *Reading) GetStatus() ReadingStatus {
+	if x != nil && x.Status != nil {
+		return *x.Status
 	}
-	return 0
-}
-
-func (x *Reading) GetAnemoAgc() int32 {
-	if x != nil && x.AnemoAgc != nil {
-		return *x.AnemoAgc
-	}
-	return 0
-}
-
-func (x *Reading) GetAnemoAgcVariance() int32 {
-	if x != nil && x.AnemoAgcVariance != nil {
-		return *x.AnemoAgcVariance
-	}
-	return 0
-}
-
-func (x *Reading) GetVaneStatus() int32 {
-	if x != nil && x.VaneStatus != nil {
-		return *x.VaneStatus
-	}
-	return 0
-}
-
-func (x *Reading) GetVaneAgc() int32 {
-	if x != nil && x.VaneAgc != nil {
-		return *x.VaneAgc
-	}
-	return 0
-}
-
-func (x *Reading) GetVaneAgcVariance() int32 {
-	if x != nil && x.VaneAgcVariance != nil {
-		return *x.VaneAgcVariance
-	}
-	return 0
-}
-
-func (x *Reading) GetRainStatus() int32 {
-	if x != nil && x.RainStatus != nil {
-		return *x.RainStatus
-	}
-	return 0
-}
-
-func (x *Reading) GetRainAgc() int32 {
-	if x != nil && x.RainAgc != nil {
-		return *x.RainAgc
-	}
-	return 0
-}
-
-func (x *Reading) GetRainAgcVariance() int32 {
-	if x != nil && x.RainAgcVariance != nil {
-		return *x.RainAgcVariance
-	}
-	return 0
-}
-
-func (x *Reading) GetHealthFlags() int32 {
-	if x != nil && x.HealthFlags != nil {
-		return *x.HealthFlags
-	}
-	return 0
-}
-
-func (x *Reading) GetResetReason() int32 {
-	if x != nil && x.ResetReason != nil {
-		return *x.ResetReason
-	}
-	return 0
-}
-
-func (x *Reading) GetBootCount() int32 {
-	if x != nil && x.BootCount != nil {
-		return *x.BootCount
-	}
-	return 0
-}
-
-func (x *Reading) GetAckRssi() int32 {
-	if x != nil && x.AckRssi != nil {
-		return *x.AckRssi
-	}
-	return 0
-}
-
-func (x *Reading) GetAckLqi() int32 {
-	if x != nil && x.AckLqi != nil {
-		return *x.AckLqi
-	}
-	return 0
-}
-
-func (x *Reading) GetRxRssi() int32 {
-	if x != nil && x.RxRssi != nil {
-		return *x.RxRssi
-	}
-	return 0
-}
-
-func (x *Reading) GetRxLqi() int32 {
-	if x != nil && x.RxLqi != nil {
-		return *x.RxLqi
-	}
-	return 0
-}
-
-func (x *Reading) GetBufferDropped() int32 {
-	if x != nil && x.BufferDropped != nil {
-		return *x.BufferDropped
-	}
-	return 0
+	return ReadingStatus_READING_STATUS_UNSPECIFIED
 }
 
 var File_weather_database_v1_reading_proto protoreflect.FileDescriptor
 
 const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"\n" +
-	"!weather/database/v1/reading.proto\x12\x13weather.database.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xca\f\n" +
+	"!weather/database/v1/reading.proto\x12\x13weather.database.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe6\a\n" +
 	"\aReading\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x128\n" +
 	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\"\n" +
@@ -348,27 +270,8 @@ const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"\x03pm1\x18\r \x01(\x05H\n" +
 	"R\x03pm1\x88\x01\x01\x12\x17\n" +
 	"\x04pm25\x18\x0e \x01(\x05H\vR\x04pm25\x88\x01\x01\x12\x17\n" +
-	"\x04pm10\x18\x0f \x01(\x05H\fR\x04pm10\x88\x01\x01\x12&\n" +
-	"\fanemo_status\x18\x10 \x01(\x05H\rR\vanemoStatus\x88\x01\x01\x12 \n" +
-	"\tanemo_agc\x18\x11 \x01(\x05H\x0eR\banemoAgc\x88\x01\x01\x121\n" +
-	"\x12anemo_agc_variance\x18\x12 \x01(\x05H\x0fR\x10anemoAgcVariance\x88\x01\x01\x12$\n" +
-	"\vvane_status\x18\x13 \x01(\x05H\x10R\n" +
-	"vaneStatus\x88\x01\x01\x12\x1e\n" +
-	"\bvane_agc\x18\x14 \x01(\x05H\x11R\avaneAgc\x88\x01\x01\x12/\n" +
-	"\x11vane_agc_variance\x18\x15 \x01(\x05H\x12R\x0fvaneAgcVariance\x88\x01\x01\x12$\n" +
-	"\vrain_status\x18\x16 \x01(\x05H\x13R\n" +
-	"rainStatus\x88\x01\x01\x12\x1e\n" +
-	"\brain_agc\x18\x17 \x01(\x05H\x14R\arainAgc\x88\x01\x01\x12/\n" +
-	"\x11rain_agc_variance\x18\x18 \x01(\x05H\x15R\x0frainAgcVariance\x88\x01\x01\x12&\n" +
-	"\fhealth_flags\x18\x19 \x01(\x05H\x16R\vhealthFlags\x88\x01\x01\x12&\n" +
-	"\freset_reason\x18\x1a \x01(\x05H\x17R\vresetReason\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"boot_count\x18\x1b \x01(\x05H\x18R\tbootCount\x88\x01\x01\x12\x1e\n" +
-	"\back_rssi\x18\x1c \x01(\x05H\x19R\aackRssi\x88\x01\x01\x12\x1c\n" +
-	"\aack_lqi\x18\x1d \x01(\x05H\x1aR\x06ackLqi\x88\x01\x01\x12\x1c\n" +
-	"\arx_rssi\x18\x1e \x01(\x05H\x1bR\x06rxRssi\x88\x01\x01\x12\x1a\n" +
-	"\x06rx_lqi\x18\x1f \x01(\x05H\x1cR\x05rxLqi\x88\x01\x01\x12*\n" +
-	"\x0ebuffer_dropped\x18  \x01(\x05H\x1dR\rbufferDropped\x88\x01\x01B\r\n" +
+	"\x04pm10\x18\x0f \x01(\x05H\fR\x04pm10\x88\x01\x01\x12?\n" +
+	"\x06status\x18! \x01(\x0e2\".weather.database.v1.ReadingStatusH\rR\x06status\x88\x01\x01B\r\n" +
 	"\v_wind_speedB\r\n" +
 	"\v_wind_angleB\x11\n" +
 	"\x0f_raw_wind_speedB\x11\n" +
@@ -383,27 +286,14 @@ const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"_rain_rateB\x06\n" +
 	"\x04_pm1B\a\n" +
 	"\x05_pm25B\a\n" +
-	"\x05_pm10B\x0f\n" +
-	"\r_anemo_statusB\f\n" +
-	"\n" +
-	"_anemo_agcB\x15\n" +
-	"\x13_anemo_agc_varianceB\x0e\n" +
-	"\f_vane_statusB\v\n" +
-	"\t_vane_agcB\x14\n" +
-	"\x12_vane_agc_varianceB\x0e\n" +
-	"\f_rain_statusB\v\n" +
-	"\t_rain_agcB\x14\n" +
-	"\x12_rain_agc_varianceB\x0f\n" +
-	"\r_health_flagsB\x0f\n" +
-	"\r_reset_reasonB\r\n" +
-	"\v_boot_countB\v\n" +
-	"\t_ack_rssiB\n" +
-	"\n" +
-	"\b_ack_lqiB\n" +
-	"\n" +
-	"\b_rx_rssiB\t\n" +
-	"\a_rx_lqiB\x11\n" +
-	"\x0f_buffer_droppedB7Z5weather-station/gen/go/weather/database/v1;databasev1b\x06proto3"
+	"\x05_pm10B\t\n" +
+	"\a_statusJ\x04\b\x10\x10!R\fanemo_statusR\tanemo_agcR\x12anemo_agc_varianceR\vvane_statusR\bvane_agcR\x11vane_agc_varianceR\vrain_statusR\brain_agcR\x11rain_agc_varianceR\fhealth_flagsR\freset_reasonR\n" +
+	"boot_countR\back_rssiR\aack_lqiR\arx_rssiR\x06rx_lqiR\x0ebuffer_dropped*\x81\x01\n" +
+	"\rReadingStatus\x12\x1e\n" +
+	"\x1aREADING_STATUS_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13READING_STATUS_OKAY\x10\x01\x12\x1b\n" +
+	"\x17READING_STATUS_DEGRADED\x10\x02\x12\x1a\n" +
+	"\x16READING_STATUS_OFFLINE\x10\x03B7Z5weather-station/gen/go/weather/database/v1;databasev1b\x06proto3"
 
 var (
 	file_weather_database_v1_reading_proto_rawDescOnce sync.Once
@@ -417,18 +307,21 @@ func file_weather_database_v1_reading_proto_rawDescGZIP() []byte {
 	return file_weather_database_v1_reading_proto_rawDescData
 }
 
+var file_weather_database_v1_reading_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_weather_database_v1_reading_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_weather_database_v1_reading_proto_goTypes = []any{
-	(*Reading)(nil),               // 0: weather.database.v1.Reading
-	(*timestamppb.Timestamp)(nil), // 1: google.protobuf.Timestamp
+	(ReadingStatus)(0),            // 0: weather.database.v1.ReadingStatus
+	(*Reading)(nil),               // 1: weather.database.v1.Reading
+	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
 }
 var file_weather_database_v1_reading_proto_depIdxs = []int32{
-	1, // 0: weather.database.v1.Reading.timestamp:type_name -> google.protobuf.Timestamp
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 0: weather.database.v1.Reading.timestamp:type_name -> google.protobuf.Timestamp
+	0, // 1: weather.database.v1.Reading.status:type_name -> weather.database.v1.ReadingStatus
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_weather_database_v1_reading_proto_init() }
@@ -442,13 +335,14 @@ func file_weather_database_v1_reading_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_weather_database_v1_reading_proto_rawDesc), len(file_weather_database_v1_reading_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   1,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_weather_database_v1_reading_proto_goTypes,
 		DependencyIndexes: file_weather_database_v1_reading_proto_depIdxs,
+		EnumInfos:         file_weather_database_v1_reading_proto_enumTypes,
 		MessageInfos:      file_weather_database_v1_reading_proto_msgTypes,
 	}.Build()
 	File_weather_database_v1_reading_proto = out.File

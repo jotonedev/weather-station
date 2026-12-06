@@ -6,9 +6,8 @@ type ReadingView struct {
 	FormattedTime string
 
 	// Station status
-	StatusLabel  string
-	StatusClass  string
-	HealthFaults []string
+	StatusLabel string
+	StatusClass string
 
 	// Derived condition
 	ConditionIcon  string

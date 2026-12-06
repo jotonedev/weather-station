@@ -11,6 +11,7 @@ import (
 	"github.com/prometheus/common/model"
 
 	"weather-station/data-ingest/controller/status"
+	"weather-station/data-ingest/controller/weatherstation"
 )
 
 func TestHandlerServeHTTP(t *testing.T) {
@@ -124,5 +125,96 @@ func TestHandlerServeHTTPRejectsNonGet(t *testing.T) {
 
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("ServeHTTP() status = %d, want %d", recorder.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
+	now := time.Now().UTC()
+	readingTime := now.Add(-45 * time.Second)
+	telemetryStore := weatherstation.NewTelemetryStoreWithLimits(256, 24*time.Hour, func() time.Time { return now })
+
+	anemoStatus := int32(32)
+	anemoAGC := int32(105)
+	anemoVar := int32(4)
+	vaneStatus := int32(48)
+	rainStatus := int32(32)
+	healthFlags := int32(1 | 2 | 4 | 8) // AHT, BMP, rain cal OK; rain_jam active
+	rxRSSI := int32(-72)
+
+	telemetryStore.Update(weatherstation.NodeTelemetry{
+		NodeID:           "station-alpha",
+		Timestamp:        readingTime,
+		AnemoStatus:      &anemoStatus,
+		AnemoAGC:         &anemoAGC,
+		AnemoAGCVariance: &anemoVar,
+		VaneStatus:       &vaneStatus,
+		RainStatus:       &rainStatus,
+		HealthFlags:      &healthFlags,
+		RxRSSI:           &rxRSSI,
+	})
+
+	handler, err := New(HandlerParams{
+		Store:     status.NewStore(),
+		Telemetry: telemetryStore,
+	})
+	if err != nil {
+		t.Fatalf("New() unexpected error = %v", err)
+	}
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("ServeHTTP() status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+
+	var parser = expfmt.NewTextParser(model.UTF8Validation)
+	families, err := parser.TextToMetricFamilies(strings.NewReader(recorder.Body.String()))
+	if err != nil {
+		t.Fatalf("TextToMetricFamilies() unexpected error = %v", err)
+	}
+
+	for name, want := range map[string]float64{
+		nodeMetricPrefix + "anemo_status":       32,
+		nodeMetricPrefix + "anemo_agc":          105,
+		nodeMetricPrefix + "anemo_agc_variance": 4,
+		nodeMetricPrefix + "vane_status":        48,
+		nodeMetricPrefix + "rain_status":        32,
+		nodeMetricPrefix + "rx_rssi":            -72,
+	} {
+		fam, ok := families[name]
+		if !ok || len(fam.GetMetric()) != 1 {
+			t.Fatalf("metric %s missing or wrong sample count: %+v", name, fam)
+		}
+		if got := fam.GetMetric()[0].GetGauge().GetValue(); got != want {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+
+	faultFam, ok := families[nodeMetricPrefix+"sensor_fault"]
+	if !ok || len(faultFam.GetMetric()) != 6 {
+		t.Fatalf("sensor_fault missing or wrong sample count: %+v", faultFam)
+	}
+	for _, sample := range faultFam.GetMetric() {
+		var faultName string
+		for _, lbl := range sample.GetLabel() {
+			if lbl.GetName() == "fault" {
+				faultName = lbl.GetValue()
+			}
+		}
+		want := 0.0
+		if faultName == "rain_jam" {
+			want = 1.0
+		}
+		if got := sample.GetGauge().GetValue(); got != want {
+			t.Errorf("sensor_fault{fault=%q} = %v, want %v", faultName, got, want)
+		}
+	}
+
+	ageFam, ok := families[nodeMetricPrefix+"reading_age_seconds"]
+	if !ok || len(ageFam.GetMetric()) != 1 {
+		t.Fatalf("reading_age_seconds missing or wrong sample count: %+v", ageFam)
+	}
+	if got := ageFam.GetMetric()[0].GetGauge().GetValue(); got < 40 || got > 60 {
+		t.Errorf("reading_age_seconds = %v, want ~45", got)
 	}
 }

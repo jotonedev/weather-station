@@ -6,6 +6,14 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "weather-station/gen/go/weather/database/v1;databasev1";
 
+// ReadingStatus classifies the operational health of a weather reading.
+enum ReadingStatus {
+  READING_STATUS_UNSPECIFIED = 0;
+  READING_STATUS_OKAY = 1;
+  READING_STATUS_DEGRADED = 2;
+  READING_STATUS_OFFLINE = 3;
+}
+
 // Reading is a single raw weather sample collected from a station.
 // It mirrors the weather table. Only node_id and timestamp are required.
 // Measurement fields are optional (explicit presence), so an unset field reads
@@ -30,24 +38,13 @@ message Reading {
   optional int32 pm25 = 14;
   // PM10 particle concentration below 10 micrometres.
   optional int32 pm10 = 15;
-  optional int32 anemo_status = 16;
-  optional int32 anemo_agc = 17;
-  optional int32 anemo_agc_variance = 18;
-  optional int32 vane_status = 19;
-  optional int32 vane_agc = 20;
-  optional int32 vane_agc_variance = 21;
-  optional int32 rain_status = 22;
-  optional int32 rain_agc = 23;
-  optional int32 rain_agc_variance = 24;
-  // Bit flags for station sensor and radio health conditions.
-  optional int32 health_flags = 25;
-  // ESP32 reset reason code from the last boot.
-  optional int32 reset_reason = 26;
-  // Boot count since first provisioning.
-  optional int32 boot_count = 27;
-  optional int32 ack_rssi = 28;
-  optional int32 ack_lqi = 29;
-  optional int32 rx_rssi = 30;
-  optional int32 rx_lqi = 31;
-  optional int32 buffer_dropped = 32;
+
+  reserved 16 to 32;
+  reserved "anemo_status", "anemo_agc", "anemo_agc_variance",
+      "vane_status", "vane_agc", "vane_agc_variance",
+      "rain_status", "rain_agc", "rain_agc_variance",
+      "health_flags", "reset_reason", "boot_count",
+      "ack_rssi", "ack_lqi", "rx_rssi", "rx_lqi", "buffer_dropped";
+
+  optional ReadingStatus status = 33;
 }

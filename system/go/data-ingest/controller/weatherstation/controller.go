@@ -16,23 +16,26 @@ import (
 
 // Controller handles business logic for incoming weather station readings.
 type Controller struct {
-	log *zap.Logger
-	db  *database.Gateway
+	log       *zap.Logger
+	db        *database.Gateway
+	telemetry *TelemetryStore
 }
 
 // ControllerParams defines dependencies for Controller.
 type ControllerParams struct {
 	fx.In
 
-	Logger   *zap.Logger
-	Database *database.Gateway
+	Logger    *zap.Logger
+	Database  *database.Gateway
+	Telemetry *TelemetryStore
 }
 
 // New creates a new weatherstation Controller instance.
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log: params.Logger,
-		db:  params.Database,
+		log:       params.Logger,
+		db:        params.Database,
+		telemetry: params.Telemetry,
 	}, nil
 }
 
@@ -52,6 +55,9 @@ func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 	if err := c.db.StoreReading(ctx, pbReading); err != nil {
 		return fmt.Errorf("store reading for node %q: %w", reading.NodeID, err)
 	}
+	if c.telemetry != nil {
+		c.telemetry.Update(readingToTelemetry(reading))
+	}
 
 	return nil
 }
@@ -64,21 +70,26 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 
 	pbReadings := make([]*protodatabasev1.Reading, 0, len(readings))
 	now := time.Now().UTC()
-	for index, reading := range readings {
-		if reading.NodeID == "" {
+	for index := range readings {
+		if readings[index].NodeID == "" {
 			return fmt.Errorf("reading at index %d: %w", index, errs.ErrMissingNodeID)
 		}
-		if err := validateReading(&reading); err != nil {
+		if err := validateReading(&readings[index]); err != nil {
 			return fmt.Errorf("reading at index %d: %w", index, err)
 		}
-		if reading.Timestamp.IsZero() {
-			reading.Timestamp = now
+		if readings[index].Timestamp.IsZero() {
+			readings[index].Timestamp = now
 		}
-		pbReadings = append(pbReadings, readingToPB(reading))
+		pbReadings = append(pbReadings, readingToPB(readings[index]))
 	}
 
 	if err := c.db.StoreReadings(ctx, pbReadings); err != nil {
 		return fmt.Errorf("store readings batch: %w", err)
+	}
+	if c.telemetry != nil {
+		for _, reading := range readings {
+			c.telemetry.Update(readingToTelemetry(reading))
+		}
 	}
 
 	return nil

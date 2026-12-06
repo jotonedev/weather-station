@@ -82,7 +82,6 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 			url:    "/",
 			setup: func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient) {
 				temp := float32(20.0)
-				healthFlags := int32(0x07)
 				nodeClient.EXPECT().
 					ListNodeCoordinates(gomock.Any(), gomock.Any()).
 					Return(&protodatabasev1.ListNodeCoordinatesResponse{
@@ -98,7 +97,6 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 								NodeId:      "station-omega",
 								Timestamp:   pb.Time(time.Now().UTC().Add(-1 * time.Minute)),
 								Temperature: &temp,
-								HealthFlags: &healthFlags,
 							},
 						},
 					}, nil)

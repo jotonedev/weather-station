@@ -172,9 +172,12 @@ func TestInitSchemaHealthColumnsAndPrimaryKey(t *testing.T) {
 	defer func() { _ = client.DB().Close() }()
 
 	for _, column := range healthColumns {
-		if count := countWeatherColumn(t, client.DB(), column); count != 1 {
-			t.Errorf("expected column %q to exist, count = %d", column, count)
+		if count := countWeatherColumn(t, client.DB(), column); count != 0 {
+			t.Errorf("expected telemetry column %q to be absent, count = %d", column, count)
 		}
+	}
+	if count := countWeatherColumn(t, client.DB(), "status"); count != 1 {
+		t.Errorf("expected status column to exist, count = %d", count)
 	}
 	if count := countPrimaryKey(t, client.DB()); count != 1 {
 		t.Errorf("expected weather primary key, count = %d", count)
@@ -211,9 +214,12 @@ func TestInitSchemaAddsHealthColumnsToExistingTableAndPrimaryKey(t *testing.T) {
 	}
 
 	for _, column := range healthColumns {
-		if count := countWeatherColumn(t, db, column); count != 1 {
-			t.Errorf("expected migrated column %q to exist, count = %d", column, count)
+		if count := countWeatherColumn(t, db, column); count != 0 {
+			t.Errorf("expected telemetry column %q to be absent, count = %d", column, count)
 		}
+	}
+	if count := countWeatherColumn(t, db, "status"); count != 1 {
+		t.Errorf("expected status column to exist, count = %d", count)
 	}
 	if count := countPrimaryKey(t, db); count != 1 {
 		t.Errorf("expected migrated weather primary key, count = %d", count)
@@ -222,6 +228,120 @@ func TestInitSchemaAddsHealthColumnsToExistingTableAndPrimaryKey(t *testing.T) {
 	// Running initSchema again must be a no-op for the primary key as well.
 	if err := client.initSchema(ctx); err != nil {
 		t.Fatalf("second initSchema on legacy table: %v", err)
+	}
+}
+
+func TestInitSchemaMigratesTelemetryColumnsAndBackfillsStatusWithViews(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatalf("open in-memory duckdb: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	legacySchema := `CREATE TABLE weather (
+		node_id            VARCHAR NOT NULL,
+		ts                 TIMESTAMP NOT NULL,
+		wind_speed         FLOAT,
+		wind_angle         FLOAT,
+		raw_wind_speed     FLOAT,
+		raw_wind_angle     FLOAT,
+		temperature        FLOAT,
+		humidity           FLOAT,
+		pressure           FLOAT,
+		rain_1h            FLOAT,
+		rain_24h           FLOAT,
+		rain_rate          FLOAT,
+		pm1_0              INTEGER,
+		pm2_5              INTEGER,
+		pm10_0             INTEGER,
+		anemo_status       INTEGER,
+		anemo_agc          INTEGER,
+		anemo_agc_variance INTEGER,
+		vane_status        INTEGER,
+		vane_agc           INTEGER,
+		vane_agc_variance  INTEGER,
+		rain_status        INTEGER,
+		rain_agc           INTEGER,
+		rain_agc_variance  INTEGER,
+		health_flags       INTEGER,
+		reset_reason       INTEGER,
+		boot_count         INTEGER,
+		ack_rssi           INTEGER,
+		ack_lqi            INTEGER,
+		rx_rssi            INTEGER,
+		rx_lqi             INTEGER,
+		buffer_dropped     INTEGER,
+		PRIMARY KEY (node_id, ts)
+	);`
+	if _, err := db.ExecContext(ctx, legacySchema); err != nil {
+		t.Fatalf("create legacy weather table: %v", err)
+	}
+
+	client := &Client{db: db, log: zap.NewNop()}
+	if err := client.initViews(ctx); err != nil {
+		t.Fatalf("create pre-migration views: %v", err)
+	}
+
+	insertSQL := `INSERT INTO weather (
+		node_id, ts, raw_wind_speed, raw_wind_angle, temperature, pressure, health_flags, anemo_status
+	) VALUES
+		('n1', '2026-12-06 10:00:00', 4.5, 180.0, 19.5, 1012.0, 7, 32),
+		('n1', '2026-12-06 10:01:00', 5.0, 185.0, 20.0, 1012.5, 3, 32),
+		('n1', '2026-12-06 10:02:00', 3.0, 175.0, 19.0, 1013.0, NULL, 32);`
+	if _, err := db.ExecContext(ctx, insertSQL); err != nil {
+		t.Fatalf("insert legacy rows: %v", err)
+	}
+
+	if err := client.initSchema(ctx); err != nil {
+		t.Fatalf("initSchema migration: %v", err)
+	}
+
+	for _, col := range droppedTelemetryColumns {
+		if count := countWeatherColumn(t, db, col); count != 0 {
+			t.Errorf("expected dropped column %q to be absent, count = %d", col, count)
+		}
+	}
+	for _, col := range []string{"raw_wind_speed", "raw_wind_angle", "status"} {
+		if count := countWeatherColumn(t, db, col); count != 1 {
+			t.Errorf("expected column %q to exist, count = %d", col, count)
+		}
+	}
+
+	rows, err := db.QueryContext(ctx, `SELECT status, raw_wind_speed FROM weather ORDER BY ts ASC`)
+	if err != nil {
+		t.Fatalf("query migrated weather rows: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	type row struct {
+		status       string
+		rawWindSpeed float32
+	}
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.status, &r.rawWindSpeed); err != nil {
+			t.Fatalf("scan migrated row: %v", err)
+		}
+		got = append(got, r)
+	}
+	want := []row{{"okay", 4.5}, {"degraded", 5.0}, {"okay", 3.0}}
+	if len(got) != len(want) {
+		t.Fatalf("migrated rows = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("row %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+
+	var viewCount int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM weather_hourly`).Scan(&viewCount); err != nil {
+		t.Fatalf("query recreated weather_hourly view: %v", err)
+	}
+	if viewCount != 1 {
+		t.Errorf("weather_hourly count = %d, want 1", viewCount)
 	}
 }
 

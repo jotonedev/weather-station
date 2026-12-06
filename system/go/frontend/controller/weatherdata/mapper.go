@@ -5,8 +5,6 @@ import (
 	"math"
 	"time"
 
-	commonmetrics "weather-station/common/metrics"
-
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -25,31 +23,6 @@ var (
 	}
 )
 
-// sensorFaultLabels maps the shared sensor fault names to dashboard labels.
-var sensorFaultLabels = map[string]string{
-	"aht20":            "AHT20 sensor fault",
-	"bmp180":           "BMP180 sensor fault",
-	"rain_calibration": "Rain meter uncalibrated",
-	"rain_jam":         "Rain meter jammed",
-	"pms_timeout":      "PMS7003 timeout",
-	"pms_error":        "PMS7003 error",
-}
-
-// decodeHealthFlags returns an active fault label per set fault bit in the
-// health_flags bitmask. The OK bits read as faults when they are clear.
-func decodeHealthFlags(flags *int32) []string {
-	if flags == nil {
-		return nil
-	}
-	faults := make([]string, 0, len(sensorFaultLabels))
-	for _, fault := range commonmetrics.SensorFaults() {
-		if commonmetrics.IsActive(fault, *flags) {
-			faults = append(faults, sensorFaultLabels[fault.Name])
-		}
-	}
-	return faults
-}
-
 const (
 	// stationOnlineMaxAge is the newest reading age that keeps a station online.
 	stationOnlineMaxAge = 5 * time.Minute
@@ -58,12 +31,12 @@ const (
 )
 
 // classifyStationStatus derives the station status badge from the latest
-// reading age and active sensor faults.
-func classifyStationStatus(readingTime, now time.Time, faults []string) (string, string) {
-	if readingTime.IsZero() || now.Sub(readingTime) > stationOfflineMaxAge {
+// reading age and stored reading status.
+func classifyStationStatus(readingTime, now time.Time, status protodatabasev1.ReadingStatus) (string, string) {
+	if readingTime.IsZero() || now.Sub(readingTime) > stationOfflineMaxAge || status == protodatabasev1.ReadingStatus_READING_STATUS_OFFLINE {
 		return "Offline", "offline"
 	}
-	if len(faults) > 0 || now.Sub(readingTime) > stationOnlineMaxAge {
+	if status == protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED || now.Sub(readingTime) > stationOnlineMaxAge {
 		return "Degraded", "degraded"
 	}
 	return "Online", "online"

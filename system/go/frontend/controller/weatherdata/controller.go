@@ -179,8 +179,7 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 
 	if len(readings) > 0 {
 		latest := pbReadingToView(readings[0])
-		latest.HealthFaults = decodeHealthFlags(readings[0].HealthFlags)
-		latest.StatusLabel, latest.StatusClass = classifyStationStatus(readingTime(readings[0]), now, latest.HealthFaults)
+		latest.StatusLabel, latest.StatusClass = classifyStationStatus(readingTime(readings[0]), now, readings[0].GetStatus())
 		data.LatestReading = &latest
 		data.LatestPM = pbLatestPM(now, readings)
 

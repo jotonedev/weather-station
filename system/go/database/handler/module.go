@@ -3,7 +3,6 @@ package handler
 import (
 	"weather-station/common/fxgroup"
 	"weather-station/database/handler/aggregate"
-	"weather-station/database/handler/metrics"
 	"weather-station/database/handler/nodedata"
 	"weather-station/database/handler/predictiondata"
 	"weather-station/database/handler/readingdata"
@@ -19,6 +18,5 @@ var Module = fx.Module("handler",
 		fxgroup.AsGRPCHandler(readingdata.New),
 		fxgroup.AsGRPCHandler(nodedata.New),
 		fxgroup.AsGRPCHandler(aggregate.New),
-		fxgroup.AsHTTPRoute(metrics.New),
 	),
 )

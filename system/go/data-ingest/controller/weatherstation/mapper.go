@@ -1,45 +1,69 @@
 package weatherstation
 
 import (
+	commonmetrics "weather-station/common/metrics"
 	"weather-station/common/pb"
 
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
+// classifyReadingStatus derives the stored ReadingStatus from health_flags.
+func classifyReadingStatus(healthFlags *int32) *protodatabasev1.ReadingStatus {
+	status := protodatabasev1.ReadingStatus_READING_STATUS_OKAY
+	if healthFlags != nil {
+		for _, fault := range commonmetrics.SensorFaults() {
+			if commonmetrics.IsActive(fault, *healthFlags) {
+				status = protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED
+				break
+			}
+		}
+	}
+	return &status
+}
+
 // readingToPB converts a controller Reading into a protobuf Reading message.
 func readingToPB(reading Reading) *protodatabasev1.Reading {
 	return &protodatabasev1.Reading{
-		NodeId:           reading.NodeID,
-		Timestamp:        pb.Time(reading.Timestamp),
-		WindSpeed:        reading.WindSpeed,
-		WindAngle:        reading.WindAngle,
-		RawWindSpeed:     reading.RawWindSpeed,
-		RawWindAngle:     reading.RawWindAngle,
-		Temperature:      reading.Temperature,
-		Humidity:         reading.Humidity,
-		Pressure:         reading.Pressure,
-		Rain1H:           reading.Rain1h,
-		Rain24H:          reading.Rain24h,
-		RainRate:         reading.RainRate,
-		Pm1:              reading.PM1_0,
-		Pm25:             reading.PM2_5,
-		Pm10:             reading.PM10_0,
+		NodeId:       reading.NodeID,
+		Timestamp:    pb.Time(reading.Timestamp),
+		WindSpeed:    reading.WindSpeed,
+		WindAngle:    reading.WindAngle,
+		RawWindSpeed: reading.RawWindSpeed,
+		RawWindAngle: reading.RawWindAngle,
+		Temperature:  reading.Temperature,
+		Humidity:     reading.Humidity,
+		Pressure:     reading.Pressure,
+		Rain1H:       reading.Rain1h,
+		Rain24H:      reading.Rain24h,
+		RainRate:     reading.RainRate,
+		Pm1:          reading.PM1_0,
+		Pm25:         reading.PM2_5,
+		Pm10:         reading.PM10_0,
+		Status:       classifyReadingStatus(reading.HealthFlags),
+	}
+}
+
+// readingToTelemetry extracts operational telemetry fields from a controller Reading.
+func readingToTelemetry(reading Reading) NodeTelemetry {
+	return NodeTelemetry{
+		NodeID:           reading.NodeID,
+		Timestamp:        reading.Timestamp,
 		AnemoStatus:      reading.AnemoStatus,
-		AnemoAgc:         reading.AnemoAGC,
-		AnemoAgcVariance: reading.AnemoAGCVariance,
+		AnemoAGC:         reading.AnemoAGC,
+		AnemoAGCVariance: reading.AnemoAGCVariance,
 		VaneStatus:       reading.VaneStatus,
-		VaneAgc:          reading.VaneAGC,
-		VaneAgcVariance:  reading.VaneAGCVariance,
+		VaneAGC:          reading.VaneAGC,
+		VaneAGCVariance:  reading.VaneAGCVariance,
 		RainStatus:       reading.RainStatus,
-		RainAgc:          reading.RainAGC,
-		RainAgcVariance:  reading.RainAGCVariance,
+		RainAGC:          reading.RainAGC,
+		RainAGCVariance:  reading.RainAGCVariance,
 		HealthFlags:      reading.HealthFlags,
 		ResetReason:      reading.ResetReason,
 		BootCount:        reading.BootCount,
-		AckRssi:          reading.AckRSSI,
-		AckLqi:           reading.AckLQI,
-		RxRssi:           reading.RxRSSI,
-		RxLqi:            reading.RxLQI,
+		AckRSSI:          reading.AckRSSI,
+		AckLQI:           reading.AckLQI,
+		RxRSSI:           reading.RxRSSI,
+		RxLQI:            reading.RxLQI,
 		BufferDropped:    reading.BufferDropped,
 	}
 }

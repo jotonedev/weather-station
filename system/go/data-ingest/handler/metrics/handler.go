@@ -1,24 +1,38 @@
 package metrics
 
 import (
+	"math"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.uber.org/fx"
 
+	commonmetrics "weather-station/common/metrics"
 	"weather-station/data-ingest/controller/status"
+	"weather-station/data-ingest/controller/weatherstation"
 )
 
 // metricNamePrefix is shared by every exported heartbeat metric.
 const metricNamePrefix = "weather_station_heartbeat_"
+
+// nodeMetricPrefix is shared by every exported control-node telemetry metric.
+const nodeMetricPrefix = "weather_station_node_"
 
 // heartbeatMetric describes one numeric gauge exported from a heartbeat.
 type heartbeatMetric struct {
 	name  string
 	help  string
 	value func(status.Heartbeat) *int32
+}
+
+// nodeMetric describes one numeric gauge exported from control-node telemetry.
+type nodeMetric struct {
+	name  string
+	help  string
+	value func(weatherstation.NodeTelemetry) *int32
 }
 
 // heartbeatMetrics lists the fields exported for every stored heartbeat.
@@ -33,25 +47,53 @@ var heartbeatMetrics = []heartbeatMetric{
 	{"last_http_code", "HTTP status code of the last ingest delivery.", func(h status.Heartbeat) *int32 { return h.LastHTTPCode }},
 }
 
-// Handler serves latest station heartbeats in Prometheus text format.
+// nodeMetrics lists the telemetry gauge fields exported per control node.
+var nodeMetrics = []nodeMetric{
+	{"reset_reason", "ESP32 reset reason code from the last boot.", func(t weatherstation.NodeTelemetry) *int32 { return t.ResetReason }},
+	{"boot_count", "Boot count since first provisioning.", func(t weatherstation.NodeTelemetry) *int32 { return t.BootCount }},
+	{"buffer_dropped", "Readings dropped because the outbox buffer was full.", func(t weatherstation.NodeTelemetry) *int32 { return t.BufferDropped }},
+	{"rx_rssi", "Radio receive signal strength in dBm.", func(t weatherstation.NodeTelemetry) *int32 { return t.RxRSSI }},
+	{"rx_lqi", "Radio receive link quality indicator.", func(t weatherstation.NodeTelemetry) *int32 { return t.RxLQI }},
+	{"ack_rssi", "Radio acknowledgement signal strength in dBm.", func(t weatherstation.NodeTelemetry) *int32 { return t.AckRSSI }},
+	{"ack_lqi", "Radio acknowledgement link quality indicator.", func(t weatherstation.NodeTelemetry) *int32 { return t.AckLQI }},
+	{"anemo_status", "Diagnostic status code from anemometer AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.AnemoStatus }},
+	{"anemo_agc", "Automatic gain control value from anemometer AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.AnemoAGC }},
+	{"anemo_agc_variance", "AGC variance from anemometer AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.AnemoAGCVariance }},
+	{"vane_status", "Diagnostic status code from wind vane AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.VaneStatus }},
+	{"vane_agc", "Automatic gain control value from wind vane AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.VaneAGC }},
+	{"vane_agc_variance", "AGC variance from wind vane AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.VaneAGCVariance }},
+	{"rain_status", "Diagnostic status code from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainStatus }},
+	{"rain_agc", "Automatic gain control value from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainAGC }},
+	{"rain_agc_variance", "AGC variance from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainAGCVariance }},
+}
+
+// Handler serves latest station heartbeats and control-node telemetry in Prometheus text format.
 type Handler struct {
-	store    *status.Store
-	mu       sync.Mutex
-	gauges   []*prometheus.GaugeVec
-	received *prometheus.GaugeVec
-	metrics  http.Handler
+	store      *status.Store
+	telemetry  *weatherstation.TelemetryStore
+	mu         sync.Mutex
+	gauges     []*prometheus.GaugeVec
+	received   *prometheus.GaugeVec
+	nodeGauges []*prometheus.GaugeVec
+	readingAge *prometheus.GaugeVec
+	faults     *prometheus.GaugeVec
+	metrics    http.Handler
 }
 
 // HandlerParams defines dependencies for Handler.
 type HandlerParams struct {
 	fx.In
 
-	Store *status.Store
+	Store     *status.Store
+	Telemetry *weatherstation.TelemetryStore `optional:"true"`
 }
 
 // New creates a new metrics Handler instance.
 func New(params HandlerParams) (*Handler, error) {
-	handler := &Handler{store: params.Store}
+	handler := &Handler{
+		store:     params.Store,
+		telemetry: params.Telemetry,
+	}
 
 	registry := prometheus.NewRegistry()
 	for _, metric := range heartbeatMetrics {
@@ -77,6 +119,41 @@ func New(params HandlerParams) (*Handler, error) {
 	if err := registry.Register(handler.received); err != nil {
 		return nil, err
 	}
+
+	for _, metric := range nodeMetrics {
+		vec := prometheus.NewGaugeVec(
+			prometheus.GaugeOpts{
+				Name: nodeMetricPrefix + metric.name,
+				Help: metric.help,
+			},
+			[]string{"node_id"},
+		)
+		if err := registry.Register(vec); err != nil {
+			return nil, err
+		}
+		handler.nodeGauges = append(handler.nodeGauges, vec)
+	}
+	handler.readingAge = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: nodeMetricPrefix + "reading_age_seconds",
+			Help: "Age in seconds of the node's latest reading.",
+		},
+		[]string{"node_id"},
+	)
+	if err := registry.Register(handler.readingAge); err != nil {
+		return nil, err
+	}
+	handler.faults = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: nodeMetricPrefix + "sensor_fault",
+			Help: "Sensor fault active in the latest reading.",
+		},
+		[]string{"node_id", "fault"},
+	)
+	if err := registry.Register(handler.faults); err != nil {
+		return nil, err
+	}
+
 	handler.metrics = promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
 
 	return handler, nil
@@ -87,7 +164,7 @@ func (*Handler) Pattern() string {
 	return "/metrics"
 }
 
-// ServeHTTP exports latest station heartbeats in Prometheus text format.
+// ServeHTTP exports latest station heartbeats and control-node telemetry in Prometheus text format.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -100,19 +177,52 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.metrics.ServeHTTP(w, r)
 }
 
-// refresh resets every gauge and repopulates it from the latest stored heartbeats.
+// refresh resets every gauge and repopulates it from the latest stored heartbeats and telemetry.
 func (h *Handler) refresh() {
 	for _, vec := range h.gauges {
 		vec.Reset()
 	}
 	h.received.Reset()
+	for _, vec := range h.nodeGauges {
+		vec.Reset()
+	}
+	h.readingAge.Reset()
+	h.faults.Reset()
 
-	for _, heartbeat := range h.store.Snapshot() {
-		for index, metric := range heartbeatMetrics {
-			if value := metric.value(heartbeat); value != nil {
-				h.gauges[index].WithLabelValues(heartbeat.NodeID).Set(float64(*value))
+	if h.store != nil {
+		for _, heartbeat := range h.store.Snapshot() {
+			for index, metric := range heartbeatMetrics {
+				if value := metric.value(heartbeat); value != nil {
+					h.gauges[index].WithLabelValues(heartbeat.NodeID).Set(float64(*value))
+				}
+			}
+			h.received.WithLabelValues(heartbeat.NodeID).Set(float64(heartbeat.ReceivedAt.Unix()))
+		}
+	}
+
+	if h.telemetry == nil {
+		return
+	}
+
+	now := time.Now().UTC()
+	for _, entry := range h.telemetry.Snapshot() {
+		if !entry.Timestamp.IsZero() {
+			// Clamp to zero so a node clock ahead of the server does not export a negative age.
+			h.readingAge.WithLabelValues(entry.NodeID).Set(math.Max(0, now.Sub(entry.Timestamp).Seconds()))
+		}
+		for index, metric := range nodeMetrics {
+			if value := metric.value(entry); value != nil {
+				h.nodeGauges[index].WithLabelValues(entry.NodeID).Set(float64(*value))
 			}
 		}
-		h.received.WithLabelValues(heartbeat.NodeID).Set(float64(heartbeat.ReceivedAt.Unix()))
+		if entry.HealthFlags != nil {
+			for _, fault := range commonmetrics.SensorFaults() {
+				value := float64(0)
+				if commonmetrics.IsActive(fault, *entry.HealthFlags) {
+					value = 1
+				}
+				h.faults.WithLabelValues(entry.NodeID, fault.Name).Set(value)
+			}
+		}
 	}
 }

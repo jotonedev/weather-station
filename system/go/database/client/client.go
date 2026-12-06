@@ -160,23 +160,7 @@ func (c *Client) initSchema(ctx context.Context) error {
 			pm1_0              INTEGER,
 			pm2_5              INTEGER,
 			pm10_0             INTEGER,
-			anemo_status       INTEGER,
-			anemo_agc          INTEGER,
-			anemo_agc_variance INTEGER,
-			vane_status        INTEGER,
-			vane_agc           INTEGER,
-			vane_agc_variance  INTEGER,
-			rain_status        INTEGER,
-			rain_agc           INTEGER,
-			rain_agc_variance  INTEGER,
-			health_flags       INTEGER,
-			reset_reason       INTEGER,
-			boot_count         INTEGER,
-			ack_rssi           INTEGER,
-			ack_lqi            INTEGER,
-			rx_rssi            INTEGER,
-			rx_lqi             INTEGER,
-			buffer_dropped     INTEGER,
+			status             VARCHAR,
 			PRIMARY KEY (node_id, ts)
 		);`,
 
@@ -188,18 +172,6 @@ func (c *Client) initSchema(ctx context.Context) error {
 			elevation_m   DOUBLE NOT NULL,
 			location_name VARCHAR
 		);`,
-
-		// 3. Idempotent migrations for databases created before the health columns
-		// TODO: Remove this block and the primary key backfill below after the migration
-		// has run once on every deployed database.
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS health_flags INTEGER;`,
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS reset_reason INTEGER;`,
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS boot_count INTEGER;`,
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS ack_rssi INTEGER;`,
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS ack_lqi INTEGER;`,
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS rx_rssi INTEGER;`,
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS rx_lqi INTEGER;`,
-		`ALTER TABLE weather ADD COLUMN IF NOT EXISTS buffer_dropped INTEGER;`,
 	}
 
 	for _, q := range queries {
@@ -223,7 +195,59 @@ func (c *Client) initSchema(ctx context.Context) error {
 		}
 	}
 
+	if err := c.migrateTelemetryColumns(ctx); err != nil {
+		return err
+	}
+
 	return c.initViews(ctx)
+}
+
+var droppedTelemetryColumns = []string{
+	"anemo_status", "anemo_agc", "anemo_agc_variance",
+	"vane_status", "vane_agc", "vane_agc_variance",
+	"rain_status", "rain_agc", "rain_agc_variance",
+	"health_flags", "reset_reason", "boot_count",
+	"ack_rssi", "ack_lqi", "rx_rssi", "rx_lqi", "buffer_dropped",
+}
+
+func (c *Client) migrateTelemetryColumns(ctx context.Context) error {
+	if _, err := c.db.ExecContext(ctx, `ALTER TABLE weather ADD COLUMN IF NOT EXISTS status VARCHAR;`); err != nil {
+		return fmt.Errorf("add status column: %w", err)
+	}
+
+	var hasHealthFlags int
+	if err := c.db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'weather' AND column_name = 'health_flags'`).Scan(&hasHealthFlags); err != nil {
+		return fmt.Errorf("check health_flags column: %w", err)
+	}
+	if hasHealthFlags > 0 {
+		backfill := `UPDATE weather
+			SET status = CASE
+				WHEN health_flags IS NULL THEN 'okay'
+				WHEN (health_flags & 1) = 0 OR (health_flags & 2) = 0 OR (health_flags & 4) = 0
+					OR (health_flags & 8) != 0 OR (health_flags & 16) != 0 OR (health_flags & 32) != 0
+				THEN 'degraded'
+				ELSE 'okay'
+			END
+			WHERE status IS NULL;`
+		if _, err := c.db.ExecContext(ctx, backfill); err != nil {
+			return fmt.Errorf("backfill weather status: %w", err)
+		}
+	}
+
+	// Drop rollup views before dropping columns so DuckDB catalog dependencies do not block ALTER TABLE.
+	for _, view := range []string{"weather_daily", "weather_hourly"} {
+		if _, err := c.db.ExecContext(ctx, "DROP VIEW IF EXISTS "+view+";"); err != nil {
+			return fmt.Errorf("drop view %s: %w", view, err)
+		}
+	}
+
+	for _, col := range droppedTelemetryColumns {
+		if _, err := c.db.ExecContext(ctx, "ALTER TABLE weather DROP COLUMN IF EXISTS "+col+";"); err != nil {
+			return fmt.Errorf("drop telemetry column %s: %w", col, err)
+		}
+	}
+	return nil
 }
 
 func (c *Client) initViews(ctx context.Context) error {
