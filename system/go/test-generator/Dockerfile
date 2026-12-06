@@ -17,15 +17,18 @@ WORKDIR /workspace
 
 # Copy module manifests for dependency caching
 COPY go/common/go.mod go/common/go.sum ./go/common/
+COPY proto/gen/go/go.mod proto/gen/go/go.sum ./proto/gen/go/
 COPY go/test-generator/go.mod go/test-generator/go.sum ./go/test-generator/
 
 # Download dependencies using BuildKit cache
 RUN --mount=type=cache,target=/go/pkg/mod \
+    (cd proto/gen/go && go mod download) && \
     (cd go/common && go mod download) && \
     (cd go/test-generator && go mod download)
 
 # Copy source code required for the build
 COPY go/common/ ./go/common/
+COPY proto/gen/go/ ./proto/gen/go/
 COPY go/test-generator/ ./go/test-generator/
 
 # Compile binary (pure Go, statically linked)

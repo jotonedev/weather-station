@@ -15,6 +15,11 @@
 - Keep solutions simple and direct, with no speculative abstractions or unused code
 - Follow the existing style and naming of the surrounding package
 - Fix root causes and do not silence linters without a short comment explaining why
+- Split long functions and nested logic into small helpers with clear names
+- Avoid magic constants and share only cross-cutting contracts across services
+- Fail fast on invalid configuration and batch or fan-out errors
+- Return actionable error details at API boundaries while logging internal causes once
+- Keep comments and docs current and remove stale or dead code promptly
 
 ## Testing
 
@@ -25,6 +30,8 @@
 - Add a test that fails without the fix for every bug fix
 - Keep tests deterministic by injecting clocks, randomness, and I/O and by avoiding sleeps
 - Prefer real values over mocks and mock only at process or network boundaries
+- Use auto-generated mocks when mocking is required and never hand-roll interface mocks
+- Skip unit tests for pure wiring and reconsider abstractions requiring heavy mock setup
 - Never weaken or remove an assertion on valid behavior to make a test pass
 
 ## Go services
@@ -61,3 +68,8 @@
 - Add a body only when the reason for the change is not clear from the subject
 - Run the relevant tests and linters before committing
 - Do not amend, rebase, or force push unless the user asks
+
+## Pull requests
+
+- Use stacked diffs for large or multi-subsystem changes so each pull request stays focused and reviewable
+- Keep CI checks green and verify generated files match committed outputs before requesting review

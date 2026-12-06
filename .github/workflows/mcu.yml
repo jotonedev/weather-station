@@ -3,6 +3,8 @@ name: MCU Tests and Build
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - '.github/workflows/mcu.yml'
       - 'mcu/**'
@@ -11,6 +13,10 @@ on:
       - '.github/workflows/mcu.yml'
       - 'mcu/**'
 
+concurrency:
+  group: mcu-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -18,6 +24,7 @@ jobs:
   format:
     name: clang-format check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: mcu
@@ -48,6 +55,7 @@ jobs:
   unit-tests:
     name: Native tests and clang-tidy
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: mcu
@@ -61,15 +69,15 @@ jobs:
           python-version: '3.15'
 
       - name: Install PlatformIO
-        run: pip install -q platformio
+        run: pip install -q "platformio>=6.1,<7"
 
       - name: Cache PlatformIO packages
         uses: actions/cache@v6
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-${{ hashFiles('mcu/platformio.ini') }}
+          key: ${{ runner.os }}-pio-native-${{ hashFiles('mcu/platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-
+            ${{ runner.os }}-pio-native-
 
       - name: Run native unit tests
         run: pio test -e native
@@ -102,20 +110,17 @@ jobs:
             fi
           done
           clang-tidy --config-file=.clang-tidy \
+            --warnings-as-errors='*' \
             "${HOST_SOURCES[@]}" "${TEST_SOURCES[@]}" \
             -- -std=gnu++23 \
             "${INCLUDE_FLAGS[@]}" \
             -I.pio/libdeps/native/googletest/googletest/include \
-            -I.pio/libdeps/native/googletest/googlemock/include \
-            2>&1 | tee tidy.log
-          if grep -qE "warning:|error:" tidy.log; then
-            echo "clang-tidy findings detected"
-            exit 1
-          fi
+            -I.pio/libdeps/native/googletest/googlemock/include
 
   build:
     name: Build firmware
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: mcu
@@ -129,15 +134,15 @@ jobs:
           python-version: '3.15'
 
       - name: Install PlatformIO
-        run: pip install -q platformio
+        run: pip install -q "platformio>=6.1,<7"
 
       - name: Cache PlatformIO packages
         uses: actions/cache@v6
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-pio-${{ hashFiles('mcu/platformio.ini') }}
+          key: ${{ runner.os }}-pio-esp32-${{ hashFiles('mcu/platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-
+            ${{ runner.os }}-pio-esp32-
 
       - name: Build control node
         run: pio run -e control-node
@@ -148,8 +153,5 @@ jobs:
       - name: Build base station
         run: pio run -e base-station
 
-      - name: Build anemometer test
-        run: pio run -e anemometer-test
-
-      - name: Build windvane test
-        run: pio run -e windvane-test
+      - name: Build AS5600 test
+        run: pio run -e as5600-test

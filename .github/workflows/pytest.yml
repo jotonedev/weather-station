@@ -3,6 +3,8 @@ name: Python Tests
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - '.github/workflows/pytest.yml'
       - 'system/python/inference-server/**'
@@ -13,6 +15,10 @@ on:
       - 'system/python/inference-server/**'
       - 'system/proto/gen/python/**'
 
+concurrency:
+  group: pytest-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -20,6 +26,7 @@ jobs:
   pytest:
     name: Run pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     env:
       UV_VERSION: "0.13.3"
@@ -38,11 +45,8 @@ jobs:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Setup Python
-        run: uv python install ${{ env.PYTHON_VERSION }}
-
       - name: Install dependencies
-        run: uv sync --all-extras
+        run: uv sync --frozen --all-extras
 
       - name: Run Ruff lint checks
         run: uv run ruff check .

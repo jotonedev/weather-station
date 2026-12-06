@@ -5,16 +5,22 @@ on:
   push:
     branches:
       - main
-      - master
     tags:
       - 'v*.*.*'
     paths:
-      - 'system/**'
+      - 'system/go/**'
+      - '!system/go/**/*_test.go'
+      - '!system/go/**/AGENTS.md'
+      - 'system/python/inference-server/**'
+      - '!system/python/inference-server/tests/**'
+      - '!system/python/inference-server/AGENTS.md'
+      - '!system/python/inference-server/README.md'
+      - 'system/proto/gen/**'
       - '.github/workflows/docker.yml'
 
 concurrency:
   group: docker-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -28,6 +34,9 @@ jobs:
   build-healthprobe:
     name: Build Health Probe
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -48,7 +57,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/healthprobe
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
 
       - name: Setup cache
@@ -60,6 +69,7 @@ jobs:
             ${{ runner.os }}-buildx-healthprobe-
 
       - name: Build and push healthprobe
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: system
@@ -82,6 +92,7 @@ jobs:
     name: Build Go Service (${{ matrix.service }})
     needs: build-healthprobe
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -111,7 +122,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service }}
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
 
       - name: Setup cache
@@ -128,7 +139,7 @@ jobs:
           context: system
           file: system/go/${{ matrix.service }}/Dockerfile
           build-contexts: |
-            healthprobe=docker-image://${{ env.REGISTRY }}/${{ github.repository_owner }}/healthprobe:latest
+            healthprobe=docker-image://${{ env.REGISTRY }}/${{ github.repository_owner }}/healthprobe@${{ needs.build-healthprobe.outputs.digest }}
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -147,6 +158,7 @@ jobs:
     name: Build Python Inference Server
     needs: build-healthprobe
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -170,14 +182,14 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/inference-server
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
 
       - name: Setup cache
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/.buildx-cache
-          key: ${{ runner.os }}-buildx-inference-server-${{ hashFiles('system/python/inference-server/Dockerfile', 'system/python/inference-server/uv.lock') }}
+          key: ${{ runner.os }}-buildx-inference-server-${{ hashFiles('system/python/inference-server/Dockerfile', 'system/python/inference-server/pyproject.toml', 'system/python/inference-server/uv.lock', 'system/proto/gen/python/**') }}
           restore-keys: |
             ${{ runner.os }}-buildx-inference-server-
 
@@ -187,7 +199,7 @@ jobs:
           context: system
           file: system/python/inference-server/Dockerfile
           build-contexts: |
-            healthprobe=docker-image://${{ env.REGISTRY }}/${{ github.repository_owner }}/healthprobe:latest
+            healthprobe=docker-image://${{ env.REGISTRY }}/${{ github.repository_owner }}/healthprobe@${{ needs.build-healthprobe.outputs.digest }}
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}

@@ -4,7 +4,7 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 
 ## Build and test boundaries
 
- - Verify changes in `mcu/` with `pio test -e native` and `pio run -e control-node -e base-station -e anemometer-test -e windvane-test -e rain-meter-test`
+- Verify changes in `mcu/` with `pio test -e native` and `pio run -e control-node -e base-station -e as5600-test`
 - Verify `control-node` also compiles with `PLATFORMIO_BUILD_FLAGS='-DCALIBRATION_MODE=0'` when editing production sampling or radio code
 - All PlatformIO environments compile with `-std=gnu++23`
 - Never upload firmware (`-t upload`) or open a serial monitor unless the user explicitly asks
@@ -36,6 +36,10 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 - `lib/CC1101` and `lib/RadioAdapter` are ignored under `[env:native]`
 - Changes to `WeatherData` or packet encoding in `lib/Weather/` affect both `control-node` and `base-station`
 - Keep CC1101 FEC, whitening, CRC, and fixed-length frames enabled to preserve link reliability over noisy 433 MHz channels
+- Use `#ifndef` include guards consistently across all MCU headers
+- Wire every constant in `constants.h` or `config.h` into constructors instead of duplicating library defaults
+- Preserve monotonic ARQ sequence counters across radio re-initialization and check `poll` and `enterRxMode` return statuses
+- Keep RTC-persisted structs free of implicit padding bytes before computing CRC32 checksums
 
 ## Testing
 
@@ -51,6 +55,12 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 - Guard every access to shared `Wire` between `AnemometerTask` (Core 0) and `loop()` (Core 1) with `wireMutex`
 - Release `wireMutex` before any sensor conversion wait so AHT20 and BMP180 delays never starve the 10 ms anemometer task
 - Guard FreeRTOS critical sections and mutexes with `CriticalSection` and `MutexGuard` from `lib/Sync/src/Sync.h` instead of raw lock calls
+- Use `std::atomic` instead of `volatile` for cross-core shared flags and heartbeat timestamps
+- Keep `CriticalSection` scopes to tiny copies and never run CRC32 or floating-point loops inside them
+- Always check `MutexGuard::locked()`, `xSemaphoreCreateMutex()`, task creation, `Preferences::begin()`, and `HTTPClient::begin()` return values
+- Expose atomic `snapshotAndReset` methods on concurrent sensors instead of acquiring spinlocks across multiple getters
+- Pair timestamps and sequence baselines with explicit `bool` flags instead of using zero as an unset sentinel
+- Saturate narrow retry counters to prevent wraparound during extended outages
 - Never call `Preferences`, I2C, mutexes, `delay`, or `Serial` inside `CriticalSection`, and keep instrument state logic pure
 - Keep FreeRTOS tasks and `loop()` non-blocking so task heartbeats reset the watchdog within `WATCHDOG_TIMEOUT_MS`
 - Keep `I2C_CLOCK_HZ` at 100 kHz in `src/control-node/constants.h` to preserve signal integrity over 1 m sensor cables
