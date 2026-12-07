@@ -94,6 +94,43 @@ func TestToTimeSeriesObservations(t *testing.T) {
 	}
 }
 
+func TestToTimeSeriesObservationsSanitizesOutOfBoundsValues(t *testing.T) {
+	now := timestamppb.Now()
+	observations := ToTimeSeriesObservations([]*protodatabasev1.ClimateAggregate{
+		{
+			BucketStart:         now,
+			AvgTemperatureC:     float32Ptr(21.5),
+			AvgHumidityPct:      float32Ptr(120.0),
+			MaxRainRateMmh:      float32Ptr(2411.9),
+			AvgWindSpeedMps:     float32Ptr(200.0),
+			AvgWindDirectionDeg: float32Ptr(-5.0),
+			TotalRainfallMm:     float32Ptr(-1.0),
+		},
+	})
+	if len(observations) != 1 {
+		t.Fatalf("ToTimeSeriesObservations() length = %d, want 1", len(observations))
+	}
+	obs := observations[0]
+	if obs.TemperatureC == nil || *obs.TemperatureC != 21.5 {
+		t.Fatalf("TemperatureC = %v, want 21.5", obs.TemperatureC)
+	}
+	if obs.HumidityPct != nil {
+		t.Errorf("HumidityPct = %v, want nil for out-of-bounds value", *obs.HumidityPct)
+	}
+	if obs.MaxRainRateMmh != nil {
+		t.Errorf("MaxRainRateMmh = %v, want nil for out-of-bounds value", *obs.MaxRainRateMmh)
+	}
+	if obs.WindSpeedMps != nil {
+		t.Errorf("WindSpeedMps = %v, want nil for out-of-bounds value", *obs.WindSpeedMps)
+	}
+	if obs.WindDirectionDeg != nil {
+		t.Errorf("WindDirectionDeg = %v, want nil for out-of-bounds value", *obs.WindDirectionDeg)
+	}
+	if obs.RainfallMm != nil {
+		t.Errorf("RainfallMm = %v, want nil for negative value", *obs.RainfallMm)
+	}
+}
+
 func TestBlendTodayPrediction(t *testing.T) {
 	tests := []struct {
 		name        string

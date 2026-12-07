@@ -1,6 +1,7 @@
 package inference
 
 import (
+	"math"
 	"time"
 
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
@@ -10,7 +11,37 @@ import (
 const (
 	dailyRainThresholdMm  = 1.0
 	hourlyRainThresholdMm = 0.2
+
+	minTemperatureC = float32(-90.0)
+	maxTemperatureC = float32(70.0)
+	minHumidityPct  = float32(0.0)
+	maxHumidityPct  = float32(100.0)
+	minPressureHpa  = float32(300.0)
+	maxPressureHpa  = float32(1100.0)
+	minWindSpeedMps = float32(0.0)
+	maxWindSpeedMps = float32(150.0)
+	minWindDirDeg   = float32(0.0)
+	maxWindDirDeg   = float32(360.0)
+	minWindCompMps  = float32(-150.0)
+	maxWindCompMps  = float32(150.0)
+	minRainRateMmh  = float32(0.0)
+	maxRainRateMmh  = float32(500.0)
 )
+
+func sanitizeRange(val *float32, minVal, maxVal float32) *float32 {
+	if val == nil {
+		return nil
+	}
+	v := float64(*val)
+	if math.IsNaN(v) || math.IsInf(v, 0) || *val < minVal || *val > maxVal {
+		return nil
+	}
+	return val
+}
+
+func sanitizeNonNegative(val *float32) *float32 {
+	return sanitizeRange(val, 0, math.MaxFloat32)
+}
 
 // ToTimeSeriesObservations converts database climate aggregates into time series observations for inference.
 func ToTimeSeriesObservations(aggregates []*protodatabasev1.ClimateAggregate) []*protoinferencev1.TimeSeriesObservation {
@@ -26,22 +57,22 @@ func ToTimeSeriesObservations(aggregates []*protodatabasev1.ClimateAggregate) []
 
 		obs := &protoinferencev1.TimeSeriesObservation{
 			Timestamp:        aggregate.GetBucketStart(),
-			TemperatureC:     aggregate.AvgTemperatureC,
-			HumidityPct:      aggregate.AvgHumidityPct,
-			PressureHpa:      aggregate.AvgPressureHpa,
-			WindSpeedMps:     aggregate.AvgWindSpeedMps,
-			WindDirectionDeg: aggregate.AvgWindDirectionDeg,
-			RainfallMm:       aggregate.TotalRainfallMm,
-			MinTemperatureC:  aggregate.MinTemperatureC,
-			MaxTemperatureC:  aggregate.MaxTemperatureC,
-			MinHumidityPct:   aggregate.MinHumidityPct,
-			MaxHumidityPct:   aggregate.MaxHumidityPct,
-			MinPressureHpa:   aggregate.MinPressureHpa,
-			MaxPressureHpa:   aggregate.MaxPressureHpa,
-			MaxWindSpeedMps:  aggregate.MaxWindSpeedMps,
-			WindUMps:         aggregate.AvgWindUMps,
-			WindVMps:         aggregate.AvgWindVMps,
-			MaxRainRateMmh:   aggregate.MaxRainRateMmh,
+			TemperatureC:     sanitizeRange(aggregate.AvgTemperatureC, minTemperatureC, maxTemperatureC),
+			HumidityPct:      sanitizeRange(aggregate.AvgHumidityPct, minHumidityPct, maxHumidityPct),
+			PressureHpa:      sanitizeRange(aggregate.AvgPressureHpa, minPressureHpa, maxPressureHpa),
+			WindSpeedMps:     sanitizeRange(aggregate.AvgWindSpeedMps, minWindSpeedMps, maxWindSpeedMps),
+			WindDirectionDeg: sanitizeRange(aggregate.AvgWindDirectionDeg, minWindDirDeg, maxWindDirDeg),
+			RainfallMm:       sanitizeNonNegative(aggregate.TotalRainfallMm),
+			MinTemperatureC:  sanitizeRange(aggregate.MinTemperatureC, minTemperatureC, maxTemperatureC),
+			MaxTemperatureC:  sanitizeRange(aggregate.MaxTemperatureC, minTemperatureC, maxTemperatureC),
+			MinHumidityPct:   sanitizeRange(aggregate.MinHumidityPct, minHumidityPct, maxHumidityPct),
+			MaxHumidityPct:   sanitizeRange(aggregate.MaxHumidityPct, minHumidityPct, maxHumidityPct),
+			MinPressureHpa:   sanitizeRange(aggregate.MinPressureHpa, minPressureHpa, maxPressureHpa),
+			MaxPressureHpa:   sanitizeRange(aggregate.MaxPressureHpa, minPressureHpa, maxPressureHpa),
+			MaxWindSpeedMps:  sanitizeRange(aggregate.MaxWindSpeedMps, minWindSpeedMps, maxWindSpeedMps),
+			WindUMps:         sanitizeRange(aggregate.AvgWindUMps, minWindCompMps, maxWindCompMps),
+			WindVMps:         sanitizeRange(aggregate.AvgWindVMps, minWindCompMps, maxWindCompMps),
+			MaxRainRateMmh:   sanitizeRange(aggregate.MaxRainRateMmh, minRainRateMmh, maxRainRateMmh),
 		}
 		observations = append(observations, obs)
 	}
