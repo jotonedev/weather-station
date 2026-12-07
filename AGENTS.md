@@ -73,3 +73,8 @@
 
 - Use stacked diffs for large or multi-subsystem changes so each pull request stays focused and reviewable
 - Keep CI checks green and verify generated files match committed outputs before requesting review
+
+## Data preservation
+
+- Treat the system as beta and preserve existing database and monitoring data across changes
+- Use backwards-compatible schema migrations and never drop, wipe, or reset deployed storage
