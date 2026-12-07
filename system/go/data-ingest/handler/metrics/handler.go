@@ -56,15 +56,50 @@ var nodeMetrics = []nodeMetric{
 	{"rx_lqi", "Radio receive link quality indicator.", func(t weatherstation.NodeTelemetry) *int32 { return t.RxLQI }},
 	{"ack_rssi", "Radio acknowledgement signal strength in dBm.", func(t weatherstation.NodeTelemetry) *int32 { return t.AckRSSI }},
 	{"ack_lqi", "Radio acknowledgement link quality indicator.", func(t weatherstation.NodeTelemetry) *int32 { return t.AckLQI }},
-	{"anemo_status", "Diagnostic status code from anemometer AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.AnemoStatus }},
+	{"anemo_status", "Anemometer AS5600 magnet status enum (0=no_magnet, 1=ok, 2=too_strong, 3=too_weak, 4=i2c_error).", func(t weatherstation.NodeTelemetry) *int32 { return normalizeMagnetStatus(t.AnemoStatus) }},
 	{"anemo_agc", "Automatic gain control value from anemometer AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.AnemoAGC }},
 	{"anemo_agc_variance", "AGC variance from anemometer AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.AnemoAGCVariance }},
-	{"vane_status", "Diagnostic status code from wind vane AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.VaneStatus }},
+	{"vane_status", "Wind vane AS5600 magnet status enum (0=no_magnet, 1=ok, 2=too_strong, 3=too_weak, 4=i2c_error).", func(t weatherstation.NodeTelemetry) *int32 { return normalizeMagnetStatus(t.VaneStatus) }},
 	{"vane_agc", "Automatic gain control value from wind vane AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.VaneAGC }},
 	{"vane_agc_variance", "AGC variance from wind vane AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.VaneAGCVariance }},
-	{"rain_status", "Diagnostic status code from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainStatus }},
+	{"rain_status", "Rain gauge AS5600 magnet status enum (0=no_magnet, 1=ok, 2=too_strong, 3=too_weak, 4=i2c_error).", func(t weatherstation.NodeTelemetry) *int32 { return normalizeMagnetStatus(t.RainStatus) }},
 	{"rain_agc", "Automatic gain control value from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainAGC }},
 	{"rain_agc_variance", "AGC variance from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainAGCVariance }},
+}
+
+const (
+	magnetStatusNoMagnet  int32 = 0
+	magnetStatusOK        int32 = 1
+	magnetStatusTooStrong int32 = 2
+	magnetStatusTooWeak   int32 = 3
+	magnetStatusI2CError  int32 = 4
+
+	as5600StatusMask       = 0x38
+	as5600MagnetDetect     = 0x20
+	as5600MagnetLow        = 0x10
+	as5600MagnetHigh       = 0x08
+	as5600I2CErrorSentinel = 255
+)
+
+func normalizeMagnetStatus(raw *int32) *int32 {
+	if raw == nil {
+		return nil
+	}
+	v := *raw
+	var code int32
+	switch {
+	case v == as5600I2CErrorSentinel:
+		code = magnetStatusI2CError
+	case (v & as5600StatusMask) == as5600MagnetDetect:
+		code = magnetStatusOK
+	case (v & as5600MagnetHigh) != 0:
+		code = magnetStatusTooStrong
+	case (v & as5600MagnetLow) != 0:
+		code = magnetStatusTooWeak
+	default:
+		code = magnetStatusNoMagnet
+	}
+	return &code
 }
 
 // Handler serves latest station heartbeats and control-node telemetry in Prometheus text format.

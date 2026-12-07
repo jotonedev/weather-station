@@ -174,11 +174,11 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 	}
 
 	for name, want := range map[string]float64{
-		nodeMetricPrefix + "anemo_status":       32,
+		nodeMetricPrefix + "anemo_status":       1,
 		nodeMetricPrefix + "anemo_agc":          105,
 		nodeMetricPrefix + "anemo_agc_variance": 4,
-		nodeMetricPrefix + "vane_status":        48,
-		nodeMetricPrefix + "rain_status":        32,
+		nodeMetricPrefix + "vane_status":        3,
+		nodeMetricPrefix + "rain_status":        1,
 		nodeMetricPrefix + "rx_rssi":            -72,
 	} {
 		fam, ok := families[name]
@@ -216,5 +216,37 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 	}
 	if got := ageFam.GetMetric()[0].GetGauge().GetValue(); got < 40 || got > 60 {
 		t.Errorf("reading_age_seconds = %v, want ~45", got)
+	}
+}
+
+func TestNormalizeMagnetStatus(t *testing.T) {
+	int32Ptr := func(v int32) *int32 { return &v }
+	tests := []struct {
+		name string
+		raw  *int32
+		want *int32
+	}{
+		{name: "nil stays nil", raw: nil, want: nil},
+		{name: "no magnet", raw: int32Ptr(0), want: int32Ptr(magnetStatusNoMagnet)},
+		{name: "ok 32", raw: int32Ptr(32), want: int32Ptr(magnetStatusOK)},
+		{name: "ok with reserved bits 103", raw: int32Ptr(103), want: int32Ptr(magnetStatusOK)},
+		{name: "too strong 40", raw: int32Ptr(40), want: int32Ptr(magnetStatusTooStrong)},
+		{name: "too weak 48", raw: int32Ptr(48), want: int32Ptr(magnetStatusTooWeak)},
+		{name: "i2c error 255", raw: int32Ptr(255), want: int32Ptr(magnetStatusI2CError)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := normalizeMagnetStatus(tt.raw)
+			if tt.want == nil {
+				if got != nil {
+					t.Fatalf("normalizeMagnetStatus() = %v, want nil", *got)
+				}
+				return
+			}
+			if got == nil || *got != *tt.want {
+				t.Fatalf("normalizeMagnetStatus() = %v, want %d", got, *tt.want)
+			}
+		})
 	}
 }
