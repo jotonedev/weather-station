@@ -6,7 +6,7 @@ require (
 	go.uber.org/fx v1.24.0
 	go.uber.org/mock v0.6.0
 	go.uber.org/zap v1.28.0
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.85.1
 	google.golang.org/protobuf v1.36.12
 	weather-station/common v0.0.0
 	weather-station/gen/go v0.0.0-00010101000000-000000000000
