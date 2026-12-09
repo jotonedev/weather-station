@@ -60,14 +60,6 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
 
-      - name: Setup cache
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/.buildx-cache
-          key: ${{ runner.os }}-buildx-healthprobe-${{ hashFiles('system/go/common/cmd/healthprobe/Dockerfile', 'system/go/common/**') }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-healthprobe-
-
       - name: Build and push healthprobe
         id: build
         uses: docker/build-push-action@v7
@@ -78,15 +70,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: |
-            type=local,src=${{ runner.temp }}/.buildx-cache
-            type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/healthprobe:latest
-          cache-to: type=local,dest=${{ runner.temp }}/.buildx-cache-new,mode=max
-
-      - name: Move cache
-        run: |
-          rm -rf ${{ runner.temp }}/.buildx-cache
-          mv ${{ runner.temp }}/.buildx-cache-new ${{ runner.temp }}/.buildx-cache
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/buildcache:healthprobe
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/buildcache:healthprobe,mode=max,image-manifest=true,oci-mediatypes=true
 
   build-go:
     name: Build Go Service (${{ matrix.service }})
@@ -125,14 +110,6 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
 
-      - name: Setup cache
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/.buildx-cache
-          key: ${{ runner.os }}-buildx-${{ matrix.service }}-${{ hashFiles(format('system/go/{0}/**', matrix.service), 'system/go/common/**', 'system/proto/gen/go/**') }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-${{ matrix.service }}-
-
       - name: Build and push Go microservice
         uses: docker/build-push-action@v7
         with:
@@ -144,15 +121,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: |
-            type=local,src=${{ runner.temp }}/.buildx-cache
-            type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service }}:latest
-          cache-to: type=local,dest=${{ runner.temp }}/.buildx-cache-new,mode=max
-
-      - name: Move cache
-        run: |
-          rm -rf ${{ runner.temp }}/.buildx-cache
-          mv ${{ runner.temp }}/.buildx-cache-new ${{ runner.temp }}/.buildx-cache
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/buildcache:${{ matrix.service }}
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/buildcache:${{ matrix.service }},mode=max,image-manifest=true,oci-mediatypes=true
 
   build-inference-server:
     name: Build Python Inference Server
@@ -185,14 +155,6 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
 
-      - name: Setup cache
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/.buildx-cache
-          key: ${{ runner.os }}-buildx-inference-server-${{ hashFiles('system/python/inference-server/Dockerfile', 'system/python/inference-server/pyproject.toml', 'system/python/inference-server/uv.lock', 'system/proto/gen/python/**') }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-inference-server-
-
       - name: Build and push inference-server
         uses: docker/build-push-action@v7
         with:
@@ -204,12 +166,5 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: |
-            type=local,src=${{ runner.temp }}/.buildx-cache
-            type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/inference-server:latest
-          cache-to: type=local,dest=${{ runner.temp }}/.buildx-cache-new,mode=max
-
-      - name: Move cache
-        run: |
-          rm -rf ${{ runner.temp }}/.buildx-cache
-          mv ${{ runner.temp }}/.buildx-cache-new ${{ runner.temp }}/.buildx-cache
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/buildcache:inference-server
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/buildcache:inference-server,mode=max,image-manifest=true,oci-mediatypes=true
