@@ -21,7 +21,7 @@ READING_STATUS_DEGRADED: ReadingStatus
 READING_STATUS_OFFLINE: ReadingStatus
 
 class Reading(_message.Message):
-    __slots__ = ("node_id", "timestamp", "wind_speed", "wind_angle", "raw_wind_speed", "raw_wind_angle", "temperature", "humidity", "pressure", "rain1h", "rain24h", "rain_rate", "pm1", "pm25", "pm10", "status")
+    __slots__ = ("node_id", "timestamp", "wind_speed", "wind_angle", "raw_wind_speed", "raw_wind_angle", "temperature", "humidity", "pressure", "rain1h", "rain24h", "rain_rate", "pm1", "pm25", "pm10", "status", "wind_gust")
     NODE_ID_FIELD_NUMBER: _ClassVar[int]
     TIMESTAMP_FIELD_NUMBER: _ClassVar[int]
     WIND_SPEED_FIELD_NUMBER: _ClassVar[int]
@@ -38,6 +38,7 @@ class Reading(_message.Message):
     PM25_FIELD_NUMBER: _ClassVar[int]
     PM10_FIELD_NUMBER: _ClassVar[int]
     STATUS_FIELD_NUMBER: _ClassVar[int]
+    WIND_GUST_FIELD_NUMBER: _ClassVar[int]
     node_id: str
     timestamp: _timestamp_pb2.Timestamp
     wind_speed: float
@@ -54,4 +55,5 @@ class Reading(_message.Message):
     pm25: int
     pm10: int
     status: ReadingStatus
-    def __init__(self, node_id: _Optional[str] = ..., timestamp: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., wind_speed: _Optional[float] = ..., wind_angle: _Optional[float] = ..., raw_wind_speed: _Optional[float] = ..., raw_wind_angle: _Optional[float] = ..., temperature: _Optional[float] = ..., humidity: _Optional[float] = ..., pressure: _Optional[float] = ..., rain1h: _Optional[float] = ..., rain24h: _Optional[float] = ..., rain_rate: _Optional[float] = ..., pm1: _Optional[int] = ..., pm25: _Optional[int] = ..., pm10: _Optional[int] = ..., status: _Optional[_Union[ReadingStatus, str]] = ...) -> None: ...
+    wind_gust: float
+    def __init__(self, node_id: _Optional[str] = ..., timestamp: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., wind_speed: _Optional[float] = ..., wind_angle: _Optional[float] = ..., raw_wind_speed: _Optional[float] = ..., raw_wind_angle: _Optional[float] = ..., temperature: _Optional[float] = ..., humidity: _Optional[float] = ..., pressure: _Optional[float] = ..., rain1h: _Optional[float] = ..., rain24h: _Optional[float] = ..., rain_rate: _Optional[float] = ..., pm1: _Optional[int] = ..., pm25: _Optional[int] = ..., pm10: _Optional[int] = ..., status: _Optional[_Union[ReadingStatus, str]] = ..., wind_gust: _Optional[float] = ...) -> None: ...

@@ -21,6 +21,18 @@ void WindVaneState::setCalibrationOffset(float offset) {
     hasFirstSample_ = false;
 }
 
+WindVaneSnapshot WindVaneState::getSnapshotAndReset() {
+    const WindVaneSnapshot snap = {
+        .ready = diag_.sensorReady,
+        .angle = currentAngle_,
+        .lastStatus = diag_.lastStatus,
+        .lastAgc = diag_.lastAgc,
+        .agcVariance = diag_.agcVariance(),
+    };
+    diag_.resetStats();
+    return snap;
+}
+
 void WindVaneState::step(const WindVaneSample& sample) {
     lastHeartbeatMs_ = sample.nowMs;
     if (!sample.i2cOk) {

@@ -113,3 +113,33 @@ TEST(Sensors, WindVaneOppositeFlipAndWrapBounds) {
     EXPECT_GE(vane.angle(), 0.0f);
     EXPECT_LT(vane.angle(), 360.0f);
 }
+
+TEST(Sensors, WindVaneSnapshotAndResetClearsAgcVariance) {
+    sensors::WindVaneState vane(0.0f);
+    vane.reset(0);
+
+    sensors::WindVaneSample s1;
+    s1.nowMs = 1000;
+    s1.rawAngle = degToRaw(135.0f);
+    s1.i2cOk = true;
+    s1.hasDiag = true;
+    s1.diagStatus = kMagnetOk;
+    s1.diagAgc = 70;
+    s1.samplePeriodMs = 1000;
+    vane.step(s1);
+
+    sensors::WindVaneSample s2 = s1;
+    s2.nowMs = 2000;
+    s2.diagAgc = 82;
+    vane.step(s2);
+
+    const sensors::WindVaneSnapshot snap = vane.getSnapshotAndReset();
+    EXPECT_TRUE(snap.ready);
+    EXPECT_NEAR(snap.angle, 135.0f, 0.3f);
+    EXPECT_EQ(snap.lastStatus, kMagnetOk);
+    EXPECT_EQ(snap.lastAgc, 82u);
+    EXPECT_GT(snap.agcVariance, 0u);
+
+    const sensors::WindVaneSnapshot afterReset = vane.getSnapshotAndReset();
+    EXPECT_EQ(afterReset.agcVariance, 0u);
+}

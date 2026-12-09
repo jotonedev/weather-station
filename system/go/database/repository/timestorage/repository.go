@@ -23,12 +23,12 @@ func New(client *duckdb.Client, log *zap.Logger) *Repository {
 
 const insertReadingSQL = `INSERT INTO weather (
 	node_id, ts,
-	wind_speed, wind_angle, raw_wind_speed, raw_wind_angle,
+	wind_speed, wind_gust, wind_angle, raw_wind_speed, raw_wind_angle,
 	temperature, humidity, pressure,
 	rain_1h, rain_24h, rain_rate,
 	pm1_0, pm2_5, pm10_0,
 	status
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;`
 
 // StoreReadings inserts readings into the weather table and returns the number of rows written.

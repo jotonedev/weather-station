@@ -12,6 +12,7 @@ struct __attribute__((packed)) MagnetStatus {
 
 struct __attribute__((packed)) WindData {
     uint16_t windSpeed;
+    uint16_t windGust;
     uint16_t windAngle;
     MagnetStatus anemometerMagnetStatus;
     MagnetStatus windVaneMagnetStatus;
@@ -94,9 +95,10 @@ constexpr uint8_t kHealthFlagPmsError = 1u << 5;
 constexpr uint8_t kInvalidLqi = 0xFF;
 
 // Largest payload the ARQ link accepts. ARQ initializes the CC1101 with a
-// fixed packet length of 48 bytes, 1 of which is the address byte, and 7 of
-// which form the ARQ header, leaving 40 bytes of data payload.
-constexpr size_t kMaxWirePayload = 40;
+// fixed packet length of 50 bytes, 1 of which is the address byte, and 7 of
+// which form the ARQ header, leaving 42 bytes of data payload.
+constexpr uint8_t kArqPacketLength = 50;
+constexpr size_t kMaxWirePayload = 42;
 
 // Round a sensor float to its fixed-point integer.
 int16_t encodeTemperature(float celsius);

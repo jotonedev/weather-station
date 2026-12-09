@@ -261,4 +261,11 @@ TEST(Sensors, RainMeterFastTipNvsBootRestRightAndClamp) {
     EXPECT_EQ(packed.rainfall_1h, weather::kInvalidUint16 - 1u);
     EXPECT_EQ(packed.rainfall_24h, weather::kInvalidUint16 - 1u);
     EXPECT_LE(packed.rainRate, weather::kInvalidUint16 - 1u);
+
+    const sensors::RainMeterSnapshot snap = clampMeter.getSnapshotAndReset();
+    EXPECT_TRUE(snap.ready);
+    EXPECT_TRUE(snap.calibrated);
+    EXPECT_FALSE(snap.jammed);
+    EXPECT_EQ(snap.rainData.rainfall_1h, weather::kInvalidUint16 - 1u);
+    EXPECT_EQ(clampMeter.glitchCount(), 0u);
 }

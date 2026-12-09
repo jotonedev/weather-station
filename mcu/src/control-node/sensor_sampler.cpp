@@ -31,6 +31,7 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
                              const ARQ::TxLinkController& txLink, bool& sampledHasPms) {
     WeatherData reading = {};
     reading.windData.windSpeed = weather::kInvalidUint16;
+    reading.windData.windGust = weather::kInvalidUint16;
     reading.windData.windAngle = weather::kInvalidUint16;
     reading.windData.anemometerMagnetStatus = {weather::kInvalidMagnetStatus, 0, 0};
     reading.windData.windVaneMagnetStatus = {weather::kInvalidMagnetStatus, 0, 0};
@@ -45,25 +46,26 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     reading.airQualityData.pm2_5 = weather::kInvalidUint16;
     reading.airQualityData.pm10_0 = weather::kInvalidUint16;
 
+    const sensors::AnemometerSnapshot anemo = anemometer.getSnapshotAndReset();
     reading.windData.anemometerMagnetStatus = {
-        anemometer.getLastStatus(),
-        anemometer.getLastAGC(),
-        static_cast<uint16_t>(anemometer.getAGCVariance()),
+        anemo.lastStatus,
+        anemo.lastAgc,
+        anemo.agcVariance,
     };
-    if (anemometer.ready()) {
-        reading.windData.windSpeed = weather::encodeWindSpeed(anemometer.getWindSpeed());
+    if (anemo.ready) {
+        reading.windData.windSpeed = weather::encodeWindSpeed(anemo.meanWindSpeed);
+        reading.windData.windGust = weather::encodeWindSpeed(anemo.gustWindSpeed);
     }
-    anemometer.resetStats();
 
+    const sensors::WindVaneSnapshot vane = windVane.getSnapshotAndReset();
     reading.windData.windVaneMagnetStatus = {
-        windVane.getLastStatus(),
-        windVane.getLastAGC(),
-        static_cast<uint16_t>(windVane.getAGCVariance()),
+        vane.lastStatus,
+        vane.lastAgc,
+        vane.agcVariance,
     };
-    if (windVane.ready()) {
-        reading.windData.windAngle = weather::encodeWindAngle(windVane.getAngle());
+    if (vane.ready) {
+        reading.windData.windAngle = weather::encodeWindAngle(vane.angle);
     }
-    windVane.resetStats();
 
     bool envReadOk = false;
     if (!aht.isOk()) {
@@ -99,18 +101,13 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
         }
     }
 
-    reading.rainData.magnetStatus = {
-        rainMeter.getLastStatus(),
-        rainMeter.getLastAGC(),
-        rainMeter.getAGCVariance(),
-    };
-    if (rainMeter.ready() && !rainMeter.isJammed() && rainMeter.isCalibrated()) {
-        RainData rain = rainMeter.getRainData();
-        reading.rainData.rainfall_1h = rain.rainfall_1h;
-        reading.rainData.rainfall_24h = rain.rainfall_24h;
-        reading.rainData.rainRate = rain.rainRate;
+    const sensors::RainMeterSnapshot rain = rainMeter.getSnapshotAndReset();
+    reading.rainData.magnetStatus = rain.rainData.magnetStatus;
+    if (rain.ready && !rain.jammed && rain.calibrated) {
+        reading.rainData.rainfall_1h = rain.rainData.rainfall_1h;
+        reading.rainData.rainfall_24h = rain.rainData.rainfall_24h;
+        reading.rainData.rainRate = rain.rainData.rainRate;
     }
-    rainMeter.resetStats();
 
     sampledHasPms = false;
     if (pms.hasPendingReport(nowMs)) {
@@ -128,10 +125,10 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     if (bmp180.isOk()) {
         healthFlags |= weather::kHealthFlagBmpOk;
     }
-    if (rainMeter.isCalibrated()) {
+    if (rain.calibrated) {
         healthFlags |= weather::kHealthFlagRainCalibrated;
     }
-    if (rainMeter.isJammed()) {
+    if (rain.jammed) {
         healthFlags |= weather::kHealthFlagRainJammed;
     }
     if (pms.timedOut()) {

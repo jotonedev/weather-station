@@ -2,7 +2,8 @@
 
 #include "Anemometer.h"
 
-Anemometer::Anemometer(TwoWire& wire) : device_(wire, 0x000Du, true) {}
+Anemometer::Anemometer(TwoWire& wire, float speedFactor)
+    : device_(wire, 0x000Du, true), state_(speedFactor) {}
 
 Anemometer::~Anemometer() {
     stopTask();
@@ -25,26 +26,6 @@ bool Anemometer::ready() {
         return state_.ready();
     }
     return device_.probeReady();
-}
-
-bool Anemometer::isConnected() {
-    return device_.isConnected();
-}
-
-bool Anemometer::magnetDetected() {
-    return device_.magnetDetected();
-}
-
-bool Anemometer::magnetTooStrong() {
-    return device_.magnetTooStrong();
-}
-
-bool Anemometer::magnetTooWeak() {
-    return device_.magnetTooWeak();
-}
-
-int Anemometer::getLastError() {
-    return device_.lastError();
 }
 
 void Anemometer::taskTrampoline(void* arg) {
@@ -120,65 +101,14 @@ float Anemometer::getWindSpeed() {
     return state_.windSpeed();
 }
 
-void Anemometer::resetStats() {
+sensors::AnemometerSnapshot Anemometer::getSnapshotAndReset() {
     CriticalSection lock(spinlock_);
-    state_.resetStats();
-}
-
-void Anemometer::setSpeedFactor(float factor) {
-    CriticalSection lock(spinlock_);
-    state_.setSpeedFactor(factor);
-}
-
-float Anemometer::getSpeedFactor() const {
-    CriticalSection lock(spinlock_);
-    return state_.speedFactor();
-}
-
-uint8_t Anemometer::getLastStatus() {
-    CriticalSection lock(spinlock_);
-    return state_.lastStatus();
-}
-
-uint8_t Anemometer::getLastAGC() {
-    CriticalSection lock(spinlock_);
-    return state_.lastAgc();
-}
-
-uint16_t Anemometer::getLastMagnitude() {
-    CriticalSection lock(spinlock_);
-    return state_.lastMagnitude();
-}
-
-uint16_t Anemometer::getAGCVariance() {
-    CriticalSection lock(spinlock_);
-    return state_.agcVariance();
-}
-
-uint32_t Anemometer::getGlitchCount() {
-    CriticalSection lock(spinlock_);
-    return state_.glitchCount();
-}
-
-int64_t Anemometer::getCumulativeCounts() {
-    CriticalSection lock(spinlock_);
-    return state_.cumulativeCounts();
+    return state_.getSnapshotAndReset();
 }
 
 uint32_t Anemometer::getLastHeartbeatMs() {
     CriticalSection lock(spinlock_);
     return state_.lastHeartbeatMs();
-}
-
-float Anemometer::readWindRPM() {
-    if (taskHandle_ == nullptr) {
-        update();
-    }
-    return getRPM();
-}
-
-float Anemometer::readWindSpeed() {
-    return getWindSpeed();
 }
 
 #endif // ARDUINO

@@ -302,6 +302,17 @@ RainData RainMeterLogic::rainData() const {
     return data;
 }
 
+RainMeterSnapshot RainMeterLogic::getSnapshotAndReset() {
+    const RainMeterSnapshot snap = {
+        .ready = diag_.sensorReady,
+        .calibrated = calibrated_,
+        .jammed = jammed_,
+        .rainData = rainData(),
+    };
+    resetStats();
+    return snap;
+}
+
 void RainMeterLogic::resetStats() {
     diag_.resetStats();
     glitchCount_ = 0;

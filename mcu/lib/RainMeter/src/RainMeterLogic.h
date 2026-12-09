@@ -49,6 +49,13 @@ struct RainMeterStepResult {
     bool saveRtcBins = false;
 };
 
+struct RainMeterSnapshot {
+    bool ready = false;
+    bool calibrated = false;
+    bool jammed = false;
+    RainData rainData = {};
+};
+
 class RainMeterLogic {
   public:
     explicit RainMeterLogic(float mmPerTip) : mmPerTip_(mmPerTip) {}
@@ -67,6 +74,7 @@ class RainMeterLogic {
     float rainfall24h() const;
     float rainRate() const { return currentRainRate_; }
     RainData rainData() const;
+    RainMeterSnapshot getSnapshotAndReset();
     RainMeterState state() const { return currentState_; }
 
     bool isCalibrated() const { return calibrated_; }

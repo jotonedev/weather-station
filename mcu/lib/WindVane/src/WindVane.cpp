@@ -24,26 +24,6 @@ bool WindVane::ready() {
     return device_.probeReady();
 }
 
-bool WindVane::isConnected() {
-    return device_.isConnected();
-}
-
-bool WindVane::magnetDetected() {
-    return device_.magnetDetected();
-}
-
-bool WindVane::magnetTooStrong() {
-    return device_.magnetTooStrong();
-}
-
-bool WindVane::magnetTooWeak() {
-    return device_.magnetTooWeak();
-}
-
-int WindVane::getLastError() {
-    return device_.lastError();
-}
-
 void WindVane::taskTrampoline(void* arg) {
     auto* self = static_cast<WindVane*>(arg);
     self->taskLoop(self->samplePeriodMs_);
@@ -101,56 +81,14 @@ float WindVane::getRawAngle() {
     return state_.rawAngle();
 }
 
-void WindVane::setCalibrationOffset(float offset) {
+sensors::WindVaneSnapshot WindVane::getSnapshotAndReset() {
     CriticalSection lock(spinlock_);
-    state_.setCalibrationOffset(offset);
-}
-
-float WindVane::getCalibrationOffset() const {
-    CriticalSection lock(spinlock_);
-    return state_.calibrationOffset();
-}
-
-void WindVane::resetStats() {
-    CriticalSection lock(spinlock_);
-    state_.resetStats();
-}
-
-uint8_t WindVane::getLastStatus() {
-    CriticalSection lock(spinlock_);
-    return state_.lastStatus();
-}
-
-uint8_t WindVane::getLastAGC() {
-    CriticalSection lock(spinlock_);
-    return state_.lastAgc();
-}
-
-uint16_t WindVane::getLastMagnitude() {
-    CriticalSection lock(spinlock_);
-    return state_.lastMagnitude();
-}
-
-uint16_t WindVane::getAGCVariance() {
-    CriticalSection lock(spinlock_);
-    return state_.agcVariance();
-}
-
-uint32_t WindVane::getGlitchCount() {
-    CriticalSection lock(spinlock_);
-    return state_.glitchCount();
+    return state_.getSnapshotAndReset();
 }
 
 uint32_t WindVane::getLastHeartbeatMs() {
     CriticalSection lock(spinlock_);
     return state_.lastHeartbeatMs();
-}
-
-float WindVane::readAngle() {
-    if (taskHandle_ == nullptr) {
-        update();
-    }
-    return getAngle();
 }
 
 #endif // ARDUINO

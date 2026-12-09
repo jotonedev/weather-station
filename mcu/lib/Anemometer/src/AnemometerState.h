@@ -18,29 +18,44 @@ struct AnemometerSample {
     uint16_t diagMagnitude = 0;
 };
 
+struct AnemometerSnapshot {
+    bool ready = false;
+    float meanWindSpeed = 0.0f;
+    float gustWindSpeed = 0.0f;
+    uint8_t lastStatus = 0;
+    uint8_t lastAgc = 0;
+    uint16_t agcVariance = 0;
+};
+
 class AnemometerState {
   public:
+    explicit AnemometerState(float speedFactor) : speedFactor_(speedFactor) {}
+
     void reset(uint32_t nowMs);
     void step(const AnemometerSample& sample);
 
     float rpm() const { return filteredRpm_; }
     float windSpeed() const;
-    void setSpeedFactor(float factor) { speedFactor_ = factor; }
-    float speedFactor() const { return speedFactor_; }
-    void resetStats() { diag_.resetStats(); }
+    AnemometerSnapshot getSnapshotAndReset();
 
     bool ready() const { return diag_.sensorReady; }
     bool isStandstill() const { return isStandstill_; }
     uint8_t lastStatus() const { return diag_.lastStatus; }
-    uint8_t lastAgc() const { return diag_.lastAgc; }
     uint16_t lastMagnitude() const { return diag_.lastMagnitude; }
-    uint16_t agcVariance() const { return diag_.agcVariance(); }
     uint32_t glitchCount() const { return glitchCount_; }
     int64_t cumulativeCounts() const { return cumulativeCounts_; }
     uint32_t lastHeartbeatMs() const { return lastHeartbeatMs_; }
 
   private:
+    float meanRpm() const;
+    float meanWindSpeed() const;
+    float gustWindSpeed() const;
+    float windSpeedFromRpm(float rpm) const;
+    void recordIntervalSample(float dtSec, bool updateGust);
+    void resetInterval();
+
     static constexpr size_t kWindowSize = 15;
+    static constexpr uint32_t kMaxStepDtUs = 200000u;
     struct Sample {
         int64_t counts;
         uint32_t timeUs;
@@ -49,8 +64,12 @@ class AnemometerState {
     MagnetDiagnostics diag_;
     uint32_t lastHeartbeatMs_ = 0;
     int32_t lastRawAngle_ = -1;
-    uint32_t lastValidMicros_ = 0;
-    uint32_t lastStepMicros_ = 0;
+    // Timestamp (us) of the last non-glitch sample, used for outlier rejection and dropout timing.
+    uint32_t prevValidSampleUs_ = 0;
+    // Timestamp (us) of the previous step() call (valid or glitch), used for per-step dt.
+    uint32_t prevStepUs_ = 0;
+    // Explicit guard because prevStepUs_ == 0 is a valid timestamp at boot or on wraparound.
+    bool hasPrevStep_ = false;
     int64_t cumulativeCounts_ = 0;
     uint32_t consecutiveGlitches_ = 0;
     bool inDropout_ = false;
@@ -63,8 +82,11 @@ class AnemometerState {
     size_t historyCount_ = 0;
 
     float filteredRpm_ = 0.0f;
-    float speedFactor_ = 0.259f;
-    float windOffset_ = 0.0f;
+    float gustFilteredRpm_ = 0.0f;
+    float peakGustRpm_ = 0.0f;
+    double intervalRpmTimeSum_ = 0.0;
+    double intervalDurationSec_ = 0.0;
+    const float speedFactor_;
     uint32_t glitchCount_ = 0;
 
     static constexpr uint32_t kStandstillHoldMs = 3000u;

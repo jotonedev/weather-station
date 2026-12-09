@@ -61,26 +61,6 @@ bool RainMeter::ready() {
     return device_.probeReady();
 }
 
-bool RainMeter::isConnected() {
-    return device_.isConnected();
-}
-
-bool RainMeter::magnetDetected() {
-    return device_.magnetDetected();
-}
-
-bool RainMeter::magnetTooStrong() {
-    return device_.magnetTooStrong();
-}
-
-bool RainMeter::magnetTooWeak() {
-    return device_.magnetTooWeak();
-}
-
-int RainMeter::getLastError() {
-    return device_.lastError();
-}
-
 void RainMeter::taskTrampoline(void* arg) {
     auto* self = static_cast<RainMeter*>(arg);
     self->taskLoop(self->samplePeriodMs_);
@@ -152,101 +132,14 @@ float RainMeter::getRainfall1h() {
     return logic_.rainfall1h();
 }
 
-float RainMeter::getRainfall24h() {
+sensors::RainMeterSnapshot RainMeter::getSnapshotAndReset() {
     CriticalSection lock(spinlock_);
-    return logic_.rainfall24h();
-}
-
-float RainMeter::getRainRate() {
-    CriticalSection lock(spinlock_);
-    return logic_.rainRate();
-}
-
-RainData RainMeter::getRainData() {
-    CriticalSection lock(spinlock_);
-    return logic_.rainData();
-}
-
-RainMeterState RainMeter::getState() {
-    CriticalSection lock(spinlock_);
-    return logic_.state();
-}
-
-bool RainMeter::isCalibrated() {
-    CriticalSection lock(spinlock_);
-    return logic_.isCalibrated();
-}
-
-bool RainMeter::isJammed() {
-    CriticalSection lock(spinlock_);
-    return logic_.isJammed();
-}
-
-float RainMeter::getCurrentAngleDegrees() {
-    CriticalSection lock(spinlock_);
-    return logic_.currentAngleDegrees();
-}
-
-float RainMeter::getTipTravelDegrees() {
-    CriticalSection lock(spinlock_);
-    return logic_.tipTravelDegrees();
-}
-
-uint8_t RainMeter::getLastStatus() {
-    CriticalSection lock(spinlock_);
-    return logic_.lastStatus();
-}
-
-uint8_t RainMeter::getLastAGC() {
-    CriticalSection lock(spinlock_);
-    return logic_.lastAgc();
-}
-
-uint16_t RainMeter::getLastMagnitude() {
-    CriticalSection lock(spinlock_);
-    return logic_.lastMagnitude();
-}
-
-uint16_t RainMeter::getAGCVariance() {
-    CriticalSection lock(spinlock_);
-    return logic_.agcVariance();
-}
-
-uint32_t RainMeter::getGlitchCount() {
-    CriticalSection lock(spinlock_);
-    return logic_.glitchCount();
+    return logic_.getSnapshotAndReset();
 }
 
 uint32_t RainMeter::getLastHeartbeatMs() {
     CriticalSection lock(spinlock_);
     return logic_.lastHeartbeatMs();
-}
-
-void RainMeter::resetStats() {
-    CriticalSection lock(spinlock_);
-    logic_.resetStats();
-}
-
-void RainMeter::clearCalibration() {
-    {
-        CriticalSection lock(spinlock_);
-        logic_.clearCalibration();
-    }
-
-    Preferences prefs;
-    prefs.begin("rainmeter", false);
-    prefs.putBool("cal", false);
-    prefs.end();
-}
-
-void RainMeter::setMmPerTip(float mm) {
-    CriticalSection lock(spinlock_);
-    logic_.setMmPerTip(mm);
-}
-
-float RainMeter::getMmPerTip() const {
-    CriticalSection lock(spinlock_);
-    return logic_.mmPerTip();
 }
 
 bool RainMeter::loadNvsCalibration(sensors::RainCalibration& out) {

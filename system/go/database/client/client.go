@@ -148,6 +148,7 @@ func (c *Client) initSchema(ctx context.Context) error {
 			node_id            VARCHAR NOT NULL,
 			ts                 TIMESTAMP NOT NULL,
 			wind_speed         FLOAT,
+			wind_gust          FLOAT,
 			wind_angle         FLOAT,
 			raw_wind_speed     FLOAT,
 			raw_wind_angle     FLOAT,
@@ -178,6 +179,11 @@ func (c *Client) initSchema(ctx context.Context) error {
 		if _, err := c.db.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("exec schema statement failed: %w (query: %s)", err, q)
 		}
+	}
+
+	// TODO: Remove once every deployed database has the wind_gust column.
+	if _, err := c.db.ExecContext(ctx, `ALTER TABLE weather ADD COLUMN IF NOT EXISTS wind_gust FLOAT;`); err != nil {
+		return fmt.Errorf("add wind_gust column: %w", err)
 	}
 
 	// Databases created before the health columns lack the composite primary key that
@@ -226,7 +232,7 @@ func (c *Client) initViews(ctx context.Context) error {
 			arg_max(rain_1h, ts) FILTER (WHERE rain_1h IS NOT NULL) AS rainfall_mm,
 			max(rain_rate) AS max_rain_rate,
 			avg(wind_speed) AS avg_wind_speed,
-			max(wind_speed) AS max_wind_speed,
+			max(coalesce(wind_gust, wind_speed)) AS max_wind_speed,
 			fmod(degrees(atan2(avg(sin(radians(wind_angle))), avg(cos(radians(wind_angle))))) + 360.0, 360.0) AS avg_wind_direction,
 			avg(pm1_0) AS avg_pm1_0,
 			avg(pm2_5) AS avg_pm2_5,
@@ -251,7 +257,7 @@ func (c *Client) initViews(ctx context.Context) error {
 				max(pressure) AS max_pressure,
 				max(rain_rate) AS max_rain_rate,
 				avg(wind_speed) AS avg_wind_speed,
-				max(wind_speed) AS max_wind_speed,
+				max(coalesce(wind_gust, wind_speed)) AS max_wind_speed,
 				fmod(degrees(atan2(avg(sin(radians(wind_angle))), avg(cos(radians(wind_angle))))) + 360.0, 360.0) AS avg_wind_direction,
 				avg(pm1_0) AS avg_pm1_0,
 				avg(pm2_5) AS avg_pm2_5,

@@ -100,6 +100,7 @@ type Reading struct {
 	// PM10 particle concentration below 10 micrometres.
 	Pm10          *int32         `protobuf:"varint,15,opt,name=pm10,proto3,oneof" json:"pm10,omitempty"`
 	Status        *ReadingStatus `protobuf:"varint,33,opt,name=status,proto3,enum=weather.database.v1.ReadingStatus,oneof" json:"status,omitempty"`
+	WindGust      *float32       `protobuf:"fixed32,34,opt,name=wind_gust,json=windGust,proto3,oneof" json:"wind_gust,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -246,11 +247,18 @@ func (x *Reading) GetStatus() ReadingStatus {
 	return ReadingStatus_READING_STATUS_UNSPECIFIED
 }
 
+func (x *Reading) GetWindGust() float32 {
+	if x != nil && x.WindGust != nil {
+		return *x.WindGust
+	}
+	return 0
+}
+
 var File_weather_database_v1_reading_proto protoreflect.FileDescriptor
 
 const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"\n" +
-	"!weather/database/v1/reading.proto\x12\x13weather.database.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe6\a\n" +
+	"!weather/database/v1/reading.proto\x12\x13weather.database.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x96\b\n" +
 	"\aReading\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x128\n" +
 	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\"\n" +
@@ -271,7 +279,8 @@ const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"R\x03pm1\x88\x01\x01\x12\x17\n" +
 	"\x04pm25\x18\x0e \x01(\x05H\vR\x04pm25\x88\x01\x01\x12\x17\n" +
 	"\x04pm10\x18\x0f \x01(\x05H\fR\x04pm10\x88\x01\x01\x12?\n" +
-	"\x06status\x18! \x01(\x0e2\".weather.database.v1.ReadingStatusH\rR\x06status\x88\x01\x01B\r\n" +
+	"\x06status\x18! \x01(\x0e2\".weather.database.v1.ReadingStatusH\rR\x06status\x88\x01\x01\x12 \n" +
+	"\twind_gust\x18\" \x01(\x02H\x0eR\bwindGust\x88\x01\x01B\r\n" +
 	"\v_wind_speedB\r\n" +
 	"\v_wind_angleB\x11\n" +
 	"\x0f_raw_wind_speedB\x11\n" +
@@ -287,7 +296,9 @@ const file_weather_database_v1_reading_proto_rawDesc = "" +
 	"\x04_pm1B\a\n" +
 	"\x05_pm25B\a\n" +
 	"\x05_pm10B\t\n" +
-	"\a_statusJ\x04\b\x10\x10!R\fanemo_statusR\tanemo_agcR\x12anemo_agc_varianceR\vvane_statusR\bvane_agcR\x11vane_agc_varianceR\vrain_statusR\brain_agcR\x11rain_agc_varianceR\fhealth_flagsR\freset_reasonR\n" +
+	"\a_statusB\f\n" +
+	"\n" +
+	"_wind_gustJ\x04\b\x10\x10!R\fanemo_statusR\tanemo_agcR\x12anemo_agc_varianceR\vvane_statusR\bvane_agcR\x11vane_agc_varianceR\vrain_statusR\brain_agcR\x11rain_agc_varianceR\fhealth_flagsR\freset_reasonR\n" +
 	"boot_countR\back_rssiR\aack_lqiR\arx_rssiR\x06rx_lqiR\x0ebuffer_dropped*\x81\x01\n" +
 	"\rReadingStatus\x12\x1e\n" +
 	"\x1aREADING_STATUS_UNSPECIFIED\x10\x00\x12\x17\n" +

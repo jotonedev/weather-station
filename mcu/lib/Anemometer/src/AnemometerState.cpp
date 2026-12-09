@@ -9,8 +9,9 @@ void AnemometerState::reset(uint32_t nowMs) {
     diag_.reset();
     lastHeartbeatMs_ = nowMs;
     lastRawAngle_ = -1;
-    lastValidMicros_ = 0;
-    lastStepMicros_ = 0;
+    prevValidSampleUs_ = 0;
+    prevStepUs_ = 0;
+    hasPrevStep_ = false;
     cumulativeCounts_ = 0;
     consecutiveGlitches_ = 0;
     inDropout_ = false;
@@ -20,6 +21,10 @@ void AnemometerState::reset(uint32_t nowMs) {
     historyIdx_ = 0;
     historyCount_ = 0;
     filteredRpm_ = 0.0f;
+    gustFilteredRpm_ = 0.0f;
+    peakGustRpm_ = 0.0f;
+    intervalRpmTimeSum_ = 0.0;
+    intervalDurationSec_ = 0.0;
     glitchCount_ = 0;
     standstillTracking_ = false;
     standstillSinceMs_ = 0;
@@ -35,6 +40,11 @@ void AnemometerState::step(const AnemometerSample& sample) {
     }
 
     lastHeartbeatMs_ = sample.nowMs;
+    float stepDtSec = 0.010f;
+    if (hasPrevStep_) {
+        const uint32_t stepDtUs = std::min<uint32_t>(sample.nowUs - prevStepUs_, kMaxStepDtUs);
+        stepDtSec = static_cast<float>(stepDtUs) * 1e-6f;
+    }
     bool isGlitch = !sample.i2cOk || !diag_.sensorReady;
     int32_t delta = 0;
 
@@ -47,7 +57,8 @@ void AnemometerState::step(const AnemometerSample& sample) {
             delta += 4096;
         }
 
-        const uint32_t dtUs = (lastValidMicros_ > 0) ? (sample.nowUs - lastValidMicros_) : 10000u;
+        const uint32_t dtUs =
+            (prevValidSampleUs_ > 0) ? (sample.nowUs - prevValidSampleUs_) : 10000u;
         const float dtSec = static_cast<float>(dtUs) * 1e-6f;
         const float expectedStep = (filteredRpm_ * 4096.0f / 60.0f) * dtSec;
         const float stepDiff = std::abs(static_cast<float>(std::abs(delta)) - expectedStep);
@@ -67,12 +78,12 @@ void AnemometerState::step(const AnemometerSample& sample) {
             inDropout_ = true;
             dropoutExpired_ = false;
             dropoutStartMicros_ =
-                (lastValidMicros_ > 0) ? lastValidMicros_ : (sample.nowUs - 10000u);
+                (prevValidSampleUs_ > 0) ? prevValidSampleUs_ : (sample.nowUs - 10000u);
         }
 
         const uint32_t elapsedGapUs = sample.nowUs - dropoutStartMicros_;
-        uint32_t coastDtUs = (lastStepMicros_ > 0) ? (sample.nowUs - lastStepMicros_) : 10000u;
-        coastDtUs = std::min<uint32_t>(coastDtUs, 200000u);
+        uint32_t coastDtUs = hasPrevStep_ ? (sample.nowUs - prevStepUs_) : 10000u;
+        coastDtUs = std::min<uint32_t>(coastDtUs, kMaxStepDtUs);
         const float coastDtSec = static_cast<float>(coastDtUs) * 1e-6f;
 
         // Inertial coasting: bridge blind spots up to 1.5 seconds (down to 10 RPM).
@@ -99,7 +110,9 @@ void AnemometerState::step(const AnemometerSample& sample) {
         }
         standstillTracking_ = false;
         isStandstill_ = false;
-        lastStepMicros_ = sample.nowUs;
+        recordIntervalSample(stepDtSec, false);
+        prevStepUs_ = sample.nowUs;
+        hasPrevStep_ = true;
         return;
     }
 
@@ -110,14 +123,16 @@ void AnemometerState::step(const AnemometerSample& sample) {
         inDropout_ = false;
         dropoutExpired_ = false;
         lastRawAngle_ = angle;
-        lastValidMicros_ = sample.nowUs;
+        prevValidSampleUs_ = sample.nowUs;
         standstillTracking_ = false;
         isStandstill_ = false;
-        lastStepMicros_ = sample.nowUs;
+        recordIntervalSample(stepDtSec, false);
+        prevStepUs_ = sample.nowUs;
+        hasPrevStep_ = true;
         return;
     }
 
-    lastValidMicros_ = sample.nowUs;
+    prevValidSampleUs_ = sample.nowUs;
 
     if (lastRawAngle_ < 0) {
         lastRawAngle_ = angle;
@@ -127,7 +142,8 @@ void AnemometerState::step(const AnemometerSample& sample) {
         history_[0] = {.counts = cumulativeCounts_, .timeUs = sample.nowUs};
         standstillTracking_ = false;
         isStandstill_ = false;
-        lastStepMicros_ = sample.nowUs;
+        prevStepUs_ = sample.nowUs;
+        hasPrevStep_ = true;
         return;
     }
 
@@ -179,14 +195,72 @@ void AnemometerState::step(const AnemometerSample& sample) {
         standstillTracking_ = false;
         isStandstill_ = false;
     }
-    lastStepMicros_ = sample.nowUs;
+    recordIntervalSample(stepDtSec, true);
+    prevStepUs_ = sample.nowUs;
+    hasPrevStep_ = true;
+}
+
+void AnemometerState::recordIntervalSample(float dtSec, bool updateGust) {
+    if (updateGust) {
+        // 0.5 s time constant smooths single-sample jitter while capturing 1-3 s gusts.
+        constexpr float kGustTauSec = 0.5f;
+        const float gustAlpha = dtSec / (kGustTauSec + dtSec);
+        gustFilteredRpm_ += gustAlpha * (filteredRpm_ - gustFilteredRpm_);
+        if (filteredRpm_ == 0.0f && gustFilteredRpm_ < 0.1f) {
+            gustFilteredRpm_ = 0.0f;
+        }
+        peakGustRpm_ = std::max(gustFilteredRpm_, peakGustRpm_);
+    }
+    if (hasPrevStep_) {
+        intervalRpmTimeSum_ += static_cast<double>(filteredRpm_) * static_cast<double>(dtSec);
+        intervalDurationSec_ += static_cast<double>(dtSec);
+    }
+}
+
+void AnemometerState::resetInterval() {
+    diag_.resetStats();
+    peakGustRpm_ = 0.0f;
+    intervalRpmTimeSum_ = 0.0;
+    intervalDurationSec_ = 0.0;
+}
+
+AnemometerSnapshot AnemometerState::getSnapshotAndReset() {
+    const AnemometerSnapshot snap = {
+        .ready = diag_.sensorReady,
+        .meanWindSpeed = meanWindSpeed(),
+        .gustWindSpeed = gustWindSpeed(),
+        .lastStatus = diag_.lastStatus,
+        .lastAgc = diag_.lastAgc,
+        .agcVariance = diag_.agcVariance(),
+    };
+    resetInterval();
+    return snap;
+}
+
+float AnemometerState::meanRpm() const {
+    if (intervalDurationSec_ > 0.0) {
+        return static_cast<float>(intervalRpmTimeSum_ / intervalDurationSec_);
+    }
+    return filteredRpm_;
+}
+
+float AnemometerState::windSpeedFromRpm(float rpm) const {
+    if (rpm <= 0.0f) {
+        return 0.0f;
+    }
+    return rpm * speedFactor_;
 }
 
 float AnemometerState::windSpeed() const {
-    if (filteredRpm_ <= 0.0f) {
-        return 0.0f;
-    }
-    return (filteredRpm_ * speedFactor_) + windOffset_;
+    return windSpeedFromRpm(filteredRpm_);
+}
+
+float AnemometerState::meanWindSpeed() const {
+    return windSpeedFromRpm(meanRpm());
+}
+
+float AnemometerState::gustWindSpeed() const {
+    return windSpeedFromRpm(peakGustRpm_);
 }
 
 } // namespace sensors

@@ -110,6 +110,7 @@ func validateReading(reading *Reading) error {
 		{"humidity", reading.Humidity, 0, 100},
 		{"pressure", reading.Pressure, 300, 1200},
 		{"wind_speed", reading.WindSpeed, 0, 150},
+		{"wind_gust", reading.WindGust, 0, 150},
 		{"raw_wind_speed", reading.RawWindSpeed, 0, 150},
 		{"wind_angle", reading.WindAngle, 0, 360},
 		{"raw_wind_angle", reading.RawWindAngle, 0, 360},

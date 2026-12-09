@@ -17,25 +17,27 @@ struct WindVaneSample {
     uint32_t samplePeriodMs = 1000;
 };
 
+struct WindVaneSnapshot {
+    bool ready = false;
+    float angle = 0.0f;
+    uint8_t lastStatus = 0;
+    uint8_t lastAgc = 0;
+    uint16_t agcVariance = 0;
+};
+
 class WindVaneState {
   public:
-    explicit WindVaneState(float calibrationOffset = 0.0f)
-        : calibrationOffset_(calibrationOffset) {}
+    explicit WindVaneState(float calibrationOffset) : calibrationOffset_(calibrationOffset) {}
 
     void reset(uint32_t nowMs);
     void step(const WindVaneSample& sample);
 
     void setCalibrationOffset(float offset);
-    void resetStats() { diag_.resetStats(); }
+    WindVaneSnapshot getSnapshotAndReset();
 
     bool ready() const { return diag_.sensorReady; }
     float angle() const { return currentAngle_; }
     float rawAngle() const { return rawAngleDegrees_; }
-    float calibrationOffset() const { return calibrationOffset_; }
-    uint8_t lastStatus() const { return diag_.lastStatus; }
-    uint8_t lastAgc() const { return diag_.lastAgc; }
-    uint16_t lastMagnitude() const { return diag_.lastMagnitude; }
-    uint16_t agcVariance() const { return diag_.agcVariance(); }
     uint32_t glitchCount() const { return glitchCount_; }
     uint32_t lastHeartbeatMs() const { return lastHeartbeatMs_; }
 

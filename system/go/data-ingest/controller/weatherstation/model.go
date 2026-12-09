@@ -10,6 +10,7 @@ type Reading struct {
 	NodeID           string    `json:"node_id"`
 	Timestamp        time.Time `json:"timestamp"`
 	WindSpeed        *float32  `json:"wind_speed,omitempty"`
+	WindGust         *float32  `json:"wind_gust,omitempty"`
 	WindAngle        *float32  `json:"wind_angle,omitempty"`
 	RawWindSpeed     *float32  `json:"raw_wind_speed,omitempty"`
 	RawWindAngle     *float32  `json:"raw_wind_angle,omitempty"`

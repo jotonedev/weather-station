@@ -397,6 +397,12 @@
             "description": "Calibrated wind speed in meters per second",
             "example": 4.8
           },
+          "wind_gust": {
+            "type": "number",
+            "format": "float",
+            "description": "Peak wind gust speed in meters per second",
+            "example": 8.4
+          },
           "wind_angle": {
             "type": "number",
             "format": "float",

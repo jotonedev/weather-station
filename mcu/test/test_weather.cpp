@@ -58,10 +58,11 @@ TEST(Weather, EncodeClampsToRange) {
 
 TEST(Weather, PackAndUnpackRoundTrip) {
     static_assert(sizeof(WeatherData) == weather::kMaxWirePayload,
-                  "WeatherData should use the full 40-byte wire payload");
+                  "WeatherData should use the full 42-byte wire payload");
 
     WeatherData data = {};
     data.windData.windSpeed = weather::encodeWindSpeed(3.25f);
+    data.windData.windGust = weather::encodeWindSpeed(7.50f);
     data.windData.windAngle = weather::encodeWindAngle(90.5f);
     data.airData.temperature = weather::encodeTemperature(18.4f);
     data.airData.humidity = weather::encodeHumidity(61.0f);
@@ -79,6 +80,7 @@ TEST(Weather, PackAndUnpackRoundTrip) {
     WeatherData out = {};
     ASSERT_TRUE(weather::unpackWeatherData(wire, sizeof(WeatherData), out));
     EXPECT_EQ(out.windData.windSpeed, data.windData.windSpeed);
+    EXPECT_EQ(out.windData.windGust, data.windData.windGust);
     EXPECT_EQ(out.windData.windAngle, data.windData.windAngle);
     EXPECT_EQ(out.airData.temperature, data.airData.temperature);
     EXPECT_EQ(out.rainData.rainfall_1h, data.rainData.rainfall_1h);

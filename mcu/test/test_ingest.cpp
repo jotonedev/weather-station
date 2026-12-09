@@ -11,6 +11,7 @@ namespace {
 WeatherData sentinelReading() {
     WeatherData data = {};
     data.windData.windSpeed = weather::kInvalidUint16;
+    data.windData.windGust = weather::kInvalidUint16;
     data.windData.windAngle = weather::kInvalidUint16;
     data.windData.anemometerMagnetStatus.status = weather::kInvalidMagnetStatus;
     data.windData.windVaneMagnetStatus.status = weather::kInvalidMagnetStatus;
@@ -134,6 +135,7 @@ TEST(Ingest, SanitizeNodeIdEdgeCases) {
 TEST(Ingest, SinglePayloadFullFields) {
     WeatherData data = {};
     data.windData.windSpeed = weather::encodeWindSpeed(4.8f);
+    data.windData.windGust = weather::encodeWindSpeed(8.4f);
     data.windData.windAngle = weather::encodeWindAngle(180.0f);
     data.windData.anemometerMagnetStatus.status = 32;
     data.windData.anemometerMagnetStatus.agc = 128;
@@ -158,16 +160,17 @@ TEST(Ingest, SinglePayloadFullFields) {
     char payload[1024];
     int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload));
     ASSERT_GT(len, 0);
-    EXPECT_STREQ(payload, "{\"node_id\":\"weather-mast\",\"timestamp\":\"2023-11-14T22:13:20Z\","
-                          "\"wind_speed\":4.8,\"wind_angle\":180,\"anemo_status\":32,"
-                          "\"anemo_agc\":128,\"anemo_agc_variance\":2,\"temperature\":21.5,"
-                          "\"humidity\":55.2,\"pressure\":1013.5,\"rain_1h\":0.25,"
-                          "\"rain_24h\":3.21,\"rain_rate\":12,\"rain_status\":32,\"rain_agc\":130,"
-                          "\"rain_agc_variance\":0,\"pm1_0\":8,\"pm2_5\":14,\"pm10_0\":22,"
-                          "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
-                          "\"reset_reason\":0,\"boot_count\":0,"
-                          "\"rx_rssi\":-67,\"rx_lqi\":81,\"buffer_dropped\":0}");
+    EXPECT_STREQ(payload,
+                 "{\"node_id\":\"weather-mast\",\"timestamp\":\"2023-11-14T22:13:20Z\","
+                 "\"wind_speed\":4.8,\"wind_gust\":8.4,\"wind_angle\":180,\"anemo_status\":32,"
+                 "\"anemo_agc\":128,\"anemo_agc_variance\":2,\"temperature\":21.5,"
+                 "\"humidity\":55.2,\"pressure\":1013.5,\"rain_1h\":0.25,"
+                 "\"rain_24h\":3.21,\"rain_rate\":12,\"rain_status\":32,\"rain_agc\":130,"
+                 "\"rain_agc_variance\":0,\"pm1_0\":8,\"pm2_5\":14,\"pm10_0\":22,"
+                 "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                 "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                 "\"reset_reason\":0,\"boot_count\":0,"
+                 "\"rx_rssi\":-67,\"rx_lqi\":81,\"buffer_dropped\":0}");
 }
 
 TEST(Ingest, SinglePayloadOmitsAbsentSensorFieldsAndTimestampWhenNoEpoch) {

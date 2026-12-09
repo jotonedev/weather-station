@@ -47,4 +47,5 @@ message Reading {
       "ack_rssi", "ack_lqi", "rx_rssi", "rx_lqi", "buffer_dropped";
 
   optional ReadingStatus status = 33;
+  optional float wind_gust = 34;
 }

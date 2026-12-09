@@ -12,9 +12,8 @@ constexpr uint8_t kMagnetOk = 0x20;
 } // namespace
 
 TEST(Sensors, AnemometerSteadyRotationAndWraparound) {
-    sensors::AnemometerState state;
+    sensors::AnemometerState state(0.1f);
     state.reset(100);
-    state.setSpeedFactor(0.1f);
 
     uint32_t nowMs = 100;
     uint32_t nowUs = 100000;
@@ -83,7 +82,7 @@ TEST(Sensors, AnemometerSteadyRotationAndWraparound) {
 }
 
 TEST(Sensors, AnemometerOutlierCoastingRecoveryAndDecay) {
-    sensors::AnemometerState state;
+    sensors::AnemometerState state(0.1f);
     state.reset(100);
 
     uint32_t nowMs = 100;
@@ -149,7 +148,7 @@ TEST(Sensors, AnemometerOutlierCoastingRecoveryAndDecay) {
 }
 
 TEST(Sensors, AnemometerStandstillDetectionAndInstantWake) {
-    sensors::AnemometerState state;
+    sensors::AnemometerState state(0.1f);
     state.reset(0);
     EXPECT_FALSE(state.isStandstill());
 
@@ -245,7 +244,7 @@ TEST(Sensors, AnemometerStandstillDetectionAndInstantWake) {
 }
 
 TEST(Sensors, AnemometerStormSpeedStandstillGustActualDtCoastAndImmediateRecovery) {
-    sensors::AnemometerState state;
+    sensors::AnemometerState state(0.1f);
     state.reset(0);
 
     // Storm wind: ramp up and hold ~1400 RPM (~955 counts per 10 ms) without glitching.
@@ -331,4 +330,68 @@ TEST(Sensors, AnemometerStormSpeedStandstillGustActualDtCoastAndImmediateRecover
     state.step(wakeGust);
     EXPECT_EQ(state.glitchCount(), 0u);
     EXPECT_EQ(state.cumulativeCounts(), 600);
+}
+
+TEST(Sensors, AnemometerIntervalMeanGustAndSnapshotReset) {
+    sensors::AnemometerState state(0.1f);
+    state.reset(0);
+
+    uint32_t nowMs = 0;
+    uint32_t nowUs = 0;
+    uint16_t raw = 0;
+
+    // 2 seconds of 146.48 RPM burst (+100 counts per 10 ms), followed by 4 seconds of calm.
+    for (int i = 0; i < 200; ++i) {
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        s.hasDiag = (i == 0);
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 85;
+        state.step(s);
+        nowMs += 10;
+        nowUs += 10000;
+        raw = static_cast<uint16_t>((raw + 100u) & 0x0FFFu);
+    }
+
+    const float burstSpeed = state.windSpeed();
+    ASSERT_GT(burstSpeed, 13.0f);
+
+    // Calm for 4 seconds: instantaneous windSpeed() decays to 0, but interval gust & mean remain.
+    for (int i = 0; i < 400; ++i) {
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        state.step(s);
+        nowMs += 10;
+        nowUs += 10000;
+    }
+
+    EXPECT_FLOAT_EQ(state.windSpeed(), 0.0f);
+    const sensors::AnemometerSnapshot snap = state.getSnapshotAndReset();
+    EXPECT_TRUE(snap.ready);
+    EXPECT_GT(snap.gustWindSpeed, 12.0f);
+    EXPECT_GT(snap.meanWindSpeed, 3.0f);
+    EXPECT_LT(snap.meanWindSpeed, snap.gustWindSpeed);
+    EXPECT_EQ(snap.lastStatus, kMagnetOk);
+    EXPECT_EQ(snap.lastAgc, 85u);
+
+    // After snapshotAndReset(), a calm interval reports 0 mean and 0 gust.
+    for (int i = 0; i < 10; ++i) {
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        state.step(s);
+        nowMs += 10;
+        nowUs += 10000;
+    }
+    const sensors::AnemometerSnapshot calmSnap = state.getSnapshotAndReset();
+    EXPECT_FLOAT_EQ(calmSnap.meanWindSpeed, 0.0f);
+    EXPECT_FLOAT_EQ(calmSnap.gustWindSpeed, 0.0f);
 }

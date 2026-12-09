@@ -26,14 +26,14 @@ func TestExtractValues(t *testing.T) {
 		{
 			name:       "full reading",
 			reading:    Reading{NodeID: "n1", Timestamp: timestamp, Temperature: &temperature, PM2_5: &pm2_5},
-			wantLen:    16,
+			wantLen:    17,
 			wantFirst:  "n1",
 			wantSecond: timestamp,
 		},
 		{
 			name:    "node id and timestamp present",
 			reading: Reading{NodeID: "n1", Timestamp: timestamp},
-			wantLen: 16,
+			wantLen: 17,
 		},
 	}
 
@@ -58,19 +58,19 @@ func TestExtractValuesNullAndPresentColumns(t *testing.T) {
 	reading := Reading{NodeID: "n2", Timestamp: time.Now(), Temperature: &temperature}
 
 	values := extractValues(reading)
-	if values[6] == nil {
+	if values[7] == nil {
 		t.Errorf("temperature column should not be nil")
 	}
-	if value, ok := values[6].(float32); !ok || value != temperature {
-		t.Errorf("temperature = %v, want %v", values[6], temperature)
+	if value, ok := values[7].(float32); !ok || value != temperature {
+		t.Errorf("temperature = %v, want %v", values[7], temperature)
 	}
-	for _, columnIndex := range []int{2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14} {
+	for _, columnIndex := range []int{2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15} {
 		if values[columnIndex] != nil {
 			t.Errorf("index %d should be nil (absent field), got %v", columnIndex, values[columnIndex])
 		}
 	}
-	if values[15] != nil {
-		t.Errorf("index 15 (status) should be nil (absent field), got %v", values[15])
+	if values[16] != nil {
+		t.Errorf("index 16 (status) should be nil (absent field), got %v", values[16])
 	}
 }
 
@@ -96,6 +96,7 @@ func TestStoreAndGetReadingHealthFields(t *testing.T) {
 	repo := New(client, zap.NewNop())
 	timestamp := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 	temperature := float32(21.5)
+	windGust := float32(7.8)
 	rawWindSpeed := float32(4.2)
 	status := "degraded"
 
@@ -104,6 +105,7 @@ func TestStoreAndGetReadingHealthFields(t *testing.T) {
 			NodeID:       "n1",
 			Timestamp:    timestamp,
 			Temperature:  &temperature,
+			WindGust:     &windGust,
 			RawWindSpeed: &rawWindSpeed,
 			Status:       &status,
 		},
@@ -123,6 +125,9 @@ func TestStoreAndGetReadingHealthFields(t *testing.T) {
 		t.Fatalf("GetReadings() length = %d, want 1", len(readings))
 	}
 	got := readings[0]
+	if got.WindGust == nil || *got.WindGust != windGust {
+		t.Fatalf("WindGust = %v, want %v", got.WindGust, windGust)
+	}
 	if got.RawWindSpeed == nil || *got.RawWindSpeed != rawWindSpeed {
 		t.Fatalf("RawWindSpeed = %v, want %v", got.RawWindSpeed, rawWindSpeed)
 	}

@@ -27,6 +27,7 @@ func readingToPB(reading Reading) *protodatabasev1.Reading {
 		NodeId:       reading.NodeID,
 		Timestamp:    pb.Time(reading.Timestamp),
 		WindSpeed:    reading.WindSpeed,
+		WindGust:     reading.WindGust,
 		WindAngle:    reading.WindAngle,
 		RawWindSpeed: reading.RawWindSpeed,
 		RawWindAngle: reading.RawWindAngle,

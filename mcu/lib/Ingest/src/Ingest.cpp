@@ -116,6 +116,9 @@ bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const
     if (wind.windSpeed != weather::kInvalidUint16) {
         appendFloat(writer, first, "wind_speed", weather::decodeWindSpeed(wind.windSpeed));
     }
+    if (wind.windGust != weather::kInvalidUint16) {
+        appendFloat(writer, first, "wind_gust", weather::decodeWindSpeed(wind.windGust));
+    }
     if (wind.windAngle != weather::kInvalidUint16) {
         appendFloat(writer, first, "wind_angle", weather::decodeWindAngle(wind.windAngle));
     }

@@ -35,8 +35,8 @@ Adafruit_AHTX0 aht;
 Adafruit_BMP085 bmpSensor;
 Pms7003Driver pms(Serial2);
 
-Anemometer anemometer(Wire);
-RainMeter rainMeter(Wire1);
+Anemometer anemometer(Wire, ANEMOMETER_SPEED_FACTOR);
+RainMeter rainMeter(Wire1, RAIN_METER_CALIBRATION_MM_PER_TIP);
 SoftTwoWire softWireWindVane(WIND_VANE_SDA_PIN, WIND_VANE_SCL_PIN);
 WindVane windVane(softWireWindVane, WIND_VANE_CALIBRATION_OFFSET);
 
@@ -57,7 +57,7 @@ void IRAM_ATTR onRadioPacketIsr() {
 
 void reinitRadio() {
     arq.setPacketInterruptCallback(onRadioPacketIsr);
-    ARQ::Status radioStatus = arq.initializeCC1101();
+    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
     txLink.noteRadioResync();
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio re-init failed, status %d\n", radioStatus);
@@ -101,7 +101,6 @@ void setup() {
 
     anemometer.setBusMutex(wireMutex);
     anemometer.initialize();
-    anemometer.setSpeedFactor(ANEMOMETER_SPEED_FACTOR);
     windVane.initialize();
     rainMeter.initialize();
 
@@ -114,7 +113,7 @@ void setup() {
     // Single-transmitter 433 MHz link; default CCA threshold trips on board/ambient noise.
     arq.enableCca(false);
 
-    ARQ::Status radioStatus = arq.initializeCC1101();
+    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio init failed, status %d\n", radioStatus);
         nodeWatchdog().storeLastError("radio_init");

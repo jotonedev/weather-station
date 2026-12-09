@@ -64,6 +64,7 @@ func TestReadingToPB(t *testing.T) {
 				NodeID:           "node-1",
 				Timestamp:        testTime,
 				WindSpeed:        float32Ptr(3.2),
+				WindGust:         float32Ptr(6.4),
 				WindAngle:        float32Ptr(180.5),
 				RawWindSpeed:     float32Ptr(3.4),
 				RawWindAngle:     float32Ptr(181.0),
@@ -102,6 +103,7 @@ func TestReadingToPB(t *testing.T) {
 					t.Fatalf("Timestamp = %v, want %v", pbReading.Timestamp, testTime)
 				}
 				assertPBFloat32Ptr(t, "WindSpeed", pbReading.WindSpeed, 3.2)
+				assertPBFloat32Ptr(t, "WindGust", pbReading.WindGust, 6.4)
 				assertPBFloat32Ptr(t, "WindAngle", pbReading.WindAngle, 180.5)
 				assertPBFloat32Ptr(t, "RawWindSpeed", pbReading.RawWindSpeed, 3.4)
 				assertPBFloat32Ptr(t, "RawWindAngle", pbReading.RawWindAngle, 181.0)
