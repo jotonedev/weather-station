@@ -14,3 +14,8 @@ system/go/**/mocks/doc.go linguist-generated=false
 go.sum linguist-generated=true
 go.work.sum linguist-generated=true
 uv.lock linguist-generated=true
+
+# 3D model binaries (Git LFS)
+*.3mf filter=lfs diff=lfs merge=lfs -text
+*.f3d filter=lfs diff=lfs merge=lfs -text
+*.f3z filter=lfs diff=lfs merge=lfs -text

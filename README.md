@@ -11,7 +11,7 @@ My weather station is powered directly with 220 V, so no solar panel is used in 
 
 ## Structure
 
-- [`3dmodels/`](3dmodels/) contains CAD files and STLs for the Stevenson screen air box, anemometer and wind vane assembly and tipping-bucket rain gauge
+- [`3dmodels/`](3dmodels/) contains 3MF models for the Stevenson screen air box, anemometer and wind vane assembly and tipping-bucket rain gauge
 - [`mcu/`](mcu/) contains PlatformIO firmware for the sensor mast control node and the indoor base station
 - [`system/`](system/) contains the Go and Python microservices, protobuf contracts and Docker Compose and Helm deployments
 

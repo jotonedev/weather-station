@@ -1,6 +1,6 @@
 # 3D Models
 
-Printed enclosures and mechanical parts for the weather station sensors. Each subfolder provides the individual meshes in `stl/`, a pre-arranged `.3mf` project and the Fusion 360 file (`.f3d` or `.f3z`) to inspect how the parts fit together. 
+Printed enclosures and mechanical parts for the weather station sensors. Each subfolder provides a pre-arranged `.3mf` project tracked with Git LFS.
 Build photos are in [`../pictures/`](../pictures/).
 
 ## Assembly notes
