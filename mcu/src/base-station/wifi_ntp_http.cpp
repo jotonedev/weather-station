@@ -9,6 +9,7 @@
 #include <freertos/task.h>
 #include <time.h>
 
+#include "ca_cert.h"
 #include "config.h"
 #include "rtc_outbox.h"
 
@@ -122,12 +123,16 @@ int postToIngest(const char* url, const char* body, volatile uint32_t& heartbeat
     HTTPClient http;
     http.setTimeout(HTTP_TIMEOUT_MS);
 #if INGEST_HTTPS
-    // Certificate verification is disabled (setInsecure()); pin a root CA/cert for production.
-    secureClient.setInsecure();
-    http.begin(secureClient, url);
+    secureClient.setCACert(kIngestRootCaPem);
+    bool const began = http.begin(secureClient, url);
 #else
-    http.begin(url);
+    bool const began = http.begin(url);
 #endif
+    if (!began) {
+        http.end();
+        heartbeatMs = millis();
+        return -1;
+    }
     if (std::strlen(INGEST_AUTH_USER) > 0) {
         http.setAuthorization(INGEST_AUTH_USER, INGEST_AUTH_PASSWORD);
     }

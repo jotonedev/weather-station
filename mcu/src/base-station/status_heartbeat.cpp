@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <atomic>
 #include <cstdio>
+#include <ctime>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -37,6 +38,10 @@ void statusHeartbeatTask(void* param) {
     while (true) {
         heartbeatMs = millis();
         if (WiFi.status() != WL_CONNECTED) {
+            delayWithHeartbeat(heartbeatMs, WIFI_RECONNECT_DELAY_MS);
+            continue;
+        }
+        if (INGEST_HTTPS && time(nullptr) < kClockSyncedEpoch) {
             delayWithHeartbeat(heartbeatMs, WIFI_RECONNECT_DELAY_MS);
             continue;
         }
