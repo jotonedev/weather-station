@@ -109,3 +109,5 @@ sdkconfig.*
 !**/go.mod
 
 compile_commands.json
+src/base-station/secrets.h
+src/base-station/ca_cert.h

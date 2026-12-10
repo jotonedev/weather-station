@@ -1,36 +1,47 @@
 #ifndef BASE_CONFIG_H
 #define BASE_CONFIG_H
 
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
 // =============================================================================
 // Networking
 // =============================================================================
 
-// WiFi credentials. Set these before flashing the base station.
+// WiFi credentials. Override in gitignored src/base-station/secrets.h before flashing.
+#ifndef WIFI_SSID
 #define WIFI_SSID "your-ssid"
+#endif
+#ifndef WIFI_PASSWORD
 #define WIFI_PASSWORD "your-password"
+#endif
 
 // Base ingest host. Both the readings endpoint and the status heartbeat
-// live on this host and port. Use http for a LAN deployment, https for the
-// field.
-#define INGEST_BASE_URL "http://127.0.0.1:8081"
-// #define INGEST_BASE_URL "https://ingest.example.com"
+// live on this host and port. Use http for a local dev server, https for the
+// cluster ingress endpoint.
+#define INGEST_BASE_URL "https://ingest.example.com"
+// #define INGEST_BASE_URL "http://127.0.0.1:8081"
 
-// Ingest endpoint. INGEST_HTTPS 1 enables TLS with certificate verification
-// disabled (WiFiClientSecure::setInsecure()) until a root CA/certificate is
-// pinned.
+// Ingest endpoint. INGEST_HTTPS 1 enables TLS verified against the pinned
+// Root CA in ca_cert.h.
 #define INGEST_URL INGEST_BASE_URL "/readings"
 
-// Scheme of the ingest URL. 1 enables TLS (currently with setInsecure(), no
-// cert verification), 0 uses plain http. Keep it consistent with the scheme
-// in INGEST_BASE_URL.
-#define INGEST_HTTPS 0
+// Scheme of the ingest URL. 1 enables TLS (verified against ca_cert.h), 0 uses
+// plain http. Keep it consistent with the scheme in INGEST_BASE_URL.
+#define INGEST_HTTPS 1
 
 // Heartbeat endpoint reporting base-station health counters.
 #define STATUS_URL INGEST_BASE_URL "/status"
 
-// HTTP Basic Auth credentials for the ingest endpoint. Set before flashing.
+// HTTP Basic Auth credentials for the ingest endpoint. Override in gitignored
+// src/base-station/secrets.h before flashing.
+#ifndef INGEST_AUTH_USER
 #define INGEST_AUTH_USER "node"
+#endif
+#ifndef INGEST_AUTH_PASSWORD
 #define INGEST_AUTH_PASSWORD "changeme"
+#endif
 
 // Node id reported to the ingest service.
 #define NODE_ID "weather-mast"
