@@ -3,7 +3,10 @@ package weatherdata
 import (
 	"context"
 	"math"
+	"os"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"go.uber.org/fx"
@@ -18,8 +21,9 @@ import (
 
 // Controller retrieves weather data from the database gateway.
 type Controller struct {
-	log *zap.Logger
-	db  *database.Gateway
+	log           *zap.Logger
+	db            *database.Gateway
+	defaultNodeID string
 }
 
 // ControllerParams defines dependencies for Controller.
@@ -33,8 +37,9 @@ type ControllerParams struct {
 // New creates a new weatherdata Controller instance.
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log: params.Logger,
-		db:  params.Database,
+		log:           params.Logger,
+		db:            params.Database,
+		defaultNodeID: strings.TrimSpace(os.Getenv("DEFAULT_NODE_ID")),
 	}, nil
 }
 
@@ -119,7 +124,11 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 	// The default node must be resolved before the coordinate lookup so a
 	// plain "/" visit keeps the sun widget and night styling enabled.
 	if selectedNodeID == "" && len(availableNodeIDs) > 0 {
-		selectedNodeID = availableNodeIDs[0]
+		if c.defaultNodeID != "" && slices.Contains(availableNodeIDs, c.defaultNodeID) {
+			selectedNodeID = c.defaultNodeID
+		} else {
+			selectedNodeID = availableNodeIDs[0]
+		}
 	}
 
 	var selectedLat, selectedLon float64

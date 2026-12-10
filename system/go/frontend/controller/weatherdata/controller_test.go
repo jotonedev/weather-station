@@ -731,3 +731,85 @@ func TestGetDashboardData(t *testing.T) {
 		})
 	}
 }
+
+func TestGetDashboardDataDefaultNodeEnv(t *testing.T) {
+	testCases := []struct {
+		name           string
+		envDefaultNode string
+		wantNodeID     string
+	}{
+		{
+			name:           "selects configured DEFAULT_NODE_ID when registered",
+			envDefaultNode: "weather-mast",
+			wantNodeID:     "weather-mast",
+		},
+		{
+			name:           "falls back to first node when DEFAULT_NODE_ID is unregistered",
+			envDefaultNode: "missing-node",
+			wantNodeID:     "alpha-station",
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Setenv("DEFAULT_NODE_ID", testCase.envDefaultNode)
+
+			ctrl := gomock.NewController(t)
+			readingClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+			predictionClient := mocks.NewMockPredictionDatabaseServiceClient(ctrl)
+			nodeClient := mocks.NewMockNodeDatabaseServiceClient(ctrl)
+			aggregateClient := mocks.NewMockReadingAggregateServiceClient(ctrl)
+
+			nodeClient.EXPECT().
+				ListNodeCoordinates(gomock.Any(), gomock.Any()).
+				Return(&protodatabasev1.ListNodeCoordinatesResponse{
+					Nodes: []*protodatabasev1.NodeCoordinates{
+						{NodeId: "alpha-station"},
+						{NodeId: "weather-mast"},
+					},
+				}, nil)
+			readingClient.EXPECT().
+				ListReadingNodeIDs(gomock.Any(), gomock.Any()).
+				Return(&protodatabasev1.ListReadingNodeIDsResponse{}, nil)
+			readingClient.EXPECT().
+				GetLatestReadings(gomock.Any(), gomock.Any()).
+				DoAndReturn(func(ctx context.Context, in *protodatabasev1.GetLatestReadingsRequest, opts ...any) (*protodatabasev1.GetLatestReadingsResponse, error) {
+					if in.NodeId != testCase.wantNodeID {
+						t.Fatalf("GetLatestReadings NodeId = %q, want %q", in.NodeId, testCase.wantNodeID)
+					}
+					return &protodatabasev1.GetLatestReadingsResponse{}, nil
+				})
+			predictionClient.EXPECT().
+				GetForecast(gomock.Any(), gomock.Any()).
+				Return(&protodatabasev1.GetForecastResponse{}, nil)
+			aggregateClient.EXPECT().
+				GetClimateAggregates(gomock.Any(), gomock.Any()).
+				Return(&protodatabasev1.GetClimateAggregatesResponse{}, nil)
+
+			dbGateway, err := database.New(database.GatewayParams{
+				Logger:           zap.NewNop(),
+				Config:           commonDB.Config{Address: "127.0.0.1:8090"},
+				ReadingClient:    readingClient,
+				PredictionClient: predictionClient,
+				NodeClient:       nodeClient,
+				AggregateClient:  aggregateClient,
+			})
+			if err != nil {
+				t.Fatalf("database.New() unexpected error = %v", err)
+			}
+
+			controller, err := New(ControllerParams{
+				Logger:   zap.NewNop(),
+				Database: dbGateway,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			data := controller.GetDashboardData(context.Background(), "")
+			if data.SelectedNodeID != testCase.wantNodeID {
+				t.Fatalf("SelectedNodeID = %q, want %q", data.SelectedNodeID, testCase.wantNodeID)
+			}
+		})
+	}
+}
