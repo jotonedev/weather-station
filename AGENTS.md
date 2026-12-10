@@ -39,7 +39,7 @@
 - The Go workspace lives in `system/` with `system/go.work`
 - Do not leave unintended edits in `system/go.work.sum`
 - `system/go/database` requires `CGO_ENABLED=1` for DuckDB
-- On this Windows host, run `database` builds and tests in WSL using `/snap/bin/go` since Windows lacks `gcc`
+- On Windows hosts lacking `gcc`, run `database` builds and tests in WSL using `/snap/bin/go`
 - Verify changes with `gofmt`, `go vet ./...`, and `go test -race ./...`
 
 ## Python inference server
@@ -52,7 +52,7 @@
 - Located in `mcu/` and built with PlatformIO, with detailed subsystem rules in `mcu/AGENTS.md`
 - Follow `mcu/.clang-format` for all C++ changes (4-space indent, 100-column limit, braces on every `if` and loop, no single-line `if`)
 - Do not reformat vendored third-party files listed in `mcu/AGENTS.md`
-- Run `pio test -e native`, `clang-format`, and `clang-tidy` in WSL using `clang` since Windows lacks host C++ linters
+- On Windows hosts lacking C++ linters, run `pio test -e native`, `clang-format`, and `clang-tidy` in WSL using `clang`
 
 ## Protobuf contracts
 
@@ -78,3 +78,8 @@
 
 - Treat the system as beta and preserve existing database and monitoring data across changes
 - Use backwards-compatible schema migrations and never drop, wipe, or reset deployed storage
+
+## Cross-repo sync
+
+- Update the companion `helm-charts` repository when changing service ports, environment variables, health probes, or alert metrics
+- Update `grafana-provisioning-weather-station` when renaming or changing exported Prometheus metrics or DuckDB schemas
