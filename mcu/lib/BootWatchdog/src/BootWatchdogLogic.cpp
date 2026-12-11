@@ -30,8 +30,10 @@ HeartbeatCheckResult HeartbeatMonitor::check(uint32_t nowMs, uint32_t timeoutMs,
         return result;
     }
 
-    const auto timeoutSigned = static_cast<int32_t>(timeoutMs);
     for (size_t i = 0; i < count; ++i) {
+        const uint32_t effectiveTimeoutMs =
+            (tasks[i].timeoutMs > 0u) ? tasks[i].timeoutMs : timeoutMs;
+        const auto timeoutSigned = static_cast<int32_t>(effectiveTimeoutMs);
         const auto elapsed = static_cast<int32_t>(nowMs - tasks[i].lastHeartbeatMs);
         if (elapsed > timeoutSigned) {
             result.allHealthy = false;

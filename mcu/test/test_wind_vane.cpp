@@ -143,3 +143,54 @@ TEST(Sensors, WindVaneSnapshotAndResetClearsAgcVariance) {
     const sensors::WindVaneSnapshot afterReset = vane.getSnapshotAndReset();
     EXPECT_EQ(afterReset.agcVariance, 0u);
 }
+
+TEST(Sensors, WindVaneDynamicCadenceAndVariablePeriodAveraging) {
+    EXPECT_EQ(sensors::WindVaneState::desiredPollPeriodMs(true, 3000u, 60000u), 60000u);
+    EXPECT_EQ(sensors::WindVaneState::desiredPollPeriodMs(false, 3000u, 60000u), 3000u);
+
+    // Compare 3 s active step vs 60 s standstill step for the same 90 -> 180 deg wind shift.
+    sensors::WindVaneState activeVane(0.0f);
+    sensors::WindVaneState standstillVane(0.0f);
+    activeVane.reset(0);
+    standstillVane.reset(0);
+
+    sensors::WindVaneSample initSample;
+    initSample.nowMs = 1000;
+    initSample.rawAngle = degToRaw(90.0f);
+    initSample.i2cOk = true;
+    initSample.hasDiag = true;
+    initSample.diagStatus = kMagnetOk;
+    initSample.diagAgc = 75;
+    initSample.samplePeriodMs = 3000;
+    activeVane.step(initSample);
+    standstillVane.step(initSample);
+
+    sensors::WindVaneSample activeShift = initSample;
+    activeShift.nowMs = 4000;
+    activeShift.rawAngle = degToRaw(180.0f);
+    activeShift.hasDiag = false;
+    activeShift.samplePeriodMs = 3000;
+    activeVane.step(activeShift);
+    EXPECT_NEAR(activeVane.angle(), 135.0f, 0.5f);
+
+    sensors::WindVaneSample standstillShift = activeShift;
+    standstillShift.nowMs = 61000;
+    standstillShift.samplePeriodMs = 60000;
+    standstillVane.step(standstillShift);
+    EXPECT_GT(standstillVane.angle(), 160.0f);
+    EXPECT_LT(standstillVane.angle(), 180.0f);
+
+    // Early gust wake (15 s elapsed) followed by 3 s active samples converges to 270 deg.
+    sensors::WindVaneSample gustWake = standstillShift;
+    gustWake.nowMs = 76000;
+    gustWake.rawAngle = degToRaw(270.0f);
+    gustWake.samplePeriodMs = 15000;
+    standstillVane.step(gustWake);
+    for (uint32_t t = 79000; t <= 97000; t += 3000) {
+        sensors::WindVaneSample s = gustWake;
+        s.nowMs = t;
+        s.samplePeriodMs = 3000;
+        standstillVane.step(s);
+    }
+    EXPECT_NEAR(standstillVane.angle(), 270.0f, 1.5f);
+}

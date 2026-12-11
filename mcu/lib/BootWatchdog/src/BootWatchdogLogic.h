@@ -10,6 +10,7 @@ struct TaskHeartbeat {
     const char* name = nullptr;
     const char* errorTag = nullptr;
     uint32_t lastHeartbeatMs = 0;
+    uint32_t timeoutMs = 0;
 };
 
 struct BootLoadResult {

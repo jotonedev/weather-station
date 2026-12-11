@@ -84,3 +84,37 @@ TEST(BootWatchdog, HeartbeatMonitorStallLatchRecoveryAndWraparound) {
     // Null or empty task list is healthy.
     EXPECT_TRUE(monitor.check(0, 10000, nullptr, 0).allHealthy);
 }
+
+TEST(BootWatchdog, HeartbeatMonitorPerTaskTimeoutOverride) {
+    boot_watchdog::HeartbeatMonitor monitor;
+
+    boot_watchdog::TaskHeartbeat tasks[2] = {
+        {.name = "Anemometer", .errorTag = "anemo_wdt", .lastHeartbeatMs = 1000},
+        {.name = "WindVane", .errorTag = "vane_wdt", .lastHeartbeatMs = 1000, .timeoutMs = 75000},
+    };
+
+    // At 61000 ms, WindVane (60 s since last heartbeat) stays healthy under its 75 s override
+    // as long as Anemometer stays within the default 10 s timeout.
+    tasks[0].lastHeartbeatMs = 55000;
+    EXPECT_TRUE(monitor.check(61000, 10000, tasks, 2).allHealthy);
+
+    // Exact 75 s boundary for WindVane is healthy; 1 ms past trips vane_wdt.
+    tasks[0].lastHeartbeatMs = 75000;
+    EXPECT_TRUE(monitor.check(76000, 10000, tasks, 2).allHealthy);
+
+    const auto vaneStall = monitor.check(76001, 10000, tasks, 2);
+    EXPECT_FALSE(vaneStall.allHealthy);
+    EXPECT_TRUE(vaneStall.newlyStalled);
+    EXPECT_STREQ(vaneStall.stalledTaskName, "WindVane");
+    EXPECT_STREQ(vaneStall.stalledErrorTag, "vane_wdt");
+
+    // Once WindVane refreshes, a healthy check clears the stall latch; Anemometer still enforces
+    // the 10 s default timeout.
+    tasks[1].lastHeartbeatMs = 80000;
+    EXPECT_TRUE(monitor.check(80000, 10000, tasks, 2).allHealthy);
+    const auto anemoStall = monitor.check(85001, 10000, tasks, 2);
+    EXPECT_FALSE(anemoStall.allHealthy);
+    EXPECT_TRUE(anemoStall.newlyStalled);
+    EXPECT_STREQ(anemoStall.stalledTaskName, "Anemometer");
+    EXPECT_STREQ(anemoStall.stalledErrorTag, "anemo_wdt");
+}

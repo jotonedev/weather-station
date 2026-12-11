@@ -35,12 +35,20 @@ ARQ::TxLinkController txLink(arq, weather::kBaseStationAddr,
 
 Adafruit_AHTX0 aht;
 Adafruit_BMP085 bmpSensor;
-Pms7003Driver pms(Serial2);
+constexpr pms7003::PmsConfig kPmsConfig = {
+    .sampleIntervalMs = PMS_SAMPLE_INTERVAL_MS,
+    .warmupMs = PMS_WARMUP_MS,
+    .readTimeoutMs = PMS_READ_TIMEOUT_MS,
+    .reportExpiryMs = PMS_REPORT_EXPIRY_MS,
+    .sleepRetryMs = PMS_SLEEP_RETRY_MS,
+    .disconnectedRetryMs = PMS_DISCONNECTED_RETRY_MS,
+};
+Pms7003Driver pms(Serial2, kPmsConfig);
 
-Anemometer anemometer(Wire, ANEMOMETER_SPEED_FACTOR);
-RainMeter rainMeter(Wire1, RAIN_METER_CALIBRATION_MM_PER_TIP);
+Anemometer anemometer(Wire, ANEMOMETER_SPEED_FACTOR, AS5600_DIAG_INTERVAL_MS);
+RainMeter rainMeter(Wire1, RAIN_METER_CALIBRATION_MM_PER_TIP, AS5600_DIAG_INTERVAL_MS);
 SoftTwoWire softWireWindVane(WIND_VANE_SDA_PIN, WIND_VANE_SCL_PIN);
-WindVane windVane(softWireWindVane, WIND_VANE_CALIBRATION_OFFSET);
+WindVane windVane(softWireWindVane, WIND_VANE_CALIBRATION_OFFSET, AS5600_DIAG_INTERVAL_MS);
 
 static SemaphoreHandle_t wireMutex = nullptr;
 static TaskHandle_t mainLoopTaskHandle = nullptr;
@@ -48,6 +56,14 @@ static TaskHandle_t mainLoopTaskHandle = nullptr;
 static bool pendingHasPms = false;
 static uint32_t lastReadingMs = 0;
 #endif
+
+static bool isAnemometerStandstill(void* ctx) {
+    return static_cast<const Anemometer*>(ctx)->isStandstill();
+}
+
+static void onAnemometerWake(void* ctx) {
+    static_cast<WindVane*>(ctx)->notifyWake();
+}
 
 void IRAM_ATTR onRadioPacketIsr() {
     if (mainLoopTaskHandle != nullptr) {
@@ -92,6 +108,10 @@ void setup() {
     nodeWatchdog().loadBootCounter();
 
     wireMutex = xSemaphoreCreateMutex();
+    if (wireMutex == nullptr) {
+        DBG_PRINTLN("[ERROR] Failed to create wireMutex");
+        nodeWatchdog().storeLastError("wire_mutex");
+    }
     recoverI2cBusPins(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, true);
     Wire.begin(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, I2C_CLOCK_HZ);
     Wire.setTimeOut(I2C_TIMEOUT_MS);
@@ -106,13 +126,22 @@ void setup() {
     bmpSensor.begin(BMP085_ULTRAHIGHRES, &Wire, wireMutex);
 
     anemometer.setBusMutex(wireMutex);
+    anemometer.setStandstillExitCallback(onAnemometerWake, &windVane);
     anemometer.initialize();
+    windVane.setStandstillQuery(isAnemometerStandstill, &anemometer);
     windVane.initialize();
     rainMeter.initialize();
 
-    anemometer.startTask(10, 2, 0);
-    windVane.startTask(3000, 1, 0);
-    rainMeter.startTask(30, 1, 0);
+    const bool windVaneStarted =
+        windVane.startTask(WIND_VANE_ACTIVE_PERIOD_MS, WIND_VANE_STANDSTILL_PERIOD_MS, 1, 0);
+    const bool anemometerStarted =
+        anemometer.startTask(ANEMOMETER_ACTIVE_PERIOD_MS, ANEMOMETER_STANDSTILL_PERIOD_MS, 2, 0);
+    const bool rainMeterStarted =
+        rainMeter.startTask(RAIN_METER_ACTIVE_PERIOD_MS, RAIN_METER_REST_PERIOD_MS, 1, 0);
+    if (!windVaneStarted || !anemometerStarted || !rainMeterStarted) {
+        DBG_PRINTLN("[ERROR] Sensor task start failed");
+        nodeWatchdog().storeLastError("task_start");
+    }
 
     mainLoopTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);

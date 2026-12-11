@@ -70,7 +70,7 @@
 
 // How often a reading is sampled and scheduled for the radio link.
 #ifndef REPORT_INTERVAL_MS
-#define REPORT_INTERVAL_MS 60000uL
+#define REPORT_INTERVAL_MS 180000uL
 #endif
 // How long a send waits for an ACK before ARQ retransmits.
 #define TX_ACK_TIMEOUT_MS 1200uL
@@ -89,13 +89,24 @@
 #define I2C_CLOCK_HZ 100000uL
 #define I2C_RECOVERY_FAIL_THRESHOLD 3u
 
-// PMS7003 duty-cycling policy: wake for 30s every 15 minutes to preserve laser and fan lifespan.
+// PMS7003 duty-cycling policy: wake for 30s every 30 minutes (60 min backoff on timeout).
 #define PMS_BAUD_RATE 9600uL
-#define PMS_SAMPLE_INTERVAL_MS 900000uL
+#define PMS_SAMPLE_INTERVAL_MS 1800000uL
 #define PMS_WARMUP_MS 30000uL
 #define PMS_READ_TIMEOUT_MS 10000uL
-#define PMS_REPORT_EXPIRY_MS 300000uL
+#define PMS_REPORT_EXPIRY_MS 1800000uL
 #define PMS_SLEEP_RETRY_MS 5000uL
+#define PMS_DISCONNECTED_RETRY_MS 3600000uL
+
+// AS5600 dynamic polling and diagnostic cadence policy.
+#define AS5600_DIAG_INTERVAL_MS 180000uL
+#define ANEMOMETER_ACTIVE_PERIOD_MS 10uL
+#define ANEMOMETER_STANDSTILL_PERIOD_MS 160uL
+#define RAIN_METER_ACTIVE_PERIOD_MS 30uL
+#define RAIN_METER_REST_PERIOD_MS 640uL
+#define WIND_VANE_ACTIVE_PERIOD_MS 3000uL
+#define WIND_VANE_STANDSTILL_PERIOD_MS 60000uL
+#define WIND_VANE_WATCHDOG_TIMEOUT_MS 75000uL
 
 // NVS keys for the boot counter and last failure tag.
 #define NVS_NAMESPACE "control"

@@ -5,6 +5,7 @@
 
 #include <AS5600.h>
 #include <Arduino.h>
+#include <As5600Conf.h>
 #include <MagnetDiagnostics.h>
 #include <Sync.h>
 #include <Wire.h>
@@ -25,10 +26,12 @@ struct As5600Reading {
 
 class As5600Device {
   public:
-    As5600Device(TwoWire& wire, uint16_t expectedConf, bool useRawAngle);
+    As5600Device(TwoWire& wire, uint16_t expectedConf, bool useRawAngle,
+                 uint32_t healthyDiagIntervalMs = as5600::kDefaultHealthyDiagIntervalMs);
     ~As5600Device();
 
     void setBusMutex(SemaphoreHandle_t mutex);
+    bool setExpectedConf(uint16_t conf);
     int initialize(uint8_t directionPin, uint8_t direction);
     As5600Reading poll();
     bool probeReady();
@@ -45,6 +48,7 @@ class As5600Device {
     AS5600 as5600_;
     uint16_t expectedConf_;
     bool useRawAngle_;
+    const uint32_t healthyDiagIntervalMs_;
 
     SemaphoreHandle_t busMutex_ = nullptr;
     bool ownsMutex_ = false;
@@ -53,6 +57,7 @@ class As5600Device {
     bool configVerified_ = false;
     bool needsDiag_ = true;
     bool lastMagnetHealthy_ = false;
+    bool hasLastDiag_ = false;
     uint32_t lastDiagMs_ = 0;
     int lastErrorCode_ = AS5600_OK;
 };

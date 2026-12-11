@@ -2,22 +2,31 @@
 
 #include "WindVane.h"
 
-WindVane::WindVane(TwoWire& wire, float calibrationOffset)
-    : device_(wire, 0x000Fu, false), state_(calibrationOffset) {}
+#include <algorithm>
+
+WindVane::WindVane(TwoWire& wire, float calibrationOffset, uint32_t healthyDiagIntervalMs)
+    : device_(wire, as5600::kConfLpm3, false, healthyDiagIntervalMs), state_(calibrationOffset) {}
 
 WindVane::~WindVane() {
     stopTask();
 }
 
+void WindVane::setStandstillQuery(StandstillQueryFn fn, void* ctx) {
+    standstillFn_ = fn;
+    standstillCtx_ = ctx;
+}
+
 void WindVane::initialize(uint8_t directionPin, uint8_t direction) {
     device_.initialize(directionPin, direction);
+    hasPrevPoll_ = false;
+    prevPollMs_ = 0;
     const uint32_t nowMs = millis();
     CriticalSection lock(spinlock_);
     state_.reset(nowMs);
 }
 
 bool WindVane::ready() {
-    if (taskHandle_ != nullptr) {
+    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
         CriticalSection lock(spinlock_);
         return state_.ready();
     }
@@ -26,37 +35,63 @@ bool WindVane::ready() {
 
 void WindVane::taskTrampoline(void* arg) {
     auto* self = static_cast<WindVane*>(arg);
-    self->taskLoop(self->samplePeriodMs_);
+    self->taskLoop();
 }
 
-bool WindVane::startTask(uint32_t samplePeriodMs, UBaseType_t priority, BaseType_t core) {
-    if (taskHandle_ != nullptr) {
+bool WindVane::startTask(uint32_t activePeriodMs, uint32_t standstillPeriodMs, UBaseType_t priority,
+                         BaseType_t core) {
+    if (activePeriodMs == 0u || standstillPeriodMs == 0u) {
+        return false;
+    }
+    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
         return true;
     }
-    samplePeriodMs_ = samplePeriodMs;
+    activePeriodMs_ = activePeriodMs;
+    standstillPeriodMs_ = standstillPeriodMs;
+    TaskHandle_t created = nullptr;
     const BaseType_t res = xTaskCreatePinnedToCore(taskTrampoline, "WindVaneTask", 4096, this,
-                                                   priority, &taskHandle_, core);
-    return res == pdPASS;
+                                                   priority, &created, core);
+    if (res == pdPASS) {
+        taskHandle_.store(created, std::memory_order_release);
+        return true;
+    }
+    return false;
 }
 
 void WindVane::stopTask() {
-    if (taskHandle_ != nullptr) {
-        vTaskDelete(taskHandle_);
-        taskHandle_ = nullptr;
+    const TaskHandle_t handle = taskHandle_.exchange(nullptr, std::memory_order_acq_rel);
+    if (handle != nullptr) {
+        vTaskDelete(handle);
     }
 }
 
-void WindVane::taskLoop(uint32_t samplePeriodMs) {
-    const uint32_t periodMs = (samplePeriodMs > 0) ? samplePeriodMs : 1000;
-    TickType_t xLastWakeTime = xTaskGetTickCount();
+void WindVane::notifyWake() {
+    const TaskHandle_t handle = taskHandle_.load(std::memory_order_acquire);
+    if (handle != nullptr) {
+        xTaskNotifyGive(handle);
+    }
+}
+
+void WindVane::taskLoop() {
     while (true) {
         update();
-        vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(periodMs));
+        const bool standstill = (standstillFn_ != nullptr) && standstillFn_(standstillCtx_);
+        const uint32_t periodMs = sensors::WindVaneState::desiredPollPeriodMs(
+            standstill, activePeriodMs_, standstillPeriodMs_);
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(periodMs));
     }
 }
 
 void WindVane::update() {
     const As5600Reading reading = device_.poll();
+    const uint32_t maxElapsedMs = std::max(activePeriodMs_, standstillPeriodMs_);
+    uint32_t elapsedMs = activePeriodMs_;
+    if (hasPrevPoll_) {
+        elapsedMs = std::min<uint32_t>(reading.nowMs - prevPollMs_, maxElapsedMs);
+    }
+    prevPollMs_ = reading.nowMs;
+    hasPrevPoll_ = true;
+
     sensors::WindVaneSample sample;
     sample.nowMs = reading.nowMs;
     sample.rawAngle = reading.rawAngle;
@@ -65,7 +100,7 @@ void WindVane::update() {
     sample.diagStatus = reading.diagStatus;
     sample.diagAgc = reading.diagAgc;
     sample.diagMagnitude = reading.diagMagnitude;
-    sample.samplePeriodMs = samplePeriodMs_;
+    sample.samplePeriodMs = elapsedMs;
 
     CriticalSection lock(spinlock_);
     state_.step(sample);

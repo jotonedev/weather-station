@@ -31,8 +31,9 @@ uint32_t computeRainRtcCrc(const RainRtcState& state) {
 
 } // namespace
 
-RainMeter::RainMeter(TwoWire& wire, float mmPerTip)
-    : device_(wire, 0x000Eu, false), logic_(mmPerTip) {}
+RainMeter::RainMeter(TwoWire& wire, float mmPerTip, uint32_t healthyDiagIntervalMs)
+    : device_(wire, sensors::RainMeterLogic::kAs5600ConfActive, false, healthyDiagIntervalMs),
+      logic_(mmPerTip) {}
 
 RainMeter::~RainMeter() {
     stopTask();
@@ -40,21 +41,34 @@ RainMeter::~RainMeter() {
 
 void RainMeter::initialize(uint8_t directionPin, uint8_t direction) {
     device_.initialize(directionPin, direction);
+    device_.setExpectedConf(sensors::RainMeterLogic::kAs5600ConfActive);
 
     sensors::RainCalibration cal;
     const bool hasCal = loadNvsCalibration(cal);
 
+    sensors::RainRollingBins rtcBins;
+    const bool validRtc = readRtcRollingBins(rtcBins);
+
     const uint32_t nowMs = millis();
-    CriticalSection lock(spinlock_);
-    if (hasCal) {
-        logic_.applyCalibration(cal);
+    {
+        CriticalSection lock(spinlock_);
+        if (hasCal) {
+            logic_.applyCalibration(cal);
+        }
+        logic_.reset(nowMs);
+        if (validRtc) {
+            logic_.loadRollingBins(rtcBins);
+        } else {
+            logic_.clearRollingBins();
+        }
     }
-    logic_.reset(nowMs);
-    loadRtcRollingBins();
+    if (!validRtc) {
+        saveRtcRollingBins(sensors::RainRollingBins{});
+    }
 }
 
 bool RainMeter::ready() {
-    if (taskHandle_ != nullptr) {
+    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
         CriticalSection lock(spinlock_);
         return logic_.ready();
     }
@@ -63,39 +77,57 @@ bool RainMeter::ready() {
 
 void RainMeter::taskTrampoline(void* arg) {
     auto* self = static_cast<RainMeter*>(arg);
-    self->taskLoop(self->samplePeriodMs_);
+    self->taskLoop();
 }
 
-bool RainMeter::startTask(uint32_t samplePeriodMs, UBaseType_t priority, BaseType_t core) {
-    if (taskHandle_ != nullptr) {
+bool RainMeter::startTask(uint32_t activePeriodMs, uint32_t restPeriodMs, UBaseType_t priority,
+                          BaseType_t core) {
+    if (activePeriodMs == 0u || restPeriodMs == 0u) {
+        return false;
+    }
+    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
         return true;
     }
-    samplePeriodMs_ = samplePeriodMs;
-    currentPeriodMs_ = (samplePeriodMs > 0) ? samplePeriodMs : 30;
+    activePeriodMs_ = activePeriodMs;
+    restPeriodMs_ = restPeriodMs;
+    currentPeriodMs_ = activePeriodMs_;
+    TaskHandle_t created = nullptr;
     const BaseType_t res = xTaskCreatePinnedToCore(taskTrampoline, "RainMeterTask", 4096, this,
-                                                   priority, &taskHandle_, core);
-    return res == pdPASS;
+                                                   priority, &created, core);
+    if (res == pdPASS) {
+        taskHandle_.store(created, std::memory_order_release);
+        return true;
+    }
+    return false;
 }
 
 void RainMeter::stopTask() {
-    if (taskHandle_ != nullptr) {
-        vTaskDelete(taskHandle_);
-        taskHandle_ = nullptr;
+    const TaskHandle_t handle = taskHandle_.exchange(nullptr, std::memory_order_acq_rel);
+    if (handle != nullptr) {
+        vTaskDelete(handle);
     }
 }
 
-void RainMeter::taskLoop(uint32_t samplePeriodMs) {
-    constexpr uint32_t kRestPeriodMs = 100;
-    const uint32_t activePeriodMs = (samplePeriodMs > 0) ? samplePeriodMs : 30;
-    currentPeriodMs_ = activePeriodMs;
+void RainMeter::taskLoop() {
+    currentPeriodMs_ = activePeriodMs_;
+    bool wasResting = false;
     while (true) {
         update();
         bool resting = false;
+        uint16_t desiredConf = sensors::RainMeterLogic::kAs5600ConfActive;
+        uint32_t delayMs = activePeriodMs_;
         {
             CriticalSection lock(spinlock_);
             resting = logic_.isResting();
+            desiredConf = logic_.desiredAs5600Conf();
+            delayMs = logic_.desiredPollPeriodMs(activePeriodMs_, restPeriodMs_);
         }
-        const uint32_t delayMs = resting ? kRestPeriodMs : activePeriodMs;
+        if (resting != wasResting) {
+            wasResting = resting;
+            // On I2C/mutex failure, As5600Device clears configVerified_ and sets needsDiag_ so the
+            // next poll() automatically retries writing desiredConf.
+            (void)device_.setExpectedConf(desiredConf);
+        }
         vTaskDelay(pdMS_TO_TICKS(delayMs));
         currentPeriodMs_ = delayMs;
     }
@@ -114,12 +146,17 @@ void RainMeter::update() {
     sample.samplePeriodMs = currentPeriodMs_;
 
     sensors::RainMeterStepResult stepResult;
+    sensors::RainRollingBins rtcBins;
     {
         CriticalSection lock(spinlock_);
         stepResult = logic_.step(sample);
         if (stepResult.saveRtcBins) {
-            saveRtcRollingBins();
+            rtcBins = logic_.exportRollingBins();
         }
+    }
+
+    if (stepResult.saveRtcBins) {
+        saveRtcRollingBins(rtcBins);
     }
 
     if (stepResult.saveCalibration) {
@@ -144,7 +181,9 @@ uint32_t RainMeter::getLastHeartbeatMs() {
 
 bool RainMeter::loadNvsCalibration(sensors::RainCalibration& out) {
     Preferences prefs;
-    prefs.begin("rainmeter", false);
+    if (!prefs.begin("rainmeter", false)) {
+        return false;
+    }
     const bool isCal = prefs.getBool("cal", false);
     if (isCal) {
         out.rawReference = prefs.getUShort("rawRef", 0);
@@ -157,7 +196,9 @@ bool RainMeter::loadNvsCalibration(sensors::RainCalibration& out) {
 
 void RainMeter::saveNvsCalibration(const sensors::RainCalibration& cal) {
     Preferences prefs;
-    prefs.begin("rainmeter", false);
+    if (!prefs.begin("rainmeter", false)) {
+        return;
+    }
     prefs.putBool("cal", true);
     prefs.putUShort("rawRef", cal.rawReference);
     prefs.putInt("restL", cal.restLeft);
@@ -165,26 +206,21 @@ void RainMeter::saveNvsCalibration(const sensors::RainCalibration& cal) {
     prefs.end();
 }
 
-void RainMeter::loadRtcRollingBins() {
+bool RainMeter::readRtcRollingBins(sensors::RainRollingBins& out) {
     if (s_rtcRainState.magic == kRainRtcMagic &&
         s_rtcRainState.crc == computeRainRtcCrc(s_rtcRainState) &&
         s_rtcRainState.currentMinuteIdx < 60 && s_rtcRainState.currentHourIdx < 24) {
-        sensors::RainRollingBins bins;
-        std::memcpy(bins.minuteBins, s_rtcRainState.minuteBins, sizeof(bins.minuteBins));
-        std::memcpy(bins.hourBins, s_rtcRainState.hourBins, sizeof(bins.hourBins));
-        bins.currentMinuteIdx = s_rtcRainState.currentMinuteIdx;
-        bins.currentHourIdx = s_rtcRainState.currentHourIdx;
-        bins.currentRainRate = s_rtcRainState.currentRainRate;
-        logic_.loadRollingBins(bins);
-        return;
+        std::memcpy(out.minuteBins, s_rtcRainState.minuteBins, sizeof(out.minuteBins));
+        std::memcpy(out.hourBins, s_rtcRainState.hourBins, sizeof(out.hourBins));
+        out.currentMinuteIdx = s_rtcRainState.currentMinuteIdx;
+        out.currentHourIdx = s_rtcRainState.currentHourIdx;
+        out.currentRainRate = s_rtcRainState.currentRainRate;
+        return true;
     }
-
-    logic_.clearRollingBins();
-    saveRtcRollingBins();
+    return false;
 }
 
-void RainMeter::saveRtcRollingBins() {
-    const sensors::RainRollingBins bins = logic_.exportRollingBins();
+void RainMeter::saveRtcRollingBins(const sensors::RainRollingBins& bins) {
     s_rtcRainState.magic = kRainRtcMagic;
     std::memcpy(s_rtcRainState.minuteBins, bins.minuteBins, sizeof(s_rtcRainState.minuteBins));
     std::memcpy(s_rtcRainState.hourBins, bins.hourBins, sizeof(s_rtcRainState.hourBins));

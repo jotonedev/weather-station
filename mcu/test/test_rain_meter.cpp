@@ -269,3 +269,131 @@ TEST(Sensors, RainMeterFastTipNvsBootRestRightAndClamp) {
     EXPECT_EQ(snap.rainData.rainfall_1h, weather::kInvalidUint16 - 1u);
     EXPECT_EQ(clampMeter.glitchCount(), 0u);
 }
+
+TEST(Sensors, RainMeter640MsRestingPollTipAndPowerModePolicy) {
+    sensors::RainMeterLogic meter(1.894075f);
+    meter.applyCalibration({.rawReference = 100, .restLeft = 0, .restRight = 400});
+    meter.reset(0);
+
+    uint32_t nowMs = 30;
+    const auto feed = [&](uint16_t raw, uint32_t periodMs, bool diag) {
+        sensors::RainMeterSample s;
+        s.nowMs = nowMs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        s.hasDiag = diag;
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 85;
+        s.samplePeriodMs = periodMs;
+        nowMs += periodMs;
+        return meter.step(s);
+    };
+
+    // Settle into REST_LEFT at 30 ms active cadence -> enters resting LPM3 / 640 ms policy.
+    for (int i = 0; i < 5; ++i) {
+        feed(100, 30u, i == 0);
+    }
+    ASSERT_EQ(meter.state(), sensors::RainMeterState::REST_LEFT);
+    ASSERT_TRUE(meter.isResting());
+    EXPECT_EQ(meter.desiredAs5600Conf(), sensors::RainMeterLogic::kAs5600ConfRest);
+    EXPECT_EQ(meter.desiredPollPeriodMs(30u, 640u), 640u);
+
+    // Dry 640 ms polls remain resting in LPM3.
+    for (int i = 0; i < 5; ++i) {
+        const auto dryRes = feed(100, 640u, false);
+        EXPECT_FALSE(dryRes.saveRtcBins);
+    }
+    ASSERT_TRUE(meter.isResting());
+
+    // Bucket tips across stops (400 counts) during a 640 ms poll: exits resting immediately
+    // into 30 ms active LPM2 polling, confirms on the next sample, records the tip, and
+    // returns to resting LPM3 / 640 ms once settled at REST_RIGHT.
+    feed(500, 640u, false);
+    EXPECT_FALSE(meter.isResting());
+    EXPECT_EQ(meter.desiredAs5600Conf(), sensors::RainMeterLogic::kAs5600ConfActive);
+    EXPECT_EQ(meter.desiredPollPeriodMs(30u, 640u), 30u);
+
+    bool tipRecorded = false;
+    for (int i = 0; i < 10; ++i) {
+        const auto res = feed(500, 30u, false);
+        tipRecorded = tipRecorded || res.saveRtcBins;
+        if (meter.isResting()) {
+            break;
+        }
+    }
+    EXPECT_TRUE(tipRecorded);
+    EXPECT_EQ(meter.state(), sensors::RainMeterState::REST_RIGHT);
+    EXPECT_TRUE(meter.isResting());
+    EXPECT_EQ(meter.desiredAs5600Conf(), sensors::RainMeterLogic::kAs5600ConfRest);
+    EXPECT_EQ(meter.desiredPollPeriodMs(30u, 640u), 640u);
+    EXPECT_NEAR(meter.rainfall1h(), 1.894075f, 0.05f);
+}
+
+TEST(Sensors, RainMeterSlowAndPartialTipExitsFrom640MsResting) {
+    sensors::RainMeterLogic meter(1.894075f);
+    meter.applyCalibration({.rawReference = 100, .restLeft = 0, .restRight = 400});
+    meter.reset(0);
+
+    uint32_t nowMs = 30;
+    const auto feed = [&](uint16_t raw, uint32_t periodMs, bool diag) {
+        sensors::RainMeterSample s;
+        s.nowMs = nowMs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        s.hasDiag = diag;
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 85;
+        s.samplePeriodMs = periodMs;
+        nowMs += periodMs;
+        return meter.step(s);
+    };
+
+    // Settle into REST_LEFT -> LPM3 / 640 ms resting cadence.
+    for (int i = 0; i < 5; ++i) {
+        feed(100, 30u, i == 0);
+    }
+    ASSERT_TRUE(meter.isResting());
+
+    // Partial wind-shake movement (abs(stepDelta) <= 350, e.g. 20 counts) at 640 ms cadence
+    // immediately exits resting to 30 ms active LPM2 without incrementing glitchCount, then
+    // settles back into REST_LEFT / 640 ms with zero phantom tips.
+    feed(120, 640u, false);
+    EXPECT_FALSE(meter.isResting());
+    EXPECT_EQ(meter.glitchCount(), 0u);
+    EXPECT_EQ(meter.desiredAs5600Conf(), sensors::RainMeterLogic::kAs5600ConfActive);
+    EXPECT_EQ(meter.desiredPollPeriodMs(30u, 640u), 30u);
+
+    for (int i = 0; i < 5; ++i) {
+        feed(100, 30u, false);
+    }
+    ASSERT_TRUE(meter.isResting());
+    EXPECT_EQ(meter.state(), sensors::RainMeterState::REST_LEFT);
+    EXPECT_FLOAT_EQ(meter.rainfall1h(), 0.0f);
+
+    // Slow tip (abs(stepDelta) <= 350, e.g. 150 counts) from 640 ms resting exits resting on the
+    // first sample with zero glitch rejections, completes the tip at 30 ms active cadence, and
+    // returns to resting LPM3 / 640 ms at REST_RIGHT.
+    feed(250, 640u, false);
+    EXPECT_FALSE(meter.isResting());
+    EXPECT_EQ(meter.glitchCount(), 0u);
+    EXPECT_EQ(meter.desiredAs5600Conf(), sensors::RainMeterLogic::kAs5600ConfActive);
+    EXPECT_EQ(meter.desiredPollPeriodMs(30u, 640u), 30u);
+
+    feed(350, 30u, false);
+    feed(450, 30u, false);
+    bool tipRecorded = false;
+    for (int i = 0; i < 8; ++i) {
+        const auto res = feed(500, 30u, false);
+        tipRecorded = tipRecorded || res.saveRtcBins;
+        if (meter.isResting()) {
+            break;
+        }
+    }
+    EXPECT_TRUE(tipRecorded);
+    EXPECT_EQ(meter.glitchCount(), 0u);
+    EXPECT_EQ(meter.state(), sensors::RainMeterState::REST_RIGHT);
+    EXPECT_TRUE(meter.isResting());
+    EXPECT_EQ(meter.desiredAs5600Conf(), sensors::RainMeterLogic::kAs5600ConfRest);
+    EXPECT_EQ(meter.desiredPollPeriodMs(30u, 640u), 640u);
+    EXPECT_NEAR(meter.rainfall1h(), 1.894075f, 0.05f);
+}

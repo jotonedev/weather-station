@@ -38,7 +38,10 @@ void setupPowerManagement() {
 bool tasksHealthy(uint32_t anemoHb, uint32_t vaneHb, uint32_t rainHb) {
     const boot_watchdog::TaskHeartbeat tasks[3] = {
         {.name = "Anemometer", .errorTag = "anemo_wdt", .lastHeartbeatMs = anemoHb},
-        {.name = "WindVane", .errorTag = "vane_wdt", .lastHeartbeatMs = vaneHb},
+        {.name = "WindVane",
+         .errorTag = "vane_wdt",
+         .lastHeartbeatMs = vaneHb,
+         .timeoutMs = WIND_VANE_WATCHDOG_TIMEOUT_MS},
         {.name = "RainMeter", .errorTag = "rain_wdt", .lastHeartbeatMs = rainHb},
     };
     return nodeWatchdog().tasksHealthy(tasks, 3);

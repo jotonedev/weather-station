@@ -9,6 +9,7 @@
 #include <Sync.h>
 #include <Weather.h>
 #include <Wire.h>
+#include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -20,15 +21,17 @@ class RainMeter {
      * @param wire Reference to TwoWire or SoftTwoWire bus.
      * @param mmPerTip Rain volume per tip in mm.
      */
-    RainMeter(TwoWire& wire, float mmPerTip);
+    RainMeter(TwoWire& wire, float mmPerTip,
+              uint32_t healthyDiagIntervalMs = as5600::kDefaultHealthyDiagIntervalMs);
     ~RainMeter();
 
     void initialize(uint8_t directionPin = AS5600_SW_DIRECTION_PIN,
                     uint8_t direction = AS5600_CLOCK_WISE);
     bool ready();
 
-    // Background sampling task (FreeRTOS, 30-33 Hz default)
-    bool startTask(uint32_t samplePeriodMs = 30, UBaseType_t priority = 1, BaseType_t core = 0);
+    // Background sampling task (FreeRTOS)
+    bool startTask(uint32_t activePeriodMs, uint32_t restPeriodMs, UBaseType_t priority = 1,
+                   BaseType_t core = 0);
     void stopTask();
 
     // Telemetry & atomic interval snapshot (thread-safe)
@@ -40,20 +43,21 @@ class RainMeter {
     void update();
 
     As5600Device device_;
-    uint32_t samplePeriodMs_ = 30;
-    uint32_t currentPeriodMs_ = 30;
+    uint32_t activePeriodMs_ = 0;
+    uint32_t restPeriodMs_ = 0;
+    uint32_t currentPeriodMs_ = 0;
 
-    TaskHandle_t taskHandle_ = nullptr;
+    std::atomic<TaskHandle_t> taskHandle_{nullptr};
     static void taskTrampoline(void* arg);
-    void taskLoop(uint32_t samplePeriodMs);
+    void taskLoop();
 
     mutable portMUX_TYPE spinlock_ = portMUX_INITIALIZER_UNLOCKED;
     sensors::RainMeterLogic logic_;
 
     bool loadNvsCalibration(sensors::RainCalibration& out);
     void saveNvsCalibration(const sensors::RainCalibration& cal);
-    void loadRtcRollingBins();
-    void saveRtcRollingBins();
+    bool readRtcRollingBins(sensors::RainRollingBins& out);
+    void saveRtcRollingBins(const sensors::RainRollingBins& bins);
 };
 
 #endif // ARDUINO

@@ -156,7 +156,7 @@ TEST(PmsCodecTest, SkipsAckFrameAndParsesFollowingDataFrame) {
     EXPECT_EQ(parser.checksumErrorCount(), 0u);
 }
 
-TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd15MinCycle) {
+TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd30MinCycle) {
     pms7003::PmsDutyCycle dc;
     dc.begin(0u);
     EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
@@ -185,10 +185,10 @@ TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd15MinCycle) {
     dc.markReportDelivered();
     EXPECT_FALSE(dc.hasPendingReport(30500u));
 
-    // At 15 minutes (900000 ms), wakes up and enters WarmingUp.
-    actions = dc.poll(899999u, nullptr, 0u);
+    // At 30 minutes (1800000 ms), wakes up and enters WarmingUp.
+    actions = dc.poll(1799999u, nullptr, 0u);
     EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
-    actions = dc.poll(900000u, nullptr, 0u);
+    actions = dc.poll(1800000u, nullptr, 0u);
     EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
     EXPECT_TRUE(actions.sendWakeUp);
     EXPECT_TRUE(actions.flushRx);
@@ -235,13 +235,120 @@ TEST(PmsDutyCycleTest, StrayBytesDuringSleepRateLimitSleepRetry) {
     EXPECT_TRUE(actions.warnActiveInSleep);
 }
 
-TEST(PmsDutyCycleTest, PendingReportExpiresAfterFiveMinutes) {
+TEST(PmsDutyCycleTest, PendingReportExpiresAfterThirtyMinutes) {
     pms7003::PmsDutyCycle dc;
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
     const auto frame = makePmsDataFrame(1u, 2u, 3u, 4u, 5u, 6u, 0x80u, 0u);
     (void)dc.poll(30500u, frame.data(), frame.size());
 
-    EXPECT_TRUE(dc.hasPendingReport(30500u + 299999u));
-    EXPECT_FALSE(dc.hasPendingReport(30500u + 300000u));
+    EXPECT_TRUE(dc.hasPendingReport(30500u + 1799999u));
+    EXPECT_FALSE(dc.hasPendingReport(30500u + 1800000u));
+}
+
+TEST(PmsDutyCycleTest, DisconnectedTimeoutBackoffAndRecoveryTo30MinCycle) {
+    pms7003::PmsDutyCycle dc;
+    dc.begin(0u);
+    (void)dc.poll(30000u, nullptr, 0u);
+    auto actions = dc.poll(40000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    ASSERT_TRUE(dc.timedOut());
+    ASSERT_TRUE(actions.warnReadTimeout);
+
+    // First single transient timeout still retries at the normal 30-min interval.
+    actions = dc.poll(1799999u, nullptr, 0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(actions.sendWakeUp);
+
+    actions = dc.poll(1800000u, nullptr, 0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+    EXPECT_TRUE(actions.sendWakeUp);
+
+    // Second consecutive timeout enters 60-min disconnected backoff.
+    (void)dc.poll(1830000u, nullptr, 0u);
+    actions = dc.poll(1840000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    ASSERT_TRUE(dc.timedOut());
+    ASSERT_TRUE(actions.warnReadTimeout);
+
+    actions = dc.poll(1800000u + 1800000u, nullptr, 0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(actions.sendWakeUp);
+
+    actions = dc.poll(1800000u + 3599999u, nullptr, 0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(actions.sendWakeUp);
+
+    actions = dc.poll(1800000u + 3600000u, nullptr, 0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+    EXPECT_TRUE(actions.sendWakeUp);
+
+    // Valid frame after recovery clears consecutive timeouts and restores 30-min cycle.
+    (void)dc.poll(5430000u, nullptr, 0u);
+    const auto frame = makePmsDataFrame(1u, 2u, 3u, 11u, 22u, 33u, 0x91u, 0u);
+    actions = dc.poll(5430500u, frame.data(), frame.size());
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(dc.timedOut());
+    EXPECT_TRUE(dc.hasPendingReport(5430500u));
+
+    actions = dc.poll(5400000u + 1799999u, nullptr, 0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    actions = dc.poll(5400000u + 1800000u, nullptr, 0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+    EXPECT_TRUE(actions.sendWakeUp);
+}
+
+TEST(PmsDutyCycleTest, WraparoundAcrossBackoffExpiryAndZeroSleepRetry) {
+    // 30-min pending report expiry across uint32_t wraparound.
+    pms7003::PmsDutyCycle expiryDc;
+    constexpr uint32_t kStartMs = 0xFFFF0000u;
+    expiryDc.begin(kStartMs);
+    (void)expiryDc.poll(kStartMs + 30000u, nullptr, 0u);
+    const auto frame = makePmsDataFrame(1u, 2u, 3u, 10u, 20u, 30u, 0x91u, 0u);
+    constexpr uint32_t kFrameMs = kStartMs + 30500u;
+    (void)expiryDc.poll(kFrameMs, frame.data(), frame.size());
+    ASSERT_TRUE(expiryDc.hasPendingReport(kFrameMs));
+    EXPECT_TRUE(expiryDc.hasPendingReport(kFrameMs + 1799999u));
+    EXPECT_FALSE(expiryDc.hasPendingReport(kFrameMs + 1800000u));
+
+    // 60-min timeout backoff across uint32_t wraparound, with 2nd sleep entry right at nowMs == 0u.
+    pms7003::PmsDutyCycle backoffDc;
+    constexpr uint32_t kSecondCycleStartMs = 0xFFFF63C0u; // kSecondCycleStartMs + 40000u == 0u
+    constexpr uint32_t kFirstCycleStartMs = kSecondCycleStartMs - 1800000u;
+    backoffDc.begin(kFirstCycleStartMs);
+    (void)backoffDc.poll(kFirstCycleStartMs + 30000u, nullptr, 0u);
+    (void)backoffDc.poll(kFirstCycleStartMs + 40000u, nullptr, 0u);
+    ASSERT_EQ(backoffDc.state(), pms7003::PmsState::Sleeping);
+
+    // 1st timeout retries at 30 min -> starts 2nd cycle at kSecondCycleStartMs.
+    auto actions = backoffDc.poll(kSecondCycleStartMs, nullptr, 0u);
+    ASSERT_EQ(backoffDc.state(), pms7003::PmsState::WarmingUp);
+    (void)backoffDc.poll(kSecondCycleStartMs + 30000u, nullptr, 0u);
+    actions = backoffDc.poll(kSecondCycleStartMs + 40000u, nullptr, 0u);
+    ASSERT_EQ(backoffDc.state(), pms7003::PmsState::Sleeping);
+    ASSERT_TRUE(backoffDc.timedOut());
+    ASSERT_TRUE(actions.warnReadTimeout);
+
+    // Sleep entry occurred at wrapped nowMs == 0u; stray bytes within 5s must still be
+    // rate-limited.
+    const uint8_t stray = 0x42u;
+    actions = backoffDc.poll(1000u, &stray, 1u);
+    EXPECT_FALSE(actions.sendSleep);
+    EXPECT_FALSE(actions.warnActiveInSleep);
+    actions = backoffDc.poll(5000u, &stray, 1u);
+    EXPECT_TRUE(actions.sendSleep);
+    EXPECT_TRUE(actions.warnActiveInSleep);
+
+    // Remains asleep past 30 min until 60 min elapses across wraparound.
+    actions = backoffDc.poll(kSecondCycleStartMs + 1800000u, nullptr, 0u);
+    EXPECT_EQ(backoffDc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(actions.sendWakeUp);
+
+    actions = backoffDc.poll(kSecondCycleStartMs + 3599999u, nullptr, 0u);
+    EXPECT_EQ(backoffDc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(actions.sendWakeUp);
+
+    actions = backoffDc.poll(kSecondCycleStartMs + 3600000u, nullptr, 0u);
+    EXPECT_EQ(backoffDc.state(), pms7003::PmsState::WarmingUp);
+    EXPECT_TRUE(actions.sendWakeUp);
 }

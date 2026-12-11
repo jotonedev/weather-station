@@ -395,3 +395,136 @@ TEST(Sensors, AnemometerIntervalMeanGustAndSnapshotReset) {
     EXPECT_FLOAT_EQ(calmSnap.meanWindSpeed, 0.0f);
     EXPECT_FLOAT_EQ(calmSnap.gustWindSpeed, 0.0f);
 }
+
+TEST(Sensors, AnemometerStandstillPolicyAnd160MsGustWake) {
+    sensors::AnemometerState state(0.1f);
+    state.reset(0);
+
+    EXPECT_EQ(state.desiredAs5600Conf(), sensors::AnemometerState::kAs5600ConfActive);
+    EXPECT_EQ(state.desiredPollPeriodMs(10u, 160u), 10u);
+
+    uint32_t nowMs = 0;
+    uint32_t nowUs = 0;
+    uint16_t raw = 1000;
+    for (int i = 0; i < 305; ++i) {
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        s.hasDiag = (i == 0);
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 80;
+        state.step(s);
+        nowMs += 10;
+        nowUs += 10000;
+    }
+
+    ASSERT_TRUE(state.isStandstill());
+    EXPECT_EQ(state.desiredAs5600Conf(), sensors::AnemometerState::kAs5600ConfStandstill);
+    EXPECT_EQ(state.desiredPollPeriodMs(10u, 160u), 160u);
+
+    // Sustained 160 ms standstill polling stays below kMaxStepDtUs and remains in LPM3.
+    for (int i = 0; i < 10; ++i) {
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        state.step(s);
+        nowMs += 160;
+        nowUs += 160000;
+    }
+    ASSERT_TRUE(state.isStandstill());
+
+    // Gust onset at 160 ms exits standstill immediately with zero dropped counts and LPM1.
+    sensors::AnemometerSample gust;
+    gust.nowMs = nowMs;
+    gust.nowUs = nowUs;
+    gust.rawAngle = static_cast<uint16_t>(raw + 80u);
+    gust.i2cOk = true;
+    state.step(gust);
+
+    EXPECT_FALSE(state.isStandstill());
+    EXPECT_EQ(state.desiredAs5600Conf(), sensors::AnemometerState::kAs5600ConfActive);
+    EXPECT_EQ(state.desiredPollPeriodMs(10u, 160u), 10u);
+    EXPECT_EQ(state.glitchCount(), 0u);
+    EXPECT_EQ(state.cumulativeCounts(), 80);
+
+    raw = gust.rawAngle;
+    for (int i = 0; i < 20; ++i) {
+        nowMs += 10;
+        nowUs += 10000;
+        raw = static_cast<uint16_t>((raw + 80u) & 0x0FFFu);
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        state.step(s);
+    }
+    EXPECT_GT(state.rpm(), 50.0f);
+    EXPECT_EQ(state.glitchCount(), 0u);
+}
+
+TEST(Sensors, AnemometerStandstillHoldWraparoundAndWake) {
+    sensors::AnemometerState state(0.1f);
+    uint32_t nowMs = 0xFFFFF830u; // 2000 ms before uint32_t wraparound
+    uint32_t nowUs = 100000u;
+    constexpr uint16_t kRestRaw = 1000u;
+    state.reset(nowMs);
+
+    // Initial sample anchors lastRawAngle_; second sample begins standstill tracking.
+    for (int i = 0; i < 2; ++i) {
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = kRestRaw;
+        s.i2cOk = true;
+        s.hasDiag = (i == 0);
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 80;
+        state.step(s);
+        nowMs += 10u;
+        nowUs += 10000u;
+    }
+    EXPECT_FALSE(state.isStandstill());
+
+    // Step 40 ms across uint32_t wraparound up to 2970 ms elapsed since standstill tracking
+    // started.
+    for (int i = 0; i < 75; ++i) {
+        sensors::AnemometerSample s;
+        s.nowMs = nowMs;
+        s.nowUs = nowUs;
+        s.rawAngle = static_cast<uint16_t>(kRestRaw + (i % 2));
+        s.i2cOk = true;
+        state.step(s);
+        nowMs += 40u;
+        nowUs += 40000u;
+    }
+    // 10 + 74 * 40 ms = 2970 ms < 3000 ms (kStandstillHoldMs), now wrapped past 0.
+    EXPECT_FALSE(state.isStandstill());
+
+    // One more 40 ms step (3010 ms elapsed) crosses kStandstillHoldMs (3000 ms) after wraparound.
+    sensors::AnemometerSample enterStandstill;
+    enterStandstill.nowMs = nowMs;
+    enterStandstill.nowUs = nowUs;
+    enterStandstill.rawAngle = kRestRaw;
+    enterStandstill.i2cOk = true;
+    state.step(enterStandstill);
+    EXPECT_TRUE(state.isStandstill());
+    EXPECT_EQ(state.desiredAs5600Conf(), sensors::AnemometerState::kAs5600ConfStandstill);
+
+    // Gust wake after wraparound exits standstill cleanly.
+    nowMs += 160u;
+    nowUs += 160000u;
+    sensors::AnemometerSample gust;
+    gust.nowMs = nowMs;
+    gust.nowUs = nowUs;
+    gust.rawAngle = static_cast<uint16_t>(kRestRaw + 80u);
+    gust.i2cOk = true;
+    state.step(gust);
+    EXPECT_FALSE(state.isStandstill());
+    EXPECT_EQ(state.desiredAs5600Conf(), sensors::AnemometerState::kAs5600ConfActive);
+    EXPECT_EQ(state.cumulativeCounts(), 80);
+}

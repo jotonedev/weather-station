@@ -9,26 +9,33 @@ void PmsDutyCycle::begin(uint32_t nowMs) {
     stateStartMs_ = nowMs;
     reportReadyMs_ = 0;
     lastSleepRetryMs_ = 0;
+    hasSleepRetry_ = false;
     readStartErrorCount_ = 0;
     latestFrame_ = PmsFrame{};
     pendingReport_ = false;
     timedOut_ = false;
+    consecutiveTimeouts_ = 0;
     hadError_ = false;
+}
+
+uint32_t PmsDutyCycle::currentWakeIntervalMs() const {
+    return (consecutiveTimeouts_ >= kBackoffTimeoutThreshold) ? config_.disconnectedRetryMs
+                                                              : config_.sampleIntervalMs;
 }
 
 PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxLen) {
     PmsActions actions{};
 
     switch (state_) {
-    case PmsState::Sleeping:
-        if (rxLen > 0u) {
-            if (lastSleepRetryMs_ == 0u || (nowMs - lastSleepRetryMs_ >= config_.sleepRetryMs)) {
-                actions.warnActiveInSleep = true;
-                actions.sendSleep = true;
-                lastSleepRetryMs_ = nowMs;
-            }
+    case PmsState::Sleeping: {
+        if (rxLen > 0u &&
+            (!hasSleepRetry_ || (nowMs - lastSleepRetryMs_ >= config_.sleepRetryMs))) {
+            actions.warnActiveInSleep = true;
+            actions.sendSleep = true;
+            lastSleepRetryMs_ = nowMs;
+            hasSleepRetry_ = true;
         }
-        if (nowMs - cycleStartMs_ >= config_.sampleIntervalMs) {
+        if (nowMs - cycleStartMs_ >= currentWakeIntervalMs()) {
             cycleStartMs_ = nowMs;
             stateStartMs_ = nowMs;
             actions.flushRx = true;
@@ -37,6 +44,7 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
             state_ = PmsState::WarmingUp;
         }
         break;
+    }
 
     case PmsState::WarmingUp:
         if (nowMs - stateStartMs_ >= config_.warmupMs) {
@@ -57,11 +65,13 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
                     pendingReport_ = true;
                     reportReadyMs_ = nowMs;
                     timedOut_ = false;
+                    consecutiveTimeouts_ = 0;
                     hadError_ = (parser_.sensorErrorCount() != readStartErrorCount_);
                     actions.sendSleep = true;
                     actions.flushRx = true;
                     parser_.reset();
                     lastSleepRetryMs_ = nowMs;
+                    hasSleepRetry_ = true;
                     state_ = PmsState::Sleeping;
                     return actions;
                 }
@@ -70,11 +80,15 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
         if (nowMs - stateStartMs_ >= config_.readTimeoutMs) {
             actions.warnReadTimeout = true;
             timedOut_ = true;
+            if (consecutiveTimeouts_ < 0xFFu) {
+                ++consecutiveTimeouts_;
+            }
             hadError_ = (parser_.sensorErrorCount() != readStartErrorCount_);
             actions.sendSleep = true;
             actions.flushRx = true;
             parser_.reset();
             lastSleepRetryMs_ = nowMs;
+            hasSleepRetry_ = true;
             state_ = PmsState::Sleeping;
         }
         break;

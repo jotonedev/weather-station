@@ -1,6 +1,7 @@
 #ifndef ANEMOMETER_STATE_H
 #define ANEMOMETER_STATE_H
 
+#include <As5600Conf.h>
 #include <MagnetDiagnostics.h>
 #include <cstddef>
 #include <cstdint>
@@ -38,8 +39,17 @@ class AnemometerState {
     float windSpeed() const;
     AnemometerSnapshot getSnapshotAndReset();
 
+    static constexpr uint16_t kAs5600ConfActive = as5600::kConfLpm1;
+    static constexpr uint16_t kAs5600ConfStandstill = as5600::kConfLpm3;
+
     bool ready() const { return diag_.sensorReady; }
     bool isStandstill() const { return isStandstill_; }
+    uint16_t desiredAs5600Conf() const {
+        return isStandstill_ ? kAs5600ConfStandstill : kAs5600ConfActive;
+    }
+    uint32_t desiredPollPeriodMs(uint32_t activeMs, uint32_t standstillMs) const {
+        return isStandstill_ ? standstillMs : activeMs;
+    }
     uint8_t lastStatus() const { return diag_.lastStatus; }
     uint16_t lastMagnitude() const { return diag_.lastMagnitude; }
     uint32_t glitchCount() const { return glitchCount_; }

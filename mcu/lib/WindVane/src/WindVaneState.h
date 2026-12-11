@@ -35,6 +35,11 @@ class WindVaneState {
     void setCalibrationOffset(float offset);
     WindVaneSnapshot getSnapshotAndReset();
 
+    static uint32_t desiredPollPeriodMs(bool anemometerStandstill, uint32_t activeMs,
+                                        uint32_t standstillMs) {
+        return anemometerStandstill ? standstillMs : activeMs;
+    }
+
     bool ready() const { return diag_.sensorReady; }
     float angle() const { return currentAngle_; }
     float rawAngle() const { return rawAngleDegrees_; }

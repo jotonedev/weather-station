@@ -129,11 +129,12 @@ enum class PmsState : uint8_t {
 };
 
 struct PmsConfig {
-    uint32_t sampleIntervalMs = 900000u;
+    uint32_t sampleIntervalMs = 1800000u;
     uint32_t warmupMs = 30000u;
     uint32_t readTimeoutMs = 10000u;
-    uint32_t reportExpiryMs = 300000u;
+    uint32_t reportExpiryMs = 1800000u;
     uint32_t sleepRetryMs = 5000u;
+    uint32_t disconnectedRetryMs = 3600000u;
 };
 
 struct PmsActions {
@@ -146,6 +147,8 @@ struct PmsActions {
 
 class PmsDutyCycle {
   public:
+    static constexpr uint8_t kBackoffTimeoutThreshold = 2u;
+
     explicit PmsDutyCycle(const PmsConfig& config = PmsConfig{}) : config_(config) {}
 
     void begin(uint32_t nowMs);
@@ -159,6 +162,8 @@ class PmsDutyCycle {
     const PmsStreamParser& parser() const;
 
   private:
+    uint32_t currentWakeIntervalMs() const;
+
     PmsConfig config_{};
     PmsStreamParser parser_{};
     PmsState state_ = PmsState::WarmingUp;
@@ -166,10 +171,12 @@ class PmsDutyCycle {
     uint32_t stateStartMs_ = 0;
     uint32_t reportReadyMs_ = 0;
     uint32_t lastSleepRetryMs_ = 0;
+    bool hasSleepRetry_ = false;
     uint32_t readStartErrorCount_ = 0;
     PmsFrame latestFrame_{};
     bool pendingReport_ = false;
     bool timedOut_ = false;
+    uint8_t consecutiveTimeouts_ = 0;
     bool hadError_ = false;
 };
 

@@ -1,6 +1,7 @@
 #ifndef RAIN_METER_LOGIC_H
 #define RAIN_METER_LOGIC_H
 
+#include <As5600Conf.h>
 #include <MagnetDiagnostics.h>
 #include <Weather.h>
 #include <cstddef>
@@ -68,7 +69,14 @@ class RainMeterLogic {
 
     RainMeterStepResult step(const RainMeterSample& sample);
 
+    static constexpr uint16_t kAs5600ConfActive = as5600::kConfLpm2;
+    static constexpr uint16_t kAs5600ConfRest = as5600::kConfLpm3;
+
     bool isResting() const;
+    uint16_t desiredAs5600Conf() const { return isResting() ? kAs5600ConfRest : kAs5600ConfActive; }
+    uint32_t desiredPollPeriodMs(uint32_t activeMs, uint32_t restMs) const {
+        return isResting() ? restMs : activeMs;
+    }
     bool ready() const { return diag_.sensorReady; }
     float rainfall1h() const;
     float rainfall24h() const;
