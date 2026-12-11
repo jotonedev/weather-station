@@ -137,6 +137,9 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     if (pms.hadError()) {
         healthFlags |= weather::kHealthFlagPmsError;
     }
+    if (!isPowerManagementOk()) {
+        healthFlags |= weather::kHealthFlagPmFault;
+    }
 
     const uint32_t boots = nodeWatchdog().bootCount();
     const bool hasAck = txLink.sentOk() > 0;

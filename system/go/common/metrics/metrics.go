@@ -10,6 +10,7 @@ const (
 	HealthFlagRainJammed     int32 = 1 << 3
 	HealthFlagPmsTimeout     int32 = 1 << 4
 	HealthFlagPmsError       int32 = 1 << 5
+	HealthFlagPmFault        int32 = 1 << 6
 )
 
 // SensorFault describes one sensor fault exported from the health_flags bitmask.
@@ -30,6 +31,7 @@ var sensorFaults = [...]SensorFault{
 	{Name: "rain_jam", Mask: HealthFlagRainJammed, ActiveWhenClear: false},
 	{Name: "pms_timeout", Mask: HealthFlagPmsTimeout, ActiveWhenClear: false},
 	{Name: "pms_error", Mask: HealthFlagPmsError, ActiveWhenClear: false},
+	{Name: "pm_fault", Mask: HealthFlagPmFault, ActiveWhenClear: false},
 }
 
 // SensorFaults returns the known sensor faults.

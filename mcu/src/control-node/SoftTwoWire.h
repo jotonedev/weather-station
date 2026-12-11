@@ -5,7 +5,21 @@
 #include <SoftWire.h>
 #include <Wire.h>
 
+#ifdef ESP_PLATFORM
+#include <driver/gpio.h>
+#endif
+
 #include "constants.h"
+
+inline void enableI2cSleepPullups(uint8_t sdaPin, uint8_t sclPin) {
+#ifdef ESP_PLATFORM
+    gpio_sleep_set_pull_mode(static_cast<gpio_num_t>(sdaPin), GPIO_PULLUP_ONLY);
+    gpio_sleep_set_pull_mode(static_cast<gpio_num_t>(sclPin), GPIO_PULLUP_ONLY);
+#else
+    (void)sdaPin;
+    (void)sclPin;
+#endif
+}
 
 inline bool recoverI2cBusPins(uint8_t sdaPin, uint8_t sclPin, bool enablePullups = true) {
     const uint8_t inputMode = enablePullups ? INPUT_PULLUP : INPUT;
@@ -55,14 +69,7 @@ class SoftTwoWire : public TwoWire {
         _softWire.setTxBuffer(_txBuffer, sizeof(_txBuffer));
     }
 
-    bool beginSoftwareI2C() {
-        _softWire.enablePullups(true);
-        _softWire.setTimeout_ms(I2C_TIMEOUT_MS);
-        _softWire.setClock(I2C_CLOCK_HZ);
-        const bool idle = recoverBus();
-        _softWire.begin();
-        return idle;
-    }
+    bool beginSoftwareI2C() { return beginSoftwareI2C(-1, -1, I2C_CLOCK_HZ); }
 
     bool beginSoftwareI2C(int sda, int scl, uint32_t frequency = 0) {
         if (sda >= 0) {
@@ -75,6 +82,7 @@ class SoftTwoWire : public TwoWire {
         _softWire.setTimeout_ms(I2C_TIMEOUT_MS);
         _softWire.setClock(frequency > 0 ? frequency : I2C_CLOCK_HZ);
         const bool idle = recoverBus();
+        enableI2cSleepPullups(_softWire.getSda(), _softWire.getScl());
         _softWire.begin();
         return idle;
     }

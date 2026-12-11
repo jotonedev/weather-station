@@ -35,13 +35,12 @@ RainMeter::RainMeter(TwoWire& wire, float mmPerTip, uint32_t healthyDiagInterval
     : device_(wire, sensors::RainMeterLogic::kAs5600ConfActive, false, healthyDiagIntervalMs),
       logic_(mmPerTip) {}
 
-RainMeter::~RainMeter() {
-    stopTask();
-}
-
 void RainMeter::initialize(uint8_t directionPin, uint8_t direction) {
     device_.initialize(directionPin, direction);
-    device_.setExpectedConf(sensors::RainMeterLogic::kAs5600ConfActive);
+    (void)device_.setExpectedConf(sensors::RainMeterLogic::kAs5600ConfActive);
+    wasResting_ = false;
+    currentPeriodMs_ = 0;
+    pollingActive_.store(false, std::memory_order_release);
 
     sensors::RainCalibration cal;
     const bool hasCal = loadNvsCalibration(cal);
@@ -68,69 +67,35 @@ void RainMeter::initialize(uint8_t directionPin, uint8_t direction) {
 }
 
 bool RainMeter::ready() {
-    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
+    if (pollingActive_.load(std::memory_order_acquire)) {
         CriticalSection lock(spinlock_);
         return logic_.ready();
     }
     return device_.probeReady();
 }
 
-void RainMeter::taskTrampoline(void* arg) {
-    auto* self = static_cast<RainMeter*>(arg);
-    self->taskLoop();
-}
-
-bool RainMeter::startTask(uint32_t activePeriodMs, uint32_t restPeriodMs, UBaseType_t priority,
-                          BaseType_t core) {
-    if (activePeriodMs == 0u || restPeriodMs == 0u) {
-        return false;
+uint32_t RainMeter::pollOnce(uint32_t activePeriodMs, uint32_t restPeriodMs) {
+    if (!pollingActive_.exchange(true, std::memory_order_acq_rel)) {
+        currentPeriodMs_ = activePeriodMs;
     }
-    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
-        return true;
+    update();
+    bool resting = false;
+    uint16_t desiredConf = sensors::RainMeterLogic::kAs5600ConfActive;
+    uint32_t delayMs = activePeriodMs;
+    {
+        CriticalSection lock(spinlock_);
+        resting = logic_.isResting();
+        desiredConf = logic_.desiredAs5600Conf();
+        delayMs = logic_.desiredPollPeriodMs(activePeriodMs, restPeriodMs);
     }
-    activePeriodMs_ = activePeriodMs;
-    restPeriodMs_ = restPeriodMs;
-    currentPeriodMs_ = activePeriodMs_;
-    TaskHandle_t created = nullptr;
-    const BaseType_t res = xTaskCreatePinnedToCore(taskTrampoline, "RainMeterTask", 4096, this,
-                                                   priority, &created, core);
-    if (res == pdPASS) {
-        taskHandle_.store(created, std::memory_order_release);
-        return true;
+    if (resting != wasResting_) {
+        wasResting_ = resting;
+        // On I2C/mutex failure, As5600Device clears configVerified_ and sets needsDiag_ so the
+        // next poll() automatically retries writing desiredConf.
+        (void)device_.setExpectedConf(desiredConf);
     }
-    return false;
-}
-
-void RainMeter::stopTask() {
-    const TaskHandle_t handle = taskHandle_.exchange(nullptr, std::memory_order_acq_rel);
-    if (handle != nullptr) {
-        vTaskDelete(handle);
-    }
-}
-
-void RainMeter::taskLoop() {
-    currentPeriodMs_ = activePeriodMs_;
-    bool wasResting = false;
-    while (true) {
-        update();
-        bool resting = false;
-        uint16_t desiredConf = sensors::RainMeterLogic::kAs5600ConfActive;
-        uint32_t delayMs = activePeriodMs_;
-        {
-            CriticalSection lock(spinlock_);
-            resting = logic_.isResting();
-            desiredConf = logic_.desiredAs5600Conf();
-            delayMs = logic_.desiredPollPeriodMs(activePeriodMs_, restPeriodMs_);
-        }
-        if (resting != wasResting) {
-            wasResting = resting;
-            // On I2C/mutex failure, As5600Device clears configVerified_ and sets needsDiag_ so the
-            // next poll() automatically retries writing desiredConf.
-            (void)device_.setExpectedConf(desiredConf);
-        }
-        vTaskDelay(pdMS_TO_TICKS(delayMs));
-        currentPeriodMs_ = delayMs;
-    }
+    currentPeriodMs_ = delayMs;
+    return delayMs;
 }
 
 void RainMeter::update() {

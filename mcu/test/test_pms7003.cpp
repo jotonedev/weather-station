@@ -352,3 +352,81 @@ TEST(PmsDutyCycleTest, WraparoundAcrossBackoffExpiryAndZeroSleepRetry) {
     EXPECT_EQ(backoffDc.state(), pms7003::PmsState::WarmingUp);
     EXPECT_TRUE(actions.sendWakeUp);
 }
+
+TEST(PmsDutyCycleTest, NextEventDelayAcrossStatesAndBackoff) {
+    pms7003::PmsDutyCycle dc;
+    dc.begin(0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+    EXPECT_EQ(dc.nextEventDelayMs(0u), 30000u);
+    EXPECT_EQ(dc.nextEventDelayMs(29999u), 1u);
+    EXPECT_EQ(dc.nextEventDelayMs(30000u), 0u);
+    EXPECT_EQ(dc.nextEventDelayMs(30500u), 0u);
+
+    (void)dc.poll(30000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Reading);
+    EXPECT_EQ(dc.nextEventDelayMs(30000u), 50u);
+    EXPECT_EQ(dc.nextEventDelayMs(39950u), 50u);
+    EXPECT_EQ(dc.nextEventDelayMs(39975u), 25u);
+    EXPECT_EQ(dc.nextEventDelayMs(40000u), 0u);
+    EXPECT_EQ(dc.nextEventDelayMs(40050u), 0u);
+
+    // Valid frame transitions to normal 30-min sleep.
+    const auto frame = makePmsDataFrame(1u, 2u, 3u, 10u, 20u, 30u, 0x91u, 0u);
+    (void)dc.poll(30500u, frame.data(), frame.size());
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(30500u), 1769500u);
+    EXPECT_EQ(dc.nextEventDelayMs(1799999u), 1u);
+    EXPECT_EQ(dc.nextEventDelayMs(1800000u), 0u);
+    EXPECT_EQ(dc.nextEventDelayMs(1800500u), 0u);
+
+    // First timeout still retries on normal 30-min cadence; second consecutive timeout enters
+    // 60-min disconnected backoff.
+    (void)dc.poll(1800000u, nullptr, 0u);
+    (void)dc.poll(1830000u, nullptr, 0u);
+    (void)dc.poll(1840000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    ASSERT_TRUE(dc.timedOut());
+    EXPECT_EQ(dc.nextEventDelayMs(1840000u), 1760000u);
+    EXPECT_EQ(dc.nextEventDelayMs(3600000u), 0u);
+
+    (void)dc.poll(3600000u, nullptr, 0u);
+    (void)dc.poll(3630000u, nullptr, 0u);
+    (void)dc.poll(3640000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    ASSERT_TRUE(dc.timedOut());
+    EXPECT_EQ(dc.nextEventDelayMs(3640000u), 3560000u);
+    EXPECT_EQ(dc.nextEventDelayMs(5400000u), 1800000u);
+    EXPECT_EQ(dc.nextEventDelayMs(7199999u), 1u);
+    EXPECT_EQ(dc.nextEventDelayMs(7200000u), 0u);
+}
+
+TEST(PmsDutyCycleTest, NextEventDelayAcrossUint32Wraparound) {
+    pms7003::PmsDutyCycle dc;
+    constexpr uint32_t kStartMs = 0xFFFF8AD0u; // kStartMs + 30000u == 0u
+    constexpr uint32_t kFirstCycleStartMs = kStartMs - 1800000u;
+    dc.begin(kFirstCycleStartMs);
+    (void)dc.poll(kFirstCycleStartMs + 30000u, nullptr, 0u);
+    (void)dc.poll(kFirstCycleStartMs + 40000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(kStartMs), 0u);
+
+    // Second cycle begins at kStartMs and wraps across UINT32_MAX during warmup.
+    (void)dc.poll(kStartMs, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+    EXPECT_EQ(dc.nextEventDelayMs(kStartMs + 10000u), 20000u);
+    EXPECT_EQ(dc.nextEventDelayMs(0u), 0u);
+
+    (void)dc.poll(0u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Reading);
+    EXPECT_EQ(dc.nextEventDelayMs(9970u), 30u);
+    EXPECT_EQ(dc.nextEventDelayMs(10000u), 0u);
+
+    // Second consecutive timeout at 10000u enters 60-min backoff relative to cycleStartMs_ ==
+    // kStartMs.
+    (void)dc.poll(10000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    ASSERT_TRUE(dc.timedOut());
+    EXPECT_EQ(dc.nextEventDelayMs(10000u), 3560000u);
+    EXPECT_EQ(dc.nextEventDelayMs(kStartMs + 3599999u), 1u);
+    EXPECT_EQ(dc.nextEventDelayMs(kStartMs + 3600000u), 0u);
+}

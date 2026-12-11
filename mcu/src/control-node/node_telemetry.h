@@ -30,8 +30,12 @@ struct NodeTelemetryRefs {
 
 #if DEBUG_SERIAL
 void pollDiagnostics(uint32_t nowMs, const NodeTelemetryRefs& refs);
+uint32_t nextDiagnosticsDelayMs(uint32_t nowMs);
 #else
 inline void pollDiagnostics(uint32_t, const NodeTelemetryRefs&) {}
+inline uint32_t nextDiagnosticsDelayMs(uint32_t) {
+    return UINT32_MAX;
+}
 #endif
 
 #if CALIBRATION_MODE

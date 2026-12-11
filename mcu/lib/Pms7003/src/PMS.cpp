@@ -172,6 +172,11 @@ pms7003::PmsState Pms7003Driver::state() const
   return _dutyCycle.state();
 }
 
+uint32_t Pms7003Driver::nextEventDelayMs(uint32_t nowMs) const
+{
+  return _dutyCycle.nextEventDelayMs(nowMs);
+}
+
 bool Pms7003Driver::timedOut() const
 {
   return _dutyCycle.timedOut();

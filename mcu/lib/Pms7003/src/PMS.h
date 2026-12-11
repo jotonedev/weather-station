@@ -62,6 +62,7 @@ public:
   const pms7003::PmsFrame& latestFrame() const;
   void markReportDelivered();
   pms7003::PmsState state() const;
+  uint32_t nextEventDelayMs(uint32_t nowMs) const;
   bool timedOut() const;
   bool hadError() const;
 

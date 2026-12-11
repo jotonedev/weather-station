@@ -157,6 +157,7 @@ class PmsDutyCycle {
     const PmsFrame& latestFrame() const;
     void markReportDelivered();
     PmsState state() const;
+    uint32_t nextEventDelayMs(uint32_t nowMs) const;
     bool timedOut() const;
     bool hadError() const;
     const PmsStreamParser& parser() const;

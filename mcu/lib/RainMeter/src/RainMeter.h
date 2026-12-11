@@ -12,7 +12,6 @@
 #include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
-#include <freertos/task.h>
 
 class RainMeter {
   public:
@@ -23,16 +22,13 @@ class RainMeter {
      */
     RainMeter(TwoWire& wire, float mmPerTip,
               uint32_t healthyDiagIntervalMs = as5600::kDefaultHealthyDiagIntervalMs);
-    ~RainMeter();
 
     void initialize(uint8_t directionPin = AS5600_SW_DIRECTION_PIN,
                     uint8_t direction = AS5600_CLOCK_WISE);
     bool ready();
 
-    // Background sampling task (FreeRTOS)
-    bool startTask(uint32_t activePeriodMs, uint32_t restPeriodMs, UBaseType_t priority = 1,
-                   BaseType_t core = 0);
-    void stopTask();
+    // Run one polling step and return the next desired polling period in ms.
+    uint32_t pollOnce(uint32_t activePeriodMs, uint32_t restPeriodMs);
 
     // Telemetry & atomic interval snapshot (thread-safe)
     float getRainfall1h();
@@ -43,13 +39,9 @@ class RainMeter {
     void update();
 
     As5600Device device_;
-    uint32_t activePeriodMs_ = 0;
-    uint32_t restPeriodMs_ = 0;
     uint32_t currentPeriodMs_ = 0;
-
-    std::atomic<TaskHandle_t> taskHandle_{nullptr};
-    static void taskTrampoline(void* arg);
-    void taskLoop();
+    bool wasResting_ = false;
+    std::atomic<bool> pollingActive_{false};
 
     mutable portMUX_TYPE spinlock_ = portMUX_INITIALIZER_UNLOCKED;
     sensors::RainMeterLogic logic_;

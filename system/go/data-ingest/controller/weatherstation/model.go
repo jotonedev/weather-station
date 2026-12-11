@@ -59,6 +59,7 @@ func (r *Reading) UnmarshalJSON(data []byte) error {
 		RainJammed     *bool      `json:"rain_jammed"`
 		PmsTimeout     *bool      `json:"pms_timeout"`
 		PmsError       *bool      `json:"pms_error"`
+		PmFault        *bool      `json:"pm_fault"`
 	}{
 		Alias: (*Alias)(r),
 	}
@@ -94,6 +95,7 @@ func (r *Reading) UnmarshalJSON(data []byte) error {
 			{aux.RainJammed, 1 << 3},
 			{aux.PmsTimeout, 1 << 4},
 			{aux.PmsError, 1 << 5},
+			{aux.PmFault, 1 << 6},
 		}
 		var hasAny bool
 		var mask int32

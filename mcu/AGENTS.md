@@ -51,7 +51,7 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 
 - Do not assign ESP32-S3 reserved pins listed in `src/control-node/constants.h` (GPIO 26-37 for Flash and PSRAM, GPIO 19-20 for USB, strapping pins 0, 3, 45, 46, and UART0 pins 43-44)
 - Power all AS5600 sensors from `3.3V` (never `5V`) with `DIR` tied to `GND` so I2C stays ESP32-S3 safe
-- Guard every access to shared `Wire` between `AnemometerTask` (Core 0) and `loop()` (Core 1) with `wireMutex`
+- Guard every access to shared `Wire` between `SensorPollTask` (Core 0) and `loop()` (Core 1) with `wireMutex`
 - Release `wireMutex` before any sensor conversion wait so AHT20 and BMP180 delays never starve the 10 ms anemometer task
 - Guard FreeRTOS critical sections and mutexes with `CriticalSection` and `MutexGuard` from `lib/Sync/src/Sync.h` instead of raw lock calls
 - Use `std::atomic` instead of `volatile` for cross-core shared flags and heartbeat timestamps
@@ -63,9 +63,9 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 - Never call `Preferences`, I2C, mutexes, `delay`, or `Serial` inside `CriticalSection`, and keep instrument state logic pure
 - Keep FreeRTOS tasks and `loop()` non-blocking so task heartbeats reset the watchdog within `WATCHDOG_TIMEOUT_MS`
 - Keep `I2C_CLOCK_HZ` at 100 kHz in `src/control-node/constants.h` to preserve signal integrity over 1 m sensor cables
-- Keep active `AnemometerTask` polling at 10 ms to handle magnet wobble, and slow polling only during sustained standstill
-- Keep `loop()` idle pacing on Core 1 so Core 0 sensor tasks run unaffected
+- Keep active anemometer polling in `SensorPollTask` at 10 ms to handle magnet wobble, and slow polling only during sustained standstill
+- Keep `loop()` idle pacing on Core 1 so Core 0 `SensorPollTask` runs unaffected
 - Do not enable WiFi modem sleep or WiFi duty-cycling on `base-station`
 - Do not rely on deep sleep or bare-module power changes on `control-node`
-- Defer `esp_pm` frequency and light-sleep verification on `control-node` until hardware assembly completes
+- Keep `control-node` on hybrid `espidf, arduino` with tickless light sleep pending bench verification
 - Never commit real WiFi or ingest credentials in `src/base-station/config.h` and keep `CALIBRATION_MODE=0` in `[env:control-node]`

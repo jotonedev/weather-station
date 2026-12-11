@@ -37,6 +37,11 @@ void pollDiagnostics(uint32_t nowMs, const NodeTelemetryRefs& refs) {
         printDiagnostics(nowMs, refs);
     }
 }
+
+uint32_t nextDiagnosticsDelayMs(uint32_t nowMs) {
+    const uint32_t elapsedMs = nowMs - lastDiagMs;
+    return (elapsedMs >= 10000uL) ? 0uL : (10000uL - elapsedMs);
+}
 #endif
 
 #if CALIBRATION_MODE

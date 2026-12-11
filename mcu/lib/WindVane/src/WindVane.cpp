@@ -7,10 +7,6 @@
 WindVane::WindVane(TwoWire& wire, float calibrationOffset, uint32_t healthyDiagIntervalMs)
     : device_(wire, as5600::kConfLpm3, false, healthyDiagIntervalMs), state_(calibrationOffset) {}
 
-WindVane::~WindVane() {
-    stopTask();
-}
-
 void WindVane::setStandstillQuery(StandstillQueryFn fn, void* ctx) {
     standstillFn_ = fn;
     standstillCtx_ = ctx;
@@ -20,72 +16,32 @@ void WindVane::initialize(uint8_t directionPin, uint8_t direction) {
     device_.initialize(directionPin, direction);
     hasPrevPoll_ = false;
     prevPollMs_ = 0;
+    pollingActive_.store(false, std::memory_order_release);
     const uint32_t nowMs = millis();
     CriticalSection lock(spinlock_);
     state_.reset(nowMs);
 }
 
 bool WindVane::ready() {
-    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
+    if (pollingActive_.load(std::memory_order_acquire)) {
         CriticalSection lock(spinlock_);
         return state_.ready();
     }
     return device_.probeReady();
 }
 
-void WindVane::taskTrampoline(void* arg) {
-    auto* self = static_cast<WindVane*>(arg);
-    self->taskLoop();
+uint32_t WindVane::pollOnce(uint32_t activePeriodMs, uint32_t standstillPeriodMs) {
+    pollingActive_.store(true, std::memory_order_release);
+    update(activePeriodMs, standstillPeriodMs);
+    const bool standstill = (standstillFn_ != nullptr) && standstillFn_(standstillCtx_);
+    return sensors::WindVaneState::desiredPollPeriodMs(standstill, activePeriodMs,
+                                                       standstillPeriodMs);
 }
 
-bool WindVane::startTask(uint32_t activePeriodMs, uint32_t standstillPeriodMs, UBaseType_t priority,
-                         BaseType_t core) {
-    if (activePeriodMs == 0u || standstillPeriodMs == 0u) {
-        return false;
-    }
-    if (taskHandle_.load(std::memory_order_acquire) != nullptr) {
-        return true;
-    }
-    activePeriodMs_ = activePeriodMs;
-    standstillPeriodMs_ = standstillPeriodMs;
-    TaskHandle_t created = nullptr;
-    const BaseType_t res = xTaskCreatePinnedToCore(taskTrampoline, "WindVaneTask", 4096, this,
-                                                   priority, &created, core);
-    if (res == pdPASS) {
-        taskHandle_.store(created, std::memory_order_release);
-        return true;
-    }
-    return false;
-}
-
-void WindVane::stopTask() {
-    const TaskHandle_t handle = taskHandle_.exchange(nullptr, std::memory_order_acq_rel);
-    if (handle != nullptr) {
-        vTaskDelete(handle);
-    }
-}
-
-void WindVane::notifyWake() {
-    const TaskHandle_t handle = taskHandle_.load(std::memory_order_acquire);
-    if (handle != nullptr) {
-        xTaskNotifyGive(handle);
-    }
-}
-
-void WindVane::taskLoop() {
-    while (true) {
-        update();
-        const bool standstill = (standstillFn_ != nullptr) && standstillFn_(standstillCtx_);
-        const uint32_t periodMs = sensors::WindVaneState::desiredPollPeriodMs(
-            standstill, activePeriodMs_, standstillPeriodMs_);
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(periodMs));
-    }
-}
-
-void WindVane::update() {
+void WindVane::update(uint32_t activePeriodMs, uint32_t standstillPeriodMs) {
     const As5600Reading reading = device_.poll();
-    const uint32_t maxElapsedMs = std::max(activePeriodMs_, standstillPeriodMs_);
-    uint32_t elapsedMs = activePeriodMs_;
+    const uint32_t maxElapsedMs = std::max(activePeriodMs, standstillPeriodMs);
+    uint32_t elapsedMs = activePeriodMs;
     if (hasPrevPoll_) {
         elapsedMs = std::min<uint32_t>(reading.nowMs - prevPollMs_, maxElapsedMs);
     }

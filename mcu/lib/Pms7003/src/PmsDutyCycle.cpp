@@ -117,6 +117,32 @@ PmsState PmsDutyCycle::state() const {
     return state_;
 }
 
+uint32_t PmsDutyCycle::nextEventDelayMs(uint32_t nowMs) const {
+    switch (state_) {
+    case PmsState::Sleeping: {
+        const uint32_t wakeIntervalMs = currentWakeIntervalMs();
+        const uint32_t elapsedMs = nowMs - cycleStartMs_;
+        return (elapsedMs >= wakeIntervalMs) ? 0u : (wakeIntervalMs - elapsedMs);
+    }
+
+    case PmsState::WarmingUp: {
+        const uint32_t elapsedMs = nowMs - stateStartMs_;
+        return (elapsedMs >= config_.warmupMs) ? 0u : (config_.warmupMs - elapsedMs);
+    }
+
+    case PmsState::Reading: {
+        const uint32_t elapsedMs = nowMs - stateStartMs_;
+        if (elapsedMs >= config_.readTimeoutMs) {
+            return 0u;
+        }
+        const uint32_t remainingMs = config_.readTimeoutMs - elapsedMs;
+        return (remainingMs < 50u) ? remainingMs : 50u;
+    }
+    }
+
+    return 0u;
+}
+
 bool PmsDutyCycle::timedOut() const {
     return timedOut_;
 }

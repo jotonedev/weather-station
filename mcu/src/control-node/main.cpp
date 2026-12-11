@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <Wire.h>
+#include <algorithm>
 #include <esp_task_wdt.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -24,6 +25,7 @@
 #include "constants.h"
 #include "debug_log.h"
 #include "node_telemetry.h"
+#include "sensor_poller.h"
 #include "sensor_sampler.h"
 
 CC1101::Radio radio(RADIO_CS_PIN, SCK_PIN, MISO_PIN, MOSI_PIN, RADIO_GDO0_PIN);
@@ -59,10 +61,6 @@ static uint32_t lastReadingMs = 0;
 
 static bool isAnemometerStandstill(void* ctx) {
     return static_cast<const Anemometer*>(ctx)->isStandstill();
-}
-
-static void onAnemometerWake(void* ctx) {
-    static_cast<WindVane*>(ctx)->notifyWake();
 }
 
 void IRAM_ATTR onRadioPacketIsr() {
@@ -103,9 +101,9 @@ void setup() {
     rgbLedWrite(RGB_BUILTIN, 0, 0, 0);
 #endif
 
-    setupPowerManagement();
     nodeWatchdog().setupWatchdog();
     nodeWatchdog().loadBootCounter();
+    setupPowerManagement();
 
     wireMutex = xSemaphoreCreateMutex();
     if (wireMutex == nullptr) {
@@ -115,9 +113,11 @@ void setup() {
     recoverI2cBusPins(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, true);
     Wire.begin(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, I2C_CLOCK_HZ);
     Wire.setTimeOut(I2C_TIMEOUT_MS);
+    enableI2cSleepPullups(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN);
     recoverI2cBusPins(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN, true);
     Wire1.begin(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN, I2C_CLOCK_HZ);
     Wire1.setTimeOut(I2C_TIMEOUT_MS);
+    enableI2cSleepPullups(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN);
     Serial2.begin(PMS_BAUD_RATE, SERIAL_8N1, PMS_RX_PIN, PMS_TX_PIN);
     softWireWindVane.beginSoftwareI2C();
 
@@ -126,20 +126,13 @@ void setup() {
     bmpSensor.begin(BMP085_ULTRAHIGHRES, &Wire, wireMutex);
 
     anemometer.setBusMutex(wireMutex);
-    anemometer.setStandstillExitCallback(onAnemometerWake, &windVane);
     anemometer.initialize();
     windVane.setStandstillQuery(isAnemometerStandstill, &anemometer);
     windVane.initialize();
     rainMeter.initialize();
 
-    const bool windVaneStarted =
-        windVane.startTask(WIND_VANE_ACTIVE_PERIOD_MS, WIND_VANE_STANDSTILL_PERIOD_MS, 1, 0);
-    const bool anemometerStarted =
-        anemometer.startTask(ANEMOMETER_ACTIVE_PERIOD_MS, ANEMOMETER_STANDSTILL_PERIOD_MS, 2, 0);
-    const bool rainMeterStarted =
-        rainMeter.startTask(RAIN_METER_ACTIVE_PERIOD_MS, RAIN_METER_REST_PERIOD_MS, 1, 0);
-    if (!windVaneStarted || !anemometerStarted || !rainMeterStarted) {
-        DBG_PRINTLN("[ERROR] Sensor task start failed");
+    if (!startSensorPollerTask(anemometer, rainMeter, windVane)) {
+        DBG_PRINTLN("[ERROR] Sensor poller task start failed");
         nodeWatchdog().storeLastError("task_start");
     }
 
@@ -209,15 +202,31 @@ void loop() {
     pollDiagnostics(nowMs, telemetryRefs);
 
 #if !CALIBRATION_MODE
+    // Hold ESP_PM_NO_LIGHT_SLEEP while waiting on CC1101 GDO0 ACK interrupts or PMS7003 UART2
+    // RX frames so automatic light sleep cannot drop UART bytes or miss edge-triggered GDO0.
+    const bool inhibitLightSleep = (txLink.phase() == ARQ::SendPhase::Transmitting) ||
+                                   (pms.state() == pms7003::PmsState::Reading);
+    setLightSleepInhibited(inhibitLightSleep);
+
     if (txLink.phase() == ARQ::SendPhase::Transmitting) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));
         return;
     }
     if (txLink.phase() == ARQ::SendPhase::Idle && !txLink.hasPending() &&
         pms.state() == pms7003::PmsState::Sleeping) {
-        vTaskDelay(pdMS_TO_TICKS(500u));
+        const uint32_t sleepNowMs = millis();
+        const uint32_t elapsed = sleepNowMs - lastReadingMs;
+        const uint32_t reportWaitMs =
+            (elapsed >= REPORT_INTERVAL_MS) ? 0uL : (REPORT_INTERVAL_MS - elapsed);
+        uint32_t waitMs = std::min(reportWaitMs, pms.nextEventDelayMs(sleepNowMs));
+#if DEBUG_SERIAL
+        waitMs = std::min(waitMs, nextDiagnosticsDelayMs(sleepNowMs));
+#endif
+        sleepWithWatchdog(waitMs);
         return;
     }
+#else
+    setLightSleepInhibited(pms.state() == pms7003::PmsState::Reading);
 #endif
     vTaskDelay(pdMS_TO_TICKS(10u));
 }

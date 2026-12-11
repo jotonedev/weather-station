@@ -10,23 +10,23 @@ func TestIsActive(t *testing.T) {
 		}
 	}
 
-	allFaults := int32(0x38) // Every OK bit clear and every fault bit set.
+	allFaults := int32(0x78) // Every OK bit clear and every fault bit set.
 	for _, fault := range sensorFaults {
 		if !IsActive(fault, allFaults) {
-			t.Errorf("IsActive(%q, 0x38) = false, want true", fault.Name)
+			t.Errorf("IsActive(%q, 0x78) = false, want true", fault.Name)
 		}
 	}
 
-	// 0x09 has the AHT20 OK bit and the rain jam bit set, the BMP180 and
+	// 0x49 has the AHT20 OK bit, rain jam bit, and PM fault bit set, the BMP180 and
 	// rain calibration OK bits clear, and the PMS fault bits clear.
-	mixed := int32(0x09)
+	mixed := int32(0x49)
 	wantActive := map[string]bool{
 		"aht20": false, "bmp180": true, "rain_calibration": true,
-		"rain_jam": true, "pms_timeout": false, "pms_error": false,
+		"rain_jam": true, "pms_timeout": false, "pms_error": false, "pm_fault": true,
 	}
 	for _, fault := range sensorFaults {
 		if got := IsActive(fault, mixed); got != wantActive[fault.Name] {
-			t.Errorf("IsActive(%q, 0x09) = %v, want %v", fault.Name, got, wantActive[fault.Name])
+			t.Errorf("IsActive(%q, 0x49) = %v, want %v", fault.Name, got, wantActive[fault.Name])
 		}
 	}
 }
