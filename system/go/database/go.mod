@@ -8,7 +8,7 @@ require (
 	github.com/jeroenrinzema/psql-wire v0.20.0
 	go.uber.org/fx v1.24.0
 	go.uber.org/zap v1.28.0
-	google.golang.org/grpc v1.85.1
+	google.golang.org/grpc v1.86.0
 	weather-station/common v0.0.0
 	weather-station/gen/go v0.0.0-00010101000000-000000000000
 )
@@ -42,7 +42,7 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/tools v0.51.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
