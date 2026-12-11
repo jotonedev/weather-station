@@ -219,6 +219,200 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 	}
 }
 
+func TestHandlerServeHTTPNodeTelemetryStaleness(t *testing.T) {
+	baseTime := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name           string
+		zeroTimestamp  bool
+		age            time.Duration
+		wantAge        bool
+		wantAgeSeconds float64
+		wantLiveGauges bool
+	}{
+		{
+			name:           "fresh reading exports live gauges",
+			age:            45 * time.Second,
+			wantAge:        true,
+			wantAgeSeconds: 45,
+			wantLiveGauges: true,
+		},
+		{
+			name:           "exact max age boundary exports live gauges",
+			age:            defaultTelemetryMaxAge,
+			wantAge:        true,
+			wantAgeSeconds: defaultTelemetryMaxAge.Seconds(),
+			wantLiveGauges: true,
+		},
+		{
+			name:           "stale reading omits live gauges but keeps reading age",
+			age:            defaultTelemetryMaxAge + time.Second,
+			wantAge:        true,
+			wantAgeSeconds: (defaultTelemetryMaxAge + time.Second).Seconds(),
+			wantLiveGauges: false,
+		},
+		{
+			name:           "future clock skew clamps age to zero and exports live gauges",
+			age:            -30 * time.Second,
+			wantAge:        true,
+			wantAgeSeconds: 0,
+			wantLiveGauges: true,
+		},
+		{
+			name:           "zero timestamp omits reading age and live gauges",
+			zeroTimestamp:  true,
+			wantAge:        false,
+			wantLiveGauges: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clock := func() time.Time { return baseTime }
+			telemetryStore := weatherstation.NewTelemetryStoreWithLimits(256, 24*time.Hour, clock)
+
+			anemoStatus := int32(32)
+			anemoAGC := int32(50)
+			rxRSSI := int32(-77)
+			rxLQI := int32(46)
+			healthFlags := int32(1 | 2 | 4)
+
+			ts := baseTime.Add(-tt.age)
+			if tt.zeroTimestamp {
+				ts = time.Time{}
+			}
+			telemetryStore.Update(weatherstation.NodeTelemetry{
+				NodeID:      "weather-mast",
+				Timestamp:   ts,
+				AnemoStatus: &anemoStatus,
+				AnemoAGC:    &anemoAGC,
+				RxRSSI:      &rxRSSI,
+				RxLQI:       &rxLQI,
+				HealthFlags: &healthFlags,
+			})
+
+			handler, err := New(HandlerParams{
+				Store:     status.NewStore(),
+				Telemetry: telemetryStore,
+				Now:       clock,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("ServeHTTP() status = %d, want %d", recorder.Code, http.StatusOK)
+			}
+
+			parser := expfmt.NewTextParser(model.UTF8Validation)
+			families, err := parser.TextToMetricFamilies(strings.NewReader(recorder.Body.String()))
+			if err != nil {
+				t.Fatalf("TextToMetricFamilies() unexpected error = %v", err)
+			}
+
+			ageFam, ok := families[nodeMetricPrefix+"reading_age_seconds"]
+			if ok != tt.wantAge {
+				t.Fatalf("reading_age_seconds exported = %v, want %v", ok, tt.wantAge)
+			}
+			if tt.wantAge {
+				if len(ageFam.GetMetric()) != 1 {
+					t.Fatalf("reading_age_seconds wrong sample count: %+v", ageFam)
+				}
+				if got := ageFam.GetMetric()[0].GetGauge().GetValue(); got != tt.wantAgeSeconds {
+					t.Errorf("reading_age_seconds = %v, want %v", got, tt.wantAgeSeconds)
+				}
+			}
+
+			for _, name := range []string{
+				nodeMetricPrefix + "anemo_status",
+				nodeMetricPrefix + "anemo_agc",
+				nodeMetricPrefix + "rx_rssi",
+				nodeMetricPrefix + "rx_lqi",
+				nodeMetricPrefix + "sensor_fault",
+			} {
+				_, exists := families[name]
+				if exists != tt.wantLiveGauges {
+					t.Errorf("metric %s exported = %v, want %v", name, exists, tt.wantLiveGauges)
+				}
+			}
+		})
+	}
+}
+
+func TestHandlerServeHTTPTransitionsFreshToStale(t *testing.T) {
+	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	telemetryStore := weatherstation.NewTelemetryStoreWithLimits(256, 24*time.Hour, clock)
+
+	anemoAGC := int32(55)
+	rxRSSI := int32(-70)
+	healthFlags := int32(1 | 2 | 4)
+	telemetryStore.Update(weatherstation.NodeTelemetry{
+		NodeID:      "weather-mast",
+		Timestamp:   now,
+		AnemoAGC:    &anemoAGC,
+		RxRSSI:      &rxRSSI,
+		HealthFlags: &healthFlags,
+	})
+
+	handler, err := New(HandlerParams{
+		Store:     status.NewStore(),
+		Telemetry: telemetryStore,
+		Now:       clock,
+	})
+	if err != nil {
+		t.Fatalf("New() unexpected error = %v", err)
+	}
+
+	scrape := func() (map[string]bool, float64, bool) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusOK)
+		}
+		parser := expfmt.NewTextParser(model.UTF8Validation)
+		families, parseErr := parser.TextToMetricFamilies(strings.NewReader(rec.Body.String()))
+		if parseErr != nil {
+			t.Fatalf("TextToMetricFamilies() unexpected error = %v", parseErr)
+		}
+		present := make(map[string]bool, len(families))
+		for k := range families {
+			present[k] = true
+		}
+		ageFam, ok := families[nodeMetricPrefix+"reading_age_seconds"]
+		if !ok || len(ageFam.GetMetric()) != 1 {
+			return present, 0, false
+		}
+		return present, ageFam.GetMetric()[0].GetGauge().GetValue(), true
+	}
+
+	first, _, _ := scrape()
+	if !first[nodeMetricPrefix+"anemo_agc"] {
+		t.Fatal("fresh scrape did not export anemo_agc")
+	}
+
+	now = now.Add(defaultTelemetryMaxAge + time.Second)
+	second, gotAge, hasAge := scrape()
+	if second[nodeMetricPrefix+"anemo_agc"] {
+		t.Fatal("stale scrape still exported anemo_agc")
+	}
+	if second[nodeMetricPrefix+"rx_rssi"] {
+		t.Fatal("stale scrape still exported rx_rssi")
+	}
+	if second[nodeMetricPrefix+"sensor_fault"] {
+		t.Fatal("stale scrape still exported sensor_fault")
+	}
+	if !hasAge {
+		t.Fatal("stale scrape missing reading_age_seconds")
+	}
+	if gotAge != (defaultTelemetryMaxAge + time.Second).Seconds() {
+		t.Errorf("reading_age_seconds = %v, want %v", gotAge, (defaultTelemetryMaxAge + time.Second).Seconds())
+	}
+}
+
 func TestNormalizeMagnetStatus(t *testing.T) {
 	int32Ptr := func(v int32) *int32 { return &v }
 	tests := []struct {

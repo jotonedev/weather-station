@@ -21,6 +21,11 @@ const metricNamePrefix = "weather_station_heartbeat_"
 // nodeMetricPrefix is shared by every exported control-node telemetry metric.
 const nodeMetricPrefix = "weather_station_node_"
 
+// defaultTelemetryMaxAge is the maximum age of a control-node reading before live
+// RF and sensor gauges stop being exported (while reading_age_seconds continues).
+// Sized at 5x the 3-minute control-node report cadence (matching base-station RADIO_SILENCE_REINIT_MS).
+const defaultTelemetryMaxAge = 15 * time.Minute
+
 // heartbeatMetric describes one numeric gauge exported from a heartbeat.
 type heartbeatMetric struct {
 	name  string
@@ -106,6 +111,7 @@ func normalizeMagnetStatus(raw *int32) *int32 {
 type Handler struct {
 	store      *status.Store
 	telemetry  *weatherstation.TelemetryStore
+	now        func() time.Time
 	mu         sync.Mutex
 	gauges     []*prometheus.GaugeVec
 	received   *prometheus.GaugeVec
@@ -121,13 +127,19 @@ type HandlerParams struct {
 
 	Store     *status.Store
 	Telemetry *weatherstation.TelemetryStore `optional:"true"`
+	Now       func() time.Time               `optional:"true"`
 }
 
 // New creates a new metrics Handler instance.
 func New(params HandlerParams) (*Handler, error) {
+	now := params.Now
+	if now == nil {
+		now = func() time.Time { return time.Now().UTC() }
+	}
 	handler := &Handler{
 		store:     params.Store,
 		telemetry: params.Telemetry,
+		now:       now,
 	}
 
 	registry := prometheus.NewRegistry()
@@ -239,11 +251,16 @@ func (h *Handler) refresh() {
 		return
 	}
 
-	now := time.Now().UTC()
+	now := h.now()
 	for _, entry := range h.telemetry.Snapshot() {
-		if !entry.Timestamp.IsZero() {
-			// Clamp to zero so a node clock ahead of the server does not export a negative age.
-			h.readingAge.WithLabelValues(entry.NodeID).Set(math.Max(0, now.Sub(entry.Timestamp).Seconds()))
+		if entry.Timestamp.IsZero() {
+			continue
+		}
+		age := now.Sub(entry.Timestamp)
+		// Clamp to zero so a node clock ahead of the server does not export a negative age.
+		h.readingAge.WithLabelValues(entry.NodeID).Set(math.Max(0, age.Seconds()))
+		if age > defaultTelemetryMaxAge {
+			continue
 		}
 		for index, metric := range nodeMetrics {
 			if value := metric.value(entry); value != nil {
