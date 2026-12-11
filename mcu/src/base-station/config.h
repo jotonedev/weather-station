@@ -72,7 +72,7 @@
 // =============================================================================
 
 // How many readings the outbox holds while the network is unavailable. At one
-// reading per minute this is roughly two hours of buffering.
+// reading every 3 minutes this is roughly six hours of buffering.
 #define OUTBOX_CAPACITY 120
 // Largest batch flushed in one HTTP request.
 #define BATCH_FLUSH_MAX 12
@@ -95,8 +95,9 @@
 
 // Hardware watchdog timeout covering WiFi connect + HTTP request latency.
 #define WATCHDOG_TIMEOUT_MS 30000uL
-// Re-initialize the CC1101 receiver if no valid frame arrives within 5 minutes.
-#define RADIO_SILENCE_REINIT_MS 300000uL
+// Re-initialize the CC1101 receiver if no valid frame arrives within 15 minutes
+// (5 x 3-minute control-node report cadence).
+#define RADIO_SILENCE_REINIT_MS 900000uL
 // Boots in a row without receiving a valid frame or flushing a batch flag a crash loop.
 #define BOOT_CRASH_THRESHOLD 4
 

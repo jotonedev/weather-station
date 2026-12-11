@@ -9,8 +9,8 @@ class CountersNvs;
 // Heartbeat task posting base-station health counters to STATUS_URL. Uses only
 // an already-connected WiFi link, so it never races the outbox sender's
 // ensureWifi().
-void startStatusHeartbeatTask(CountersNvs& counters, const char* nodeId,
+bool startStatusHeartbeatTask(CountersNvs& counters, const char* nodeId,
                               std::atomic<uint32_t>& framesMissed,
-                              volatile uint32_t& statusHeartbeatMs);
+                              std::atomic<uint32_t>& statusHeartbeatMs);
 
 #endif // BASE_STATUS_HEARTBEAT_H

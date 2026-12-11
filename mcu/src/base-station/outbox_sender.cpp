@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <time.h>
@@ -21,8 +22,8 @@ struct SenderTaskArgs {
     RtcOutbox* outbox;
     CountersNvs* counters;
     const char* nodeId;
-    volatile bool* clockSynced;
-    volatile uint32_t* heartbeatMs;
+    std::atomic<bool>* clockSynced;
+    std::atomic<uint32_t>* heartbeatMs;
 };
 
 SenderTaskArgs s_senderArgs = {};
@@ -32,8 +33,8 @@ void outboxSenderTask(void* param) {
     RtcOutbox& outbox = *args->outbox;
     CountersNvs& counters = *args->counters;
     const char* nodeId = args->nodeId;
-    volatile bool& clockSynced = *args->clockSynced;
-    volatile uint32_t& heartbeatMs = *args->heartbeatMs;
+    std::atomic<bool>& clockSynced = *args->clockSynced;
+    std::atomic<uint32_t>& heartbeatMs = *args->heartbeatMs;
 
     static PendingReading batch[BATCH_FLUSH_MAX];
     static IngestReading ingestBatch[BATCH_FLUSH_MAX];
@@ -41,10 +42,10 @@ void outboxSenderTask(void* param) {
 
     BackoffPolicy backoff = {BACKOFF_MIN_MS, BACKOFF_MAX_MS, BACKOFF_MULTIPLIER, 0};
     uint8_t retryIndex = 0;
-    heartbeatMs = millis();
+    heartbeatMs.store(millis(), std::memory_order_release);
 
     while (true) {
-        heartbeatMs = millis();
+        heartbeatMs.store(millis(), std::memory_order_release);
         if (WiFi.status() != WL_CONNECTED) {
             ensureWifi(heartbeatMs);
             retryIndex = 0;
@@ -54,7 +55,7 @@ void outboxSenderTask(void* param) {
             }
         }
 
-        if (!clockSynced) {
+        if (!clockSynced.load(std::memory_order_acquire)) {
             retryIndex = 0;
             counters.snapshotIfDue(millis());
             delayWithHeartbeat(heartbeatMs, FLUSH_IDLE_DELAY_MS);
@@ -127,12 +128,15 @@ void outboxSenderTask(void* param) {
 
 } // namespace
 
-void startOutboxSenderTask(RtcOutbox& outbox, CountersNvs& counters, const char* nodeId,
-                           volatile bool& clockSynced, volatile uint32_t& senderHeartbeatMs) {
+bool startOutboxSenderTask(RtcOutbox& outbox, CountersNvs& counters, const char* nodeId,
+                           std::atomic<bool>& clockSynced,
+                           std::atomic<uint32_t>& senderHeartbeatMs) {
     s_senderArgs.outbox = &outbox;
     s_senderArgs.counters = &counters;
     s_senderArgs.nodeId = nodeId;
     s_senderArgs.clockSynced = &clockSynced;
     s_senderArgs.heartbeatMs = &senderHeartbeatMs;
-    xTaskCreatePinnedToCore(outboxSenderTask, "OutboxSender", 8192, &s_senderArgs, 1, nullptr, 0);
+    const BaseType_t res = xTaskCreatePinnedToCore(outboxSenderTask, "OutboxSender", 8192,
+                                                   &s_senderArgs, 1, nullptr, 0);
+    return res == pdPASS;
 }

@@ -14,6 +14,9 @@ ARQ::RadioStatus CC1101RadioAdapter::fromRadioStatus(CC1101::Status status) {
 }
 
 ARQ::RadioStatus CC1101RadioAdapter::begin() {
+    // Detach any active GDO0 receive ISR before hardReset() resets IOCFG0 to
+    // 0x3F (CLK_XOSC/192 = 135.4 kHz), preventing an ISR storm and Task WDT reset.
+    radio_.clearReceiveAction();
     return fromRadioStatus(radio_.begin());
 }
 

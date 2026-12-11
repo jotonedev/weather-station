@@ -30,9 +30,9 @@ static char nodeId[32] = "unknown";
 static uint32_t lastRadioRxMs = 0;
 
 // Heartbeats updated by background tasks and verified before feeding the hardware watchdog.
-static volatile uint32_t lastSenderHeartbeatMs = 0;
-static volatile uint32_t lastNtpHeartbeatMs = 0;
-static volatile uint32_t lastStatusHeartbeatMs = 0;
+static std::atomic<uint32_t> lastSenderHeartbeatMs{0};
+static std::atomic<uint32_t> lastNtpHeartbeatMs{0};
+static std::atomic<uint32_t> lastStatusHeartbeatMs{0};
 static TaskHandle_t radioRxTaskHandle = nullptr;
 
 // Written by loop() on Core 1 and read by the status heartbeat task on Core
@@ -42,7 +42,7 @@ static sequencegap::Tracker controlSeqTracker;
 
 // True once NTP has set the clock. Written by the NTP sync task, read by the
 // loop when stamping received readings.
-static volatile bool clockSynced = false;
+static std::atomic<bool> clockSynced{false};
 
 void IRAM_ATTR onRadioPacketIsr() {
     if (radioRxTaskHandle != nullptr) {
@@ -81,9 +81,10 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     entry.rxLqi = arq.getLastLQI();
     entry.receivedMs = nowMs;
 
-    uint32_t nowEpoch = clockSynced ? static_cast<uint32_t>(time(nullptr)) : 0;
+    const bool synced = clockSynced.load(std::memory_order_acquire);
+    uint32_t nowEpoch = synced ? static_cast<uint32_t>(time(nullptr)) : 0;
     bool evicted = false;
-    bool pushed = rtcOutbox.pushReading(entry, clockSynced, nowEpoch, evicted);
+    bool pushed = rtcOutbox.pushReading(entry, synced, nowEpoch, evicted);
     countersNvs.incrementReceived(!pushed || evicted);
     countersNvs.setLastNodeHealth(data.health);
     nodeWatchdog().markHealthyBoot();
@@ -130,9 +131,9 @@ void setup() {
 
     uint32_t nowMs = millis();
     lastRadioRxMs = nowMs;
-    lastSenderHeartbeatMs = nowMs;
-    lastNtpHeartbeatMs = nowMs;
-    lastStatusHeartbeatMs = nowMs;
+    lastSenderHeartbeatMs.store(nowMs, std::memory_order_release);
+    lastNtpHeartbeatMs.store(nowMs, std::memory_order_release);
+    lastStatusHeartbeatMs.store(nowMs, std::memory_order_release);
 
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
@@ -151,14 +152,22 @@ void setup() {
         }
     }
 
-    startNtpSyncTask(rtcOutbox, clockSynced, lastNtpHeartbeatMs);
-    startOutboxSenderTask(rtcOutbox, countersNvs, nodeId, clockSynced, lastSenderHeartbeatMs);
-    startStatusHeartbeatTask(countersNvs, nodeId, framesMissed, lastStatusHeartbeatMs);
+    const bool ntpStarted = startNtpSyncTask(rtcOutbox, clockSynced, lastNtpHeartbeatMs);
+    const bool senderStarted =
+        startOutboxSenderTask(rtcOutbox, countersNvs, nodeId, clockSynced, lastSenderHeartbeatMs);
+    const bool statusStarted =
+        startStatusHeartbeatTask(countersNvs, nodeId, framesMissed, lastStatusHeartbeatMs);
+    if (!ntpStarted || !senderStarted || !statusStarted) {
+        Serial.println("[ERROR] Base station task start failed");
+        nodeWatchdog().storeLastError("task_start");
+    }
     Serial.printf("Outbox capacity %d, node id %s\n", OUTBOX_CAPACITY, nodeId);
 }
 
 void loop() {
-    if (tasksHealthy(lastSenderHeartbeatMs, lastNtpHeartbeatMs, lastStatusHeartbeatMs)) {
+    if (tasksHealthy(lastSenderHeartbeatMs.load(std::memory_order_acquire),
+                     lastNtpHeartbeatMs.load(std::memory_order_acquire),
+                     lastStatusHeartbeatMs.load(std::memory_order_acquire))) {
         esp_task_wdt_reset();
     }
 
@@ -173,7 +182,7 @@ void loop() {
     }
 
     uint32_t now = millis();
-    // Re-sync the CC1101 receiver if no valid frame has arrived for 5 minutes.
+    // Re-sync the CC1101 receiver if no valid frame has arrived within RADIO_SILENCE_REINIT_MS.
     if (static_cast<int32_t>(now - lastRadioRxMs) >=
         static_cast<int32_t>(RADIO_SILENCE_REINIT_MS)) {
         Serial.println("[WARN] Radio silence threshold exceeded, re-initializing CC1101");

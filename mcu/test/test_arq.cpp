@@ -95,6 +95,20 @@ TEST(Arq, InitializeRejectsMissingChip) {
     EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_CHIP_NOT_FOUND);
 }
 
+TEST(Arq, ReinitializeReattachesReceiveActionAfterBegin) {
+    NiceMock<MockRadio> mock;
+    ARQ::ARQ arq(mock, 2);
+    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+
+    const ::testing::InSequence seq;
+    EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0)).Times(1);
+    EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x07)).Times(1);
+
+    EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+    EXPECT_EQ(arq.getState(), ARQ::RadioState::IDLE);
+}
+
 TEST(Arq, SendHappyPathWithAck) {
     NiceMock<MockRadio> mock;
     ARQ::ARQ arq(mock, 1);

@@ -16,8 +16,16 @@ void BootWatchdog::setupWatchdog() {
     wdtConfig.timeout_ms = config_.watchdogTimeoutMs;
     wdtConfig.idle_core_mask = 0;
     wdtConfig.trigger_panic = true;
-    const esp_err_t initResult = esp_task_wdt_init(&wdtConfig);
-    const esp_err_t addResult = esp_task_wdt_add(nullptr);
+    esp_err_t initResult = esp_task_wdt_init(&wdtConfig);
+    if (initResult == ESP_ERR_INVALID_STATE) {
+        // Arduino-ESP32 pre-initializes TWDT with a 5 s default; reconfigure it.
+        initResult = esp_task_wdt_reconfigure(&wdtConfig);
+    }
+    const esp_err_t statusResult = esp_task_wdt_status(nullptr);
+    esp_err_t addResult = (statusResult == ESP_OK) ? ESP_OK : statusResult;
+    if (statusResult == ESP_ERR_NOT_FOUND) {
+        addResult = esp_task_wdt_add(nullptr);
+    }
     if (initResult != ESP_OK || addResult != ESP_OK) {
         Serial.printf("[WARN] Watchdog setup init=%d add=%d\n", initResult, addResult);
     }

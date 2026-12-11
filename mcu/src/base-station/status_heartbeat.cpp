@@ -21,7 +21,7 @@ struct StatusTaskArgs {
     CountersNvs* counters;
     const char* nodeId;
     std::atomic<uint32_t>* framesMissed;
-    volatile uint32_t* heartbeatMs;
+    std::atomic<uint32_t>* heartbeatMs;
 };
 StatusTaskArgs s_statusArgs = {};
 
@@ -30,13 +30,13 @@ void statusHeartbeatTask(void* param) {
     CountersNvs& counters = *args->counters;
     const char* nodeId = args->nodeId;
     std::atomic<uint32_t>& framesMissed = *args->framesMissed;
-    volatile uint32_t& heartbeatMs = *args->heartbeatMs;
+    std::atomic<uint32_t>& heartbeatMs = *args->heartbeatMs;
 
     static char payload[kStatusPayloadSize];
-    heartbeatMs = millis();
+    heartbeatMs.store(millis(), std::memory_order_release);
 
     while (true) {
-        heartbeatMs = millis();
+        heartbeatMs.store(millis(), std::memory_order_release);
         if (WiFi.status() != WL_CONNECTED) {
             delayWithHeartbeat(heartbeatMs, WIFI_RECONNECT_DELAY_MS);
             continue;
@@ -73,13 +73,14 @@ void statusHeartbeatTask(void* param) {
 
 } // namespace
 
-void startStatusHeartbeatTask(CountersNvs& counters, const char* nodeId,
+bool startStatusHeartbeatTask(CountersNvs& counters, const char* nodeId,
                               std::atomic<uint32_t>& framesMissed,
-                              volatile uint32_t& statusHeartbeatMs) {
+                              std::atomic<uint32_t>& statusHeartbeatMs) {
     s_statusArgs.counters = &counters;
     s_statusArgs.nodeId = nodeId;
     s_statusArgs.framesMissed = &framesMissed;
     s_statusArgs.heartbeatMs = &statusHeartbeatMs;
-    xTaskCreatePinnedToCore(statusHeartbeatTask, "StatusHeartbeat", 8192, &s_statusArgs, 1, nullptr,
-                            0);
+    const BaseType_t res = xTaskCreatePinnedToCore(statusHeartbeatTask, "StatusHeartbeat", 8192,
+                                                   &s_statusArgs, 1, nullptr, 0);
+    return res == pdPASS;
 }

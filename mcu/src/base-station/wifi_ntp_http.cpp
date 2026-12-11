@@ -4,12 +4,18 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <atomic>
 #include <cstring>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <time.h>
 
+#if __has_include("ca_cert.h")
 #include "ca_cert.h"
+#else
+// Fallback placeholder for CI builds where gitignored ca_cert.h is absent.
+inline constexpr char kIngestRootCaPem[] = "";
+#endif
 #include "config.h"
 #include "rtc_outbox.h"
 
@@ -17,8 +23,8 @@ namespace {
 
 struct NtpTaskArgs {
     RtcOutbox* outbox;
-    volatile bool* clockSynced;
-    volatile uint32_t* heartbeatMs;
+    std::atomic<bool>* clockSynced;
+    std::atomic<uint32_t>* heartbeatMs;
 };
 
 NtpTaskArgs s_ntpArgs = {};
@@ -26,12 +32,12 @@ NtpTaskArgs s_ntpArgs = {};
 void ntpSyncTask(void* param) {
     auto* args = static_cast<NtpTaskArgs*>(param);
     RtcOutbox& outbox = *args->outbox;
-    volatile bool& clockSynced = *args->clockSynced;
-    volatile uint32_t& heartbeatMs = *args->heartbeatMs;
+    std::atomic<bool>& clockSynced = *args->clockSynced;
+    std::atomic<uint32_t>& heartbeatMs = *args->heartbeatMs;
 
-    heartbeatMs = millis();
+    heartbeatMs.store(millis(), std::memory_order_release);
     while (true) {
-        heartbeatMs = millis();
+        heartbeatMs.store(millis(), std::memory_order_release);
         if (WiFi.status() != WL_CONNECTED) {
             delayWithHeartbeat(heartbeatMs, WIFI_RECONNECT_DELAY_MS);
             continue;
@@ -39,11 +45,11 @@ void ntpSyncTask(void* param) {
         if (syncClockOnce(heartbeatMs, NTP_SYNC_TIMEOUT_MS)) {
             uint32_t nowEpoch = static_cast<uint32_t>(time(nullptr));
             uint32_t nowMs = millis();
-            clockSynced = true;
+            clockSynced.store(true, std::memory_order_release);
             outbox.backfillTimestamps(nowEpoch, nowMs);
             delayWithHeartbeat(heartbeatMs, NTP_RESYNC_INTERVAL_MS);
         } else {
-            if (!clockSynced) {
+            if (!clockSynced.load(std::memory_order_acquire)) {
                 Serial.println(
                     "[WARN] NTP unreachable, deferring outbox delivery until clock syncs");
             } else {
@@ -56,18 +62,18 @@ void ntpSyncTask(void* param) {
 
 } // namespace
 
-void delayWithHeartbeat(volatile uint32_t& heartbeatMs, uint32_t totalDelayMs) {
+void delayWithHeartbeat(std::atomic<uint32_t>& heartbeatMs, uint32_t totalDelayMs) {
     uint32_t remaining = totalDelayMs;
     while (remaining > 0) {
-        heartbeatMs = millis();
+        heartbeatMs.store(millis(), std::memory_order_release);
         uint32_t step = (remaining > 2000uL) ? 2000uL : remaining;
         vTaskDelay(pdMS_TO_TICKS(step));
         remaining -= step;
     }
-    heartbeatMs = millis();
+    heartbeatMs.store(millis(), std::memory_order_release);
 }
 
-void ensureWifi(volatile uint32_t& heartbeatMs) {
+void ensureWifi(std::atomic<uint32_t>& heartbeatMs) {
     static uint32_t lastAttempt = 0;
     if (WiFi.status() == WL_CONNECTED) {
         return;
@@ -85,10 +91,10 @@ void ensureWifi(volatile uint32_t& heartbeatMs) {
 
     uint32_t started = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - started < WIFI_CONNECT_TIMEOUT_MS) {
-        heartbeatMs = millis();
+        heartbeatMs.store(millis(), std::memory_order_release);
         vTaskDelay(pdMS_TO_TICKS(200));
     }
-    heartbeatMs = millis();
+    heartbeatMs.store(millis(), std::memory_order_release);
     if (WiFi.status() == WL_CONNECTED) {
         Serial.printf("[OK] WiFi connected, ip=%s\n", WiFi.localIP().toString().c_str());
     } else {
@@ -96,14 +102,14 @@ void ensureWifi(volatile uint32_t& heartbeatMs) {
     }
 }
 
-bool syncClockOnce(volatile uint32_t& heartbeatMs, uint32_t timeoutMs) {
+bool syncClockOnce(std::atomic<uint32_t>& heartbeatMs, uint32_t timeoutMs) {
     configTime(0, 0, NTP_SERVER);
     uint32_t started = millis();
     while (time(nullptr) < kClockSyncedEpoch && millis() - started < timeoutMs) {
-        heartbeatMs = millis();
+        heartbeatMs.store(millis(), std::memory_order_release);
         vTaskDelay(pdMS_TO_TICKS(200));
     }
-    heartbeatMs = millis();
+    heartbeatMs.store(millis(), std::memory_order_release);
     bool synced = time(nullptr) >= kClockSyncedEpoch;
     if (synced) {
         time_t current = time(nullptr);
@@ -117,8 +123,8 @@ bool syncClockOnce(volatile uint32_t& heartbeatMs, uint32_t timeoutMs) {
     return synced;
 }
 
-int postToIngest(const char* url, const char* body, volatile uint32_t& heartbeatMs) {
-    heartbeatMs = millis();
+int postToIngest(const char* url, const char* body, std::atomic<uint32_t>& heartbeatMs) {
+    heartbeatMs.store(millis(), std::memory_order_release);
     WiFiClientSecure secureClient;
     HTTPClient http;
     http.setTimeout(HTTP_TIMEOUT_MS);
@@ -130,7 +136,7 @@ int postToIngest(const char* url, const char* body, volatile uint32_t& heartbeat
 #endif
     if (!began) {
         http.end();
-        heartbeatMs = millis();
+        heartbeatMs.store(millis(), std::memory_order_release);
         return -1;
     }
     if (std::strlen(INGEST_AUTH_USER) > 0) {
@@ -139,14 +145,16 @@ int postToIngest(const char* url, const char* body, volatile uint32_t& heartbeat
     http.addHeader("Content-Type", "application/json");
     int code = http.POST(body);
     http.end();
-    heartbeatMs = millis();
+    heartbeatMs.store(millis(), std::memory_order_release);
     return code;
 }
 
-void startNtpSyncTask(RtcOutbox& outbox, volatile bool& clockSynced,
-                      volatile uint32_t& ntpHeartbeatMs) {
+bool startNtpSyncTask(RtcOutbox& outbox, std::atomic<bool>& clockSynced,
+                      std::atomic<uint32_t>& ntpHeartbeatMs) {
     s_ntpArgs.outbox = &outbox;
     s_ntpArgs.clockSynced = &clockSynced;
     s_ntpArgs.heartbeatMs = &ntpHeartbeatMs;
-    xTaskCreatePinnedToCore(ntpSyncTask, "NtpSync", 4096, &s_ntpArgs, 1, nullptr, 0);
+    const BaseType_t res =
+        xTaskCreatePinnedToCore(ntpSyncTask, "NtpSync", 4096, &s_ntpArgs, 1, nullptr, 0);
+    return res == pdPASS;
 }
