@@ -4,6 +4,7 @@
 #include <esp_pm.h>
 
 #include "constants.h"
+#include "debug_log.h"
 
 boot_watchdog::BootWatchdog& nodeWatchdog() {
     static boot_watchdog::BootWatchdog s_watchdog({
@@ -22,15 +23,15 @@ void setupPowerManagement() {
         .min_freq_mhz = 80,
         .light_sleep_enable = true,
     };
-    esp_err_t pmErr = esp_pm_configure(&pmConfig);
+    const esp_err_t pmErr = esp_pm_configure(&pmConfig);
     if (pmErr == ESP_OK) {
-        Serial.println("[OK] Automatic light sleep configured");
+        DBG_PRINTLN("[OK] Automatic light sleep configured");
     } else if (pmErr == ESP_ERR_NOT_SUPPORTED) {
         // Prebuilt Arduino ESP32 core disables CONFIG_FREERTOS_USE_TICKLESS_IDLE.
-        Serial.println("[INFO] Automatic light sleep unsupported in prebuilt Arduino core "
-                       "(requires tickless idle)");
+        DBG_PRINTLN("[INFO] Automatic light sleep unsupported in prebuilt Arduino core "
+                    "(requires tickless idle)");
     } else {
-        Serial.printf("[WARN] Power management config returned %d\n", pmErr);
+        DBG_PRINTF("[WARN] Power management config returned %d\n", pmErr);
     }
 }
 

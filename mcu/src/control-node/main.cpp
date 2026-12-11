@@ -22,6 +22,8 @@
 #include "SoftTwoWire.h"
 #include "boot_watchdog.h"
 #include "constants.h"
+#include "debug_log.h"
+#include "node_telemetry.h"
 #include "sensor_sampler.h"
 
 CC1101::Radio radio(RADIO_CS_PIN, SCK_PIN, MISO_PIN, MOSI_PIN, RADIO_GDO0_PIN);
@@ -42,10 +44,10 @@ WindVane windVane(softWireWindVane, WIND_VANE_CALIBRATION_OFFSET);
 
 static SemaphoreHandle_t wireMutex = nullptr;
 static TaskHandle_t mainLoopTaskHandle = nullptr;
+#if !CALIBRATION_MODE
 static bool pendingHasPms = false;
 static uint32_t lastReadingMs = 0;
-static uint32_t lastDiagMs = 0;
-static uint32_t lastCalibEnvMs = 0;
+#endif
 
 void IRAM_ATTR onRadioPacketIsr() {
     if (mainLoopTaskHandle != nullptr) {
@@ -55,25 +57,29 @@ void IRAM_ATTR onRadioPacketIsr() {
     }
 }
 
-void reinitRadio() {
+#if !CALIBRATION_MODE
+static void reinitRadio() {
     arq.setPacketInterruptCallback(onRadioPacketIsr);
     ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
     txLink.noteRadioResync();
     if (radioStatus != ARQ::STATUS_OK) {
-        Serial.printf("[ERROR] Radio re-init failed, status %d\n", radioStatus);
+        DBG_PRINTF("[ERROR] Radio re-init failed, status %d\n", radioStatus);
         nodeWatchdog().storeLastError("radio_reinit");
     } else {
-        Serial.println("[OK] Radio re-initialized");
+        DBG_PRINTLN("[OK] Radio re-initialized");
         arq.sleep();
     }
 }
+#endif
 
 void setup() {
+#if DEBUG_SERIAL || CALIBRATION_MODE
     Serial.begin(115200);
     delay(200);
-    Serial.println("\n==================================");
-    Serial.println("  Control Node Starting");
-    Serial.println("==================================");
+#endif
+    DBG_PRINTLN("\n==================================");
+    DBG_PRINTLN("  Control Node Starting");
+    DBG_PRINTLN("==================================");
 
     WiFi.mode(WIFI_OFF);
     btStop();
@@ -115,21 +121,12 @@ void setup() {
 
     ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
     if (radioStatus != ARQ::STATUS_OK) {
-        Serial.printf("[ERROR] Radio init failed, status %d\n", radioStatus);
+        DBG_PRINTF("[ERROR] Radio init failed, status %d\n", radioStatus);
         nodeWatchdog().storeLastError("radio_init");
     } else {
-        Serial.println("[OK] Radio initialized");
+        DBG_PRINTLN("[OK] Radio initialized");
         arq.sleep();
     }
-}
-
-void printDiagnostics(uint32_t nowMs) {
-    Serial.printf("[Diag] up=%lu boots=%lu txok=%lu txdrop=%lu resyncs=%lu state=%d rssi=%d\n",
-                  nowMs / 1000uL, nodeWatchdog().bootCount(), txLink.sentOk(), txLink.sentDropped(),
-                  txLink.radioResyncs(), static_cast<int>(arq.getState()), arq.getLastRSSI());
-    Serial.printf("[Diag] anemo=%d vane=%d rain=%d aht=%d bmp=%d pmsState=%d\n",
-                  anemometer.ready() ? 1 : 0, windVane.ready() ? 1 : 0, rainMeter.ready() ? 1 : 0,
-                  aht.isOk() ? 1 : 0, bmpSensor.isOk() ? 1 : 0, static_cast<int>(pms.state()));
 }
 
 void loop() {
@@ -142,34 +139,12 @@ void loop() {
 
     pms.poll(nowMs);
 
+    const NodeTelemetryRefs telemetryRefs{
+        anemometer, windVane, rainMeter, aht, bmpSensor, pms, arq, txLink,
+    };
+
 #if CALIBRATION_MODE
-    if (nowMs - lastReadingMs >= 1000uL) {
-        lastReadingMs = nowMs;
-        Serial.printf("[CALIB] Vane raw=%.1f deg, cal=%.1f deg | Anemo RPM=%.1f, speed=%.2f m/s"
-                      " | Rain=%.2f mm\n",
-                      windVane.getRawAngle(), windVane.getAngle(), anemometer.getRPM(),
-                      anemometer.getWindSpeed(), rainMeter.getRainfall1h());
-    }
-    if (nowMs - lastCalibEnvMs >= 5000uL) {
-        lastCalibEnvMs = nowMs;
-        float temperatureC = 0.0f;
-        float humidityPct = 0.0f;
-        bool ahtOk = false;
-        if (aht.isOk()) {
-            aht20::Aht20Reading ahtReading;
-            ahtOk = aht.read(ahtReading);
-            temperatureC = ahtReading.temperatureC;
-            humidityPct = ahtReading.humidityPct;
-        }
-        int32_t pressurePa = 0;
-        bool bmpOk = bmpSensor.isOk() && bmpSensor.readPressurePa(pressurePa);
-        const pms7003::PmsFrame& pmsFrame = pms.latestFrame();
-        Serial.printf("[CALIB] AHT ok=%d T=%.1f C RH=%.1f%% | BMP ok=%d P=%.1f hPa"
-                      " | PMS state=%d PM1.0=%u PM2.5=%u PM10=%u\n",
-                      ahtOk, temperatureC, humidityPct, bmpOk, pressurePa / 100.0f,
-                      static_cast<int>(pms.state()), pmsFrame.pm1_0_sp, pmsFrame.pm2_5_sp,
-                      pmsFrame.pm10_0_sp);
-    }
+    pollCalibrationTelemetry(nowMs, telemetryRefs);
 #else
     ARQ::TxLinkStepResult txResult = txLink.poll(nowMs);
     if (txResult.delivered) {
@@ -180,8 +155,8 @@ void loop() {
         nodeWatchdog().markHealthyBoot();
     } else if (txResult.dropped) {
         pendingHasPms = false;
-        Serial.printf("[WARN] Reading dropped: %s\n",
-                      txResult.dropReason != nullptr ? txResult.dropReason : "unknown");
+        DBG_PRINTF("[WARN] Reading dropped: %s\n",
+                   txResult.dropReason != nullptr ? txResult.dropReason : "unknown");
         if (txResult.requestReinit || txResult.requestStallResync) {
             reinitRadio();
         }
@@ -197,28 +172,23 @@ void loop() {
         if (weather::packWeatherData(reading, wire, sizeof(wire)) &&
             txLink.submit(wire, sizeof(wire))) {
             pendingHasPms = sampledHasPms;
-            Serial.println("[INFO] Reading sampled");
+            DBG_PRINTLN("[INFO] Reading sampled");
         }
     }
 #endif
 
-    if (nowMs - lastDiagMs >= 10000uL) {
-        lastDiagMs = nowMs;
-        printDiagnostics(nowMs);
-    }
+    pollDiagnostics(nowMs, telemetryRefs);
 
 #if !CALIBRATION_MODE
     if (txLink.phase() == ARQ::SendPhase::Transmitting) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));
         return;
     }
-#endif
-    uint32_t delayMs = 10u;
-#if !CALIBRATION_MODE
     if (txLink.phase() == ARQ::SendPhase::Idle && !txLink.hasPending() &&
         pms.state() == pms7003::PmsState::Sleeping) {
-        delayMs = 500u;
+        vTaskDelay(pdMS_TO_TICKS(500u));
+        return;
     }
 #endif
-    vTaskDelay(pdMS_TO_TICKS(delayMs));
+    vTaskDelay(pdMS_TO_TICKS(10u));
 }

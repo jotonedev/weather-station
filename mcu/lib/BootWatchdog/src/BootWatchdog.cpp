@@ -7,6 +7,17 @@
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 
+#if !defined(DEBUG_SERIAL) || DEBUG_SERIAL
+#define WDT_LOG_PRINTF(...) Serial.printf(__VA_ARGS__)
+#else
+#define WDT_LOG_PRINTF(...)                                                                        \
+    do {                                                                                           \
+        if (false) {                                                                               \
+            Serial.printf(__VA_ARGS__);                                                            \
+        }                                                                                          \
+    } while (0)
+#endif
+
 namespace boot_watchdog {
 
 BootWatchdog::BootWatchdog(const BootWatchdogConfig& config) : config_(config) {}
@@ -27,7 +38,7 @@ void BootWatchdog::setupWatchdog() {
         addResult = esp_task_wdt_add(nullptr);
     }
     if (initResult != ESP_OK || addResult != ESP_OK) {
-        Serial.printf("[WARN] Watchdog setup init=%d add=%d\n", initResult, addResult);
+        WDT_LOG_PRINTF("[WARN] Watchdog setup init=%d add=%d\n", initResult, addResult);
     }
 }
 
@@ -50,14 +61,14 @@ void BootWatchdog::loadBootCounter() {
     prefs.putUInt(config_.keyBoots, loaded.bootCount);
     prefs.end();
 
-    Serial.printf("[INFO] Boot #%lu resetReason=%d\n", static_cast<unsigned long>(loaded.bootCount),
-                  static_cast<int>(resetReason));
+    WDT_LOG_PRINTF("[INFO] Boot #%lu resetReason=%d\n",
+                   static_cast<unsigned long>(loaded.bootCount), static_cast<int>(resetReason));
     if (lastErr.length() > 0) {
-        Serial.printf("[WARN] Previous last error: %s\n", lastErr.c_str());
+        WDT_LOG_PRINTF("[WARN] Previous last error: %s\n", lastErr.c_str());
     }
     if (loaded.crashLoop) {
-        Serial.printf("[WARN] Boot counter %lu, possible crash loop\n",
-                      static_cast<unsigned long>(loaded.bootCount));
+        WDT_LOG_PRINTF("[WARN] Boot counter %lu, possible crash loop\n",
+                       static_cast<unsigned long>(loaded.bootCount));
     }
 }
 
@@ -84,8 +95,8 @@ bool BootWatchdog::tasksHealthy(const TaskHeartbeat* tasks, size_t count) {
     const HeartbeatCheckResult res =
         heartbeatMonitor_.check(millis(), config_.watchdogTimeoutMs, tasks, count);
     if (res.newlyStalled) {
-        Serial.printf("[ERROR] %s task stalled\n",
-                      res.stalledTaskName != nullptr ? res.stalledTaskName : "unknown");
+        WDT_LOG_PRINTF("[ERROR] %s task stalled\n",
+                       res.stalledTaskName != nullptr ? res.stalledTaskName : "unknown");
         if (res.stalledErrorTag != nullptr) {
             storeLastError(res.stalledErrorTag);
         }

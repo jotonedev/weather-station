@@ -144,11 +144,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pio-esp32-
 
-      - name: Build control node
+      - name: Build control node (production)
         run: pio run -e control-node
-
-      - name: Build control node (production mode)
-        run: PLATFORMIO_BUILD_FLAGS='-DCALIBRATION_MODE=0' pio run -e control-node
 
       - name: Build base station
         run: pio run -e base-station

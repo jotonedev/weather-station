@@ -49,7 +49,12 @@
 // Set to 1 to disable radio transmissions and stream telemetry to Serial.
 // Set to 0 for normal production operation.
 #ifndef CALIBRATION_MODE
-#define CALIBRATION_MODE 1
+#define CALIBRATION_MODE 0
+#endif
+
+// Enable verbose UART0 Serial diagnostics (defaults to CALIBRATION_MODE).
+#ifndef DEBUG_SERIAL
+#define DEBUG_SERIAL CALIBRATION_MODE
 #endif
 
 // Speed factor for anemometer: m/s per RPM

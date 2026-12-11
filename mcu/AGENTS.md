@@ -5,7 +5,6 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 ## Build and test boundaries
 
 - Verify changes in `mcu/` with `pio test -e native` and `pio run -e control-node -e base-station -e as5600-test`
-- Verify `control-node` also compiles with `PLATFORMIO_BUILD_FLAGS='-DCALIBRATION_MODE=0'` when editing production sampling or radio code
 - All PlatformIO environments compile with `-std=gnu++23`
 - Never upload firmware (`-t upload`) or open a serial monitor unless the user explicitly asks
 
@@ -69,4 +68,4 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 - Do not enable WiFi modem sleep or WiFi duty-cycling on `base-station`
 - Do not rely on deep sleep or bare-module power changes on `control-node`
 - Defer `esp_pm` frequency and light-sleep verification on `control-node` until hardware assembly completes
-- Never commit real WiFi or ingest credentials in `src/base-station/config.h` and do not change `CALIBRATION_MODE` unintentionally
+- Never commit real WiFi or ingest credentials in `src/base-station/config.h` and keep `CALIBRATION_MODE=0` in `[env:control-node]`
