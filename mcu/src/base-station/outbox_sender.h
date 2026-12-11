@@ -10,5 +10,6 @@ class CountersNvs;
 bool startOutboxSenderTask(RtcOutbox& outbox, CountersNvs& counters, const char* nodeId,
                            std::atomic<bool>& clockSynced,
                            std::atomic<uint32_t>& senderHeartbeatMs);
+void notifyOutboxSender();
 
 #endif // BASE_OUTBOX_SENDER_H

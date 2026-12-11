@@ -87,6 +87,9 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     bool pushed = rtcOutbox.pushReading(entry, synced, nowEpoch, evicted);
     countersNvs.incrementReceived(!pushed || evicted);
     countersNvs.setLastNodeHealth(data.health);
+    if (pushed) {
+        notifyOutboxSender();
+    }
     nodeWatchdog().markHealthyBoot();
 }
 
@@ -193,7 +196,7 @@ void loop() {
     }
 
     static uint32_t lastDiag = 0;
-    if (now - lastDiag >= 10000uL) {
+    if (now - lastDiag >= 60000uL) {
         lastDiag = now;
         BaseCounters snap = countersNvs.snapshot();
         size_t queued = rtcOutbox.count();
@@ -217,6 +220,6 @@ void loop() {
         }
     }
 
-    // Block on GDO0 packet interrupt, waking every 500 ms for watchdog and fallback checks.
-    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500));
+    // Block on GDO0 packet interrupt, waking every 2000 ms for watchdog and fallback checks.
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000));
 }

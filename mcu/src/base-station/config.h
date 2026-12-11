@@ -82,8 +82,8 @@
 #define STATUS_HEARTBEAT_INTERVAL_MS 60000uL
 // HTTP connect and transfer timeout.
 #define HTTP_TIMEOUT_MS 8000uL
-// Delay between outbox polls when idle.
-#define FLUSH_IDLE_DELAY_MS 2000uL
+// Fallback wait between outbox polls when idle (wakes immediately on RX notification).
+#define FLUSH_IDLE_DELAY_MS 10000uL
 // Exponential backoff bounds for transient failures.
 #define BACKOFF_MIN_MS 2000uL
 #define BACKOFF_MAX_MS 120000uL

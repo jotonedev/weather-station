@@ -27,6 +27,7 @@ struct SenderTaskArgs {
 };
 
 SenderTaskArgs s_senderArgs = {};
+std::atomic<TaskHandle_t> s_senderTaskHandle{nullptr};
 
 void outboxSenderTask(void* param) {
     auto* args = static_cast<SenderTaskArgs*>(param);
@@ -68,7 +69,9 @@ void outboxSenderTask(void* param) {
         if (batchCount == 0) {
             retryIndex = 0;
             counters.snapshotIfDue(millis());
-            delayWithHeartbeat(heartbeatMs, FLUSH_IDLE_DELAY_MS);
+            heartbeatMs.store(millis(), std::memory_order_release);
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(FLUSH_IDLE_DELAY_MS));
+            heartbeatMs.store(millis(), std::memory_order_release);
             continue;
         }
 
@@ -136,7 +139,19 @@ bool startOutboxSenderTask(RtcOutbox& outbox, CountersNvs& counters, const char*
     s_senderArgs.nodeId = nodeId;
     s_senderArgs.clockSynced = &clockSynced;
     s_senderArgs.heartbeatMs = &senderHeartbeatMs;
+    TaskHandle_t created = nullptr;
     const BaseType_t res = xTaskCreatePinnedToCore(outboxSenderTask, "OutboxSender", 8192,
-                                                   &s_senderArgs, 1, nullptr, 0);
-    return res == pdPASS;
+                                                   &s_senderArgs, 1, &created, 0);
+    if (res == pdPASS) {
+        s_senderTaskHandle.store(created, std::memory_order_release);
+        return true;
+    }
+    return false;
+}
+
+void notifyOutboxSender() {
+    const TaskHandle_t handle = s_senderTaskHandle.load(std::memory_order_acquire);
+    if (handle != nullptr) {
+        xTaskNotifyGive(handle);
+    }
 }
