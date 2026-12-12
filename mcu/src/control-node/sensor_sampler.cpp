@@ -142,7 +142,7 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     }
 
     const uint32_t boots = nodeWatchdog().bootCount();
-    const bool hasAck = txLink.sentOk() > 0;
+    const bool hasAck = txLink.lastDelivered();
     reading.health.flags = healthFlags;
     reading.health.resetReason = nodeWatchdog().lastResetReason();
     reading.health.bootCount = (boots > 0xFFFFuL) ? 0xFFFFu : static_cast<uint16_t>(boots);

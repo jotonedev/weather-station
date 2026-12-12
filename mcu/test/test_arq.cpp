@@ -1026,3 +1026,74 @@ TEST(TxLink, HardTimeoutStallTriggersRequestStallResync) {
     EXPECT_TRUE(step.requestStallResync);
     EXPECT_EQ(link.phase(), ARQ::SendPhase::Dropped);
 }
+
+TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
+    NiceMock<MockRadio> mock;
+    gFakeMillis = 1000;
+    ARQ::ARQ arq(mock, 1, fakeClock);
+    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+
+    ARQ::TxLinkConfig cfg;
+    cfg.ackTimeoutMs = 500;
+    cfg.maxAttempts = 1;
+    ARQ::TxLinkController link(arq, 2, cfg);
+
+    EXPECT_FALSE(link.lastDelivered());
+
+    const uint8_t payload[4] = {1, 2, 3, 4};
+    ON_CALL(mock, transmitWithCca(_, _, _, _)).WillByDefault(Return(ARQ::RadioStatus::Ok));
+    ON_CALL(mock, startReceive(1)).WillByDefault(Return(ARQ::RadioStatus::Ok));
+
+    // First reading receives ACK (seq 1).
+    ASSERT_TRUE(link.submit(payload, sizeof(payload)));
+    link.poll(1000);
+    ARQ::byte ack1[7] = {ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 1, 0, 0, 0};
+    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, readData(_, 47, _))
+        .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
+            (void)length;
+            std::memcpy(data, ack1, sizeof(ack1));
+            *read = sizeof(ack1);
+            return ARQ::RadioStatus::Ok;
+        }));
+    ARQ::TxLinkStepResult step = link.poll(1100);
+    EXPECT_TRUE(step.delivered);
+    EXPECT_TRUE(link.lastDelivered());
+    EXPECT_EQ(link.sentOk(), 1u);
+
+    // Second reading times out (no ACK); sentOk stays 1, but lastDelivered must clear.
+    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillRepeatedly(Return(0));
+    gFakeMillis = 2000;
+    ASSERT_TRUE(link.submit(payload, sizeof(payload)));
+    link.poll(2000);
+    for (int i = 1; i <= 3; ++i) {
+        gFakeMillis = 2000 + (static_cast<uint32_t>(i) * 500);
+        step = link.poll(gFakeMillis);
+    }
+    EXPECT_TRUE(step.dropped);
+    EXPECT_EQ(link.sentOk(), 1u);
+    EXPECT_FALSE(link.lastDelivered());
+
+    // Transition Dropped -> Idle, then deliver a third reading (seq 3).
+    link.poll(gFakeMillis + 1);
+    ::testing::Mock::VerifyAndClearExpectations(&mock);
+    ON_CALL(mock, transmitWithCca(_, _, _, _)).WillByDefault(Return(ARQ::RadioStatus::Ok));
+    ON_CALL(mock, startReceive(1)).WillByDefault(Return(ARQ::RadioStatus::Ok));
+
+    gFakeMillis = 5000;
+    ASSERT_TRUE(link.submit(payload, sizeof(payload)));
+    link.poll(5000);
+    ARQ::byte ack3[7] = {ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 3, 0, 0, 0};
+    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, readData(_, 47, _))
+        .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
+            (void)length;
+            std::memcpy(data, ack3, sizeof(ack3));
+            *read = sizeof(ack3);
+            return ARQ::RadioStatus::Ok;
+        }));
+    step = link.poll(5100);
+    EXPECT_TRUE(step.delivered);
+    EXPECT_TRUE(link.lastDelivered());
+    EXPECT_EQ(link.sentOk(), 2u);
+}

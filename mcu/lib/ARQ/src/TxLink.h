@@ -45,6 +45,7 @@ class TxLinkController {
     bool hasPending() const { return hasPending_; }
     uint32_t sentOk() const { return sentOk_; }
     uint32_t sentDropped() const { return sentDropped_; }
+    bool lastDelivered() const { return lastDelivered_; }
     uint32_t radioResyncs() const { return radioResyncs_; }
     void noteRadioResync() { radioResyncs_++; }
 
@@ -60,10 +61,11 @@ class TxLinkController {
     SendPhase phase_ = SendPhase::Idle;
     uint8_t attempt_ = 0;
     uint32_t phaseStartMs_ = 0;
-    uint32_t timeoutSnapshot_ = 0;
+    uint32_t successSnapshot_ = 0;
     uint8_t consecutiveDrops_ = 0;
     uint32_t sentOk_ = 0;
     uint32_t sentDropped_ = 0;
+    bool lastDelivered_ = false;
     uint32_t radioResyncs_ = 0;
 
     bool hasPending_ = false;

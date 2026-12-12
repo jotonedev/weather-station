@@ -20,6 +20,7 @@ bool TxLinkController::submit(const uint8_t* payload, size_t length) {
 void TxLinkController::dropReading(const char* reason, TxLinkStepResult& result) {
     sentDropped_++;
     consecutiveDrops_++;
+    lastDelivered_ = false;
     phase_ = SendPhase::Dropped;
     attempt_ = 0;
     result.dropped = true;
@@ -32,7 +33,7 @@ void TxLinkController::dropReading(const char* reason, TxLinkStepResult& result)
 }
 
 void TxLinkController::sendAttempt(uint32_t nowMs, TxLinkStepResult& result) {
-    timeoutSnapshot_ = arq_.getTxTimeoutCount();
+    successSnapshot_ = arq_.getTxSuccessCount();
     const Status status =
         arq_.startSendData(pendingPayload_, static_cast<length_t>(pendingLength_), targetAddr_);
     switch (status) {
@@ -64,6 +65,7 @@ void TxLinkController::completeAttempt(bool successful, uint32_t nowMs, TxLinkSt
     if (successful) {
         sentOk_++;
         consecutiveDrops_ = 0;
+        lastDelivered_ = true;
         attempt_ = 0;
         phase_ = SendPhase::Idle;
         arq_.sleep();
@@ -97,8 +99,8 @@ TxLinkStepResult TxLinkController::poll(uint32_t nowMs) {
     case SendPhase::Transmitting:
         arq_.poll(config_.ackTimeoutMs);
         if (arq_.getState() == RadioState::IDLE) {
-            const bool timedOut = arq_.getTxTimeoutCount() != timeoutSnapshot_;
-            completeAttempt(!timedOut, nowMs, result);
+            const bool succeeded = arq_.getTxSuccessCount() != successSnapshot_;
+            completeAttempt(succeeded, nowMs, result);
         } else if (nowMs - phaseStartMs_ > config_.hardTimeoutMs) {
             dropReading("stalled", result);
             if (!result.requestReinit) {
