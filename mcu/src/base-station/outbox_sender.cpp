@@ -105,14 +105,19 @@ void outboxSenderTask(void* param) {
             continue;
         }
 
-        int httpCode = postToIngest(INGEST_URL, payload, heartbeatMs);
+        char respBuf[256];
+        int httpCode = postToIngest(INGEST_URL, payload, heartbeatMs, respBuf, sizeof(respBuf));
 
         if (httpCode >= 200 && httpCode < 300) {
+            Serial.printf("[Readings] POST /readings -> %d (batch=%u)\n", httpCode,
+                          static_cast<unsigned>(batchCount));
             outbox.popCount(batchCount);
             counters.recordSent(static_cast<uint32_t>(batchCount), httpCode);
             retryIndex = 0;
             nodeWatchdog().markHealthyBoot();
         } else if (isTransientHttpStatus(httpCode)) {
+            Serial.printf("[WARN] POST /readings transient -> %d (batch=%u)\n", httpCode,
+                          static_cast<unsigned>(batchCount));
             counters.setLastHttpCode(httpCode);
             // Keep the batch buffered and retry with backoff.
             retryIndex++;
@@ -121,6 +126,8 @@ void outboxSenderTask(void* param) {
         } else {
             // Permanent client error, the payload will never succeed. Drop the
             // oldest entry and try the rest on the next pass.
+            Serial.printf("[ERROR] POST /readings rejected -> %d (batch=%u) resp=%s payload=%s\n",
+                          httpCode, static_cast<unsigned>(batchCount), respBuf, payload);
             outbox.popCount(1);
             counters.recordDropped(1, httpCode);
             retryIndex = 0;

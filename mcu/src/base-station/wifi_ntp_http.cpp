@@ -123,7 +123,11 @@ bool syncClockOnce(std::atomic<uint32_t>& heartbeatMs, uint32_t timeoutMs) {
     return synced;
 }
 
-int postToIngest(const char* url, const char* body, std::atomic<uint32_t>& heartbeatMs) {
+int postToIngest(const char* url, const char* body, std::atomic<uint32_t>& heartbeatMs,
+                 char* responseBuf, size_t responseBufSize) {
+    if (responseBuf != nullptr && responseBufSize > 0) {
+        responseBuf[0] = '\0';
+    }
     heartbeatMs.store(millis(), std::memory_order_release);
     WiFiClientSecure secureClient;
     HTTPClient http;
@@ -144,6 +148,10 @@ int postToIngest(const char* url, const char* body, std::atomic<uint32_t>& heart
     }
     http.addHeader("Content-Type", "application/json");
     int code = http.POST(body);
+    if (responseBuf != nullptr && responseBufSize > 0 && code >= 400) {
+        String const resp = http.getString();
+        snprintf(responseBuf, responseBufSize, "%s", resp.c_str());
+    }
     http.end();
     heartbeatMs.store(millis(), std::memory_order_release);
     return code;
