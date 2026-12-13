@@ -71,6 +71,8 @@ class RainMeterLogic {
 
     static constexpr uint16_t kAs5600ConfActive = as5600::kConfLpm2;
     static constexpr uint16_t kAs5600ConfRest = as5600::kConfLpm3;
+    // Matches data-ingest physical rain_rate ceiling so rapid bucket rock never drops readings.
+    static constexpr float kMaxRainRateMmPerHour = 3000.0f;
 
     bool isResting() const;
     uint16_t desiredAs5600Conf() const { return isResting() ? kAs5600ConfRest : kAs5600ConfActive; }

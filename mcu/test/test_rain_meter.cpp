@@ -397,3 +397,41 @@ TEST(Sensors, RainMeterSlowAndPartialTipExitsFrom640MsResting) {
     EXPECT_EQ(meter.desiredPollPeriodMs(30u, 640u), 640u);
     EXPECT_NEAR(meter.rainfall1h(), 1.894075f, 0.05f);
 }
+
+TEST(Sensors, RainMeterRapidTipsClampRainRateToPhysicalCeiling) {
+    sensors::RainMeterLogic meter(1.894075f);
+    meter.applyCalibration({.rawReference = 100, .restLeft = 0, .restRight = 400});
+    meter.reset(0);
+
+    uint32_t nowMs = 30;
+    const auto feed = [&](uint16_t raw) {
+        sensors::RainMeterSample s;
+        s.nowMs = nowMs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        s.hasDiag = true;
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 85;
+        s.samplePeriodMs = 30;
+        nowMs += 30;
+        return meter.step(s);
+    };
+
+    // Settle at REST_LEFT, then rock rapidly across stops (~240 ms between tips).
+    for (int i = 0; i < 6; ++i) {
+        feed(100);
+    }
+    ASSERT_EQ(meter.state(), sensors::RainMeterState::REST_LEFT);
+
+    for (int cycle = 0; cycle < 4; ++cycle) {
+        for (int i = 0; i < 6; ++i) {
+            feed(500);
+        }
+        for (int i = 0; i < 6; ++i) {
+            feed(100);
+        }
+    }
+
+    EXPECT_LE(meter.rainRate(), sensors::RainMeterLogic::kMaxRainRateMmPerHour);
+    EXPECT_LE(meter.rainData().rainRate, 30000u);
+}

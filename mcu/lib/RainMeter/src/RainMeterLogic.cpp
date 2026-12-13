@@ -329,11 +329,13 @@ void RainMeterLogic::recordTip(uint32_t nowMs) {
     if (lastTipMs_ > 0) {
         const float dtSeconds = static_cast<float>(nowMs - lastTipMs_) / 1000.0f;
         if (dtSeconds > 0.1f && dtSeconds < 3600.0f) {
-            const float rawRate = (3600.0f / dtSeconds) * mmPerTip_;
-            currentRainRate_ = (0.30f * rawRate) + (0.70f * currentRainRate_);
+            const float rawRate =
+                std::min((3600.0f / dtSeconds) * mmPerTip_, kMaxRainRateMmPerHour);
+            currentRainRate_ =
+                std::min((0.30f * rawRate) + (0.70f * currentRainRate_), kMaxRainRateMmPerHour);
         }
     } else {
-        currentRainRate_ = mmPerTip_;
+        currentRainRate_ = std::min(mmPerTip_, kMaxRainRateMmPerHour);
     }
 
     // Dynamic transit loss compensation at high rain rates (>20 mm/h).
