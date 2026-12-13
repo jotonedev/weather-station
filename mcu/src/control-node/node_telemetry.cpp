@@ -1,6 +1,10 @@
 #include "node_telemetry.h"
 
 #include <Arduino.h>
+#include <cstdio>
+#ifdef ESP_PLATFORM
+#include <esp_pm.h>
+#endif
 
 #include <ARQ.h>
 #include <Adafruit_AHTX0.h>
@@ -27,6 +31,10 @@ void printDiagnostics(uint32_t nowMs, const NodeTelemetryRefs& refs) {
                   refs.anemometer.ready() ? 1 : 0, refs.windVane.ready() ? 1 : 0,
                   refs.rainMeter.ready() ? 1 : 0, refs.aht.isOk() ? 1 : 0,
                   refs.bmpSensor.isOk() ? 1 : 0, static_cast<int>(refs.pms.state()));
+#if defined(ESP_PLATFORM) && defined(CONFIG_PM_PROFILING)
+    esp_pm_dump_locks(stdout);
+    fflush(stdout);
+#endif
 }
 
 } // namespace

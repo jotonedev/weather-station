@@ -1,5 +1,4 @@
 #include <Arduino.h>
-#include <WiFi.h>
 #include <Wire.h>
 #include <algorithm>
 #include <esp_task_wdt.h>
@@ -95,10 +94,17 @@ void setup() {
     DBG_PRINTLN("  Control Node Starting");
     DBG_PRINTLN("==================================");
 
-    WiFi.mode(WIFI_OFF);
+    // Wi-Fi is never initialized (disabled via selective compilation); ensure BT is off.
     btStop();
 #ifdef RGB_BUILTIN
     rgbLedWrite(RGB_BUILTIN, 0, 0, 0);
+    // rgbLedWrite() leaves the RMT TX channel enabled, which permanently holds an
+    // ESP_PM_CPU_FREQ_MAX lock and blocks automatic light sleep unless deinitialized.
+    const uint8_t rgbPin =
+        (RGB_BUILTIN >= SOC_GPIO_PIN_COUNT) ? (RGB_BUILTIN - SOC_GPIO_PIN_COUNT) : RGB_BUILTIN;
+    rmtDeinit(rgbPin);
+    pinMode(rgbPin, OUTPUT);
+    digitalWrite(rgbPin, LOW);
 #endif
 
     nodeWatchdog().setupWatchdog();
@@ -213,7 +219,8 @@ void loop() {
         return;
     }
     if (txLink.phase() == ARQ::SendPhase::Idle && !txLink.hasPending() &&
-        pms.state() == pms7003::PmsState::Sleeping) {
+        (pms.state() == pms7003::PmsState::Sleeping ||
+         pms.state() == pms7003::PmsState::WarmingUp)) {
         const uint32_t sleepNowMs = millis();
         const uint32_t elapsed = sleepNowMs - lastReadingMs;
         const uint32_t reportWaitMs =
