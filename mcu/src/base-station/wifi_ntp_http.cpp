@@ -87,6 +87,7 @@ void ensureWifi(std::atomic<uint32_t>& heartbeatMs) {
     WiFi.persistent(false);
     WiFi.setAutoReconnect(true);
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(WIFI_PS_MIN_MODEM);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
     uint32_t started = millis();
