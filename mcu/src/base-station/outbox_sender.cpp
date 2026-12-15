@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <atomic>
+#include <cstdio>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <time.h>
@@ -18,16 +19,57 @@
 
 namespace {
 
+constexpr size_t kStatusPayloadSize = 512;
+
 struct SenderTaskArgs {
     RtcOutbox* outbox;
     CountersNvs* counters;
     const char* nodeId;
     std::atomic<bool>* clockSynced;
+    std::atomic<uint32_t>* framesMissed;
     std::atomic<uint32_t>* heartbeatMs;
 };
 
 SenderTaskArgs s_senderArgs = {};
 std::atomic<TaskHandle_t> s_senderTaskHandle{nullptr};
+
+void maybeSendStatusHeartbeat(CountersNvs& counters, const char* nodeId,
+                              std::atomic<uint32_t>& framesMissed,
+                              std::atomic<uint32_t>& heartbeatMs, uint32_t& lastStatusSentMs,
+                              bool& hasSentStatus) {
+    uint32_t const now = millis();
+    if (hasSentStatus && now - lastStatusSentMs < STATUS_HEARTBEAT_INTERVAL_MS) {
+        return;
+    }
+    if (INGEST_HTTPS && time(nullptr) < kClockSyncedEpoch) {
+        return;
+    }
+
+    static char statusPayload[kStatusPayloadSize];
+    BaseCounters snap = counters.snapshot();
+    int const len = snprintf(
+        statusPayload, sizeof(statusPayload),
+        "{\"node_id\":\"%s\",\"boot_count\":%lu,\"reset_reason\":%u,"
+        "\"radio_resyncs\":%lu,\"frames_invalid\":%lu,\"dropped\":%lu,"
+        "\"buffer_dropped\":%lu,\"last_http_code\":%d,"
+        "\"frames_missed\":%lu}",
+        nodeId, static_cast<unsigned long>(nodeWatchdog().bootCount()),
+        nodeWatchdog().lastResetReason(), static_cast<unsigned long>(snap.radioResyncs),
+        static_cast<unsigned long>(snap.framesInvalid), static_cast<unsigned long>(snap.dropped),
+        static_cast<unsigned long>(snap.bufferDropped), snap.lastHttpCode,
+        static_cast<unsigned long>(framesMissed.load(std::memory_order_relaxed)));
+    if (len <= 0 || static_cast<size_t>(len) >= sizeof(statusPayload)) {
+        Serial.println("[WARN] Status payload too large");
+        lastStatusSentMs = now;
+        hasSentStatus = true;
+        return;
+    }
+
+    int const httpCode = postToIngest(STATUS_URL, statusPayload, heartbeatMs);
+    Serial.printf("[Status] POST /status -> %d\n", httpCode);
+    lastStatusSentMs = millis();
+    hasSentStatus = true;
+}
 
 void outboxSenderTask(void* param) {
     auto* args = static_cast<SenderTaskArgs*>(param);
@@ -35,6 +77,7 @@ void outboxSenderTask(void* param) {
     CountersNvs& counters = *args->counters;
     const char* nodeId = args->nodeId;
     std::atomic<bool>& clockSynced = *args->clockSynced;
+    std::atomic<uint32_t>& framesMissed = *args->framesMissed;
     std::atomic<uint32_t>& heartbeatMs = *args->heartbeatMs;
 
     static PendingReading batch[BATCH_FLUSH_MAX];
@@ -43,11 +86,14 @@ void outboxSenderTask(void* param) {
 
     BackoffPolicy backoff = {BACKOFF_MIN_MS, BACKOFF_MAX_MS, BACKOFF_MULTIPLIER, 0};
     uint8_t retryIndex = 0;
+    uint32_t lastStatusSentMs = 0;
+    bool hasSentStatus = false;
     heartbeatMs.store(millis(), std::memory_order_release);
 
     while (true) {
         heartbeatMs.store(millis(), std::memory_order_release);
         if (WiFi.status() != WL_CONNECTED) {
+            resetIngestClient();
             ensureWifi(heartbeatMs);
             retryIndex = 0;
             if (WiFi.status() != WL_CONNECTED) {
@@ -55,6 +101,9 @@ void outboxSenderTask(void* param) {
                 continue;
             }
         }
+
+        maybeSendStatusHeartbeat(counters, nodeId, framesMissed, heartbeatMs, lastStatusSentMs,
+                                 hasSentStatus);
 
         if (!clockSynced.load(std::memory_order_acquire)) {
             retryIndex = 0;
@@ -139,12 +188,13 @@ void outboxSenderTask(void* param) {
 } // namespace
 
 bool startOutboxSenderTask(RtcOutbox& outbox, CountersNvs& counters, const char* nodeId,
-                           std::atomic<bool>& clockSynced,
+                           std::atomic<bool>& clockSynced, std::atomic<uint32_t>& framesMissed,
                            std::atomic<uint32_t>& senderHeartbeatMs) {
     s_senderArgs.outbox = &outbox;
     s_senderArgs.counters = &counters;
     s_senderArgs.nodeId = nodeId;
     s_senderArgs.clockSynced = &clockSynced;
+    s_senderArgs.framesMissed = &framesMissed;
     s_senderArgs.heartbeatMs = &senderHeartbeatMs;
     TaskHandle_t created = nullptr;
     const BaseType_t res = xTaskCreatePinnedToCore(outboxSenderTask, "OutboxSender", 8192,

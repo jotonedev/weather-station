@@ -13,11 +13,10 @@ boot_watchdog::BootWatchdog& nodeWatchdog() {
     return s_watchdog;
 }
 
-bool tasksHealthy(uint32_t senderHb, uint32_t ntpHb, uint32_t statusHb) {
-    const boot_watchdog::TaskHeartbeat tasks[3] = {
+bool tasksHealthy(uint32_t senderHb, uint32_t ntpHb) {
+    const boot_watchdog::TaskHeartbeat tasks[2] = {
         {.name = "OutboxSender", .errorTag = "sender_wdt", .lastHeartbeatMs = senderHb},
         {.name = "NtpSync", .errorTag = "ntp_wdt", .lastHeartbeatMs = ntpHb},
-        {.name = "StatusHeartbeat", .errorTag = "status_wdt", .lastHeartbeatMs = statusHb},
     };
-    return nodeWatchdog().tasksHealthy(tasks, 3);
+    return nodeWatchdog().tasksHealthy(tasks, 2);
 }

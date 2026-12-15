@@ -18,7 +18,6 @@
 #include "counters_nvs.h"
 #include "outbox_sender.h"
 #include "rtc_outbox.h"
-#include "status_heartbeat.h"
 #include "wifi_ntp_http.h"
 
 CC1101::Radio radio(RADIO_CS_PIN, SCK_PIN, MISO_PIN, MOSI_PIN, RADIO_GDO0_PIN);
@@ -33,11 +32,10 @@ static uint32_t lastRadioRxMs = 0;
 // Heartbeats updated by background tasks and verified before feeding the hardware watchdog.
 static std::atomic<uint32_t> lastSenderHeartbeatMs{0};
 static std::atomic<uint32_t> lastNtpHeartbeatMs{0};
-static std::atomic<uint32_t> lastStatusHeartbeatMs{0};
 static TaskHandle_t radioRxTaskHandle = nullptr;
 
-// Written by loop() on Core 1 and read by the status heartbeat task on Core
-// 0, so it needs an atomic to avoid a data race.
+// Written by loop() on Core 1 and read by OutboxSender on Core 0, so it needs
+// an atomic to avoid a data race.
 static std::atomic<uint32_t> framesMissed{0};
 static sequencegap::Tracker controlSeqTracker;
 
@@ -137,7 +135,6 @@ void setup() {
     lastRadioRxMs = nowMs;
     lastSenderHeartbeatMs.store(nowMs, std::memory_order_release);
     lastNtpHeartbeatMs.store(nowMs, std::memory_order_release);
-    lastStatusHeartbeatMs.store(nowMs, std::memory_order_release);
 
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
@@ -157,11 +154,9 @@ void setup() {
     }
 
     const bool ntpStarted = startNtpSyncTask(rtcOutbox, clockSynced, lastNtpHeartbeatMs);
-    const bool senderStarted =
-        startOutboxSenderTask(rtcOutbox, countersNvs, nodeId, clockSynced, lastSenderHeartbeatMs);
-    const bool statusStarted =
-        startStatusHeartbeatTask(countersNvs, nodeId, framesMissed, lastStatusHeartbeatMs);
-    if (!ntpStarted || !senderStarted || !statusStarted) {
+    const bool senderStarted = startOutboxSenderTask(rtcOutbox, countersNvs, nodeId, clockSynced,
+                                                     framesMissed, lastSenderHeartbeatMs);
+    if (!ntpStarted || !senderStarted) {
         Serial.println("[ERROR] Base station task start failed");
         nodeWatchdog().storeLastError("task_start");
     }
@@ -170,8 +165,7 @@ void setup() {
 
 void loop() {
     if (tasksHealthy(lastSenderHeartbeatMs.load(std::memory_order_acquire),
-                     lastNtpHeartbeatMs.load(std::memory_order_acquire),
-                     lastStatusHeartbeatMs.load(std::memory_order_acquire))) {
+                     lastNtpHeartbeatMs.load(std::memory_order_acquire))) {
         esp_task_wdt_reset();
     }
 

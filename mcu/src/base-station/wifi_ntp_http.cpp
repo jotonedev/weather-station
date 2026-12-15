@@ -8,6 +8,7 @@
 #include <cstring>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <lwip/sockets.h>
 #include <time.h>
 
 #if __has_include("ca_cert.h")
@@ -20,6 +21,57 @@ inline constexpr char kIngestRootCaPem[] = "";
 #include "rtc_outbox.h"
 
 namespace {
+
+WiFiClientSecure s_secureClient;
+HTTPClient s_http;
+bool s_caConfigured = false;
+
+void configureTcpKeepAlive(WiFiClientSecure& client) {
+    int const fd = client.fd();
+    if (fd < 0) {
+        return;
+    }
+    int keepAlive = 1;
+    int keepIdle = 45;
+    int keepIntvl = 10;
+    int keepCnt = 3;
+    lwip_setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &keepAlive, sizeof(keepAlive));
+    lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &keepIdle, sizeof(keepIdle));
+    lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &keepIntvl, sizeof(keepIntvl));
+    lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &keepCnt, sizeof(keepCnt));
+}
+
+int postToIngestOnce(const char* url, const char* body, char* responseBuf, size_t responseBufSize) {
+    s_http.setReuse(true);
+    s_http.setTimeout(HTTP_TIMEOUT_MS);
+#if INGEST_HTTPS
+    if (!s_caConfigured) {
+        s_secureClient.setCACert(kIngestRootCaPem);
+        s_caConfigured = true;
+    }
+    bool const began = s_http.begin(s_secureClient, url);
+#else
+    bool const began = s_http.begin(url);
+#endif
+    if (!began) {
+        resetIngestClient();
+        return -1;
+    }
+    if (std::strlen(INGEST_AUTH_USER) > 0) {
+        s_http.setAuthorization(INGEST_AUTH_USER, INGEST_AUTH_PASSWORD);
+    }
+    s_http.addHeader("Content-Type", "application/json");
+    int const code = s_http.POST(body);
+    if (responseBuf != nullptr && responseBufSize > 0 && code >= 400) {
+        String const resp = s_http.getString();
+        snprintf(responseBuf, responseBufSize, "%s", resp.c_str());
+    }
+    if (code > 0) {
+        configureTcpKeepAlive(s_secureClient);
+    }
+    s_http.end();
+    return code;
+}
 
 struct NtpTaskArgs {
     RtcOutbox* outbox;
@@ -130,36 +182,31 @@ bool syncClockOnce(std::atomic<uint32_t>& heartbeatMs, uint32_t timeoutMs) {
     return synced;
 }
 
+void resetIngestClient() {
+    s_http.end();
+    s_secureClient.stop();
+}
+
 int postToIngest(const char* url, const char* body, std::atomic<uint32_t>& heartbeatMs,
                  char* responseBuf, size_t responseBufSize) {
     if (responseBuf != nullptr && responseBufSize > 0) {
         responseBuf[0] = '\0';
     }
-    heartbeatMs.store(millis(), std::memory_order_release);
-    WiFiClientSecure secureClient;
-    HTTPClient http;
-    http.setTimeout(HTTP_TIMEOUT_MS);
-#if INGEST_HTTPS
-    secureClient.setCACert(kIngestRootCaPem);
-    bool const began = http.begin(secureClient, url);
-#else
-    bool const began = http.begin(url);
-#endif
-    if (!began) {
-        http.end();
-        heartbeatMs.store(millis(), std::memory_order_release);
+    if (WiFi.status() != WL_CONNECTED) {
+        resetIngestClient();
         return -1;
     }
-    if (std::strlen(INGEST_AUTH_USER) > 0) {
-        http.setAuthorization(INGEST_AUTH_USER, INGEST_AUTH_PASSWORD);
+    heartbeatMs.store(millis(), std::memory_order_release);
+    int code = postToIngestOnce(url, body, responseBuf, responseBufSize);
+    if (code < 0) {
+        // Stale reused socket (e.g. proxy idle close or arduino-esp32 #6165/#6561);
+        // reset and retry once.
+        resetIngestClient();
+        if (WiFi.status() == WL_CONNECTED) {
+            heartbeatMs.store(millis(), std::memory_order_release);
+            code = postToIngestOnce(url, body, responseBuf, responseBufSize);
+        }
     }
-    http.addHeader("Content-Type", "application/json");
-    int code = http.POST(body);
-    if (responseBuf != nullptr && responseBufSize > 0 && code >= 400) {
-        String const resp = http.getString();
-        snprintf(responseBuf, responseBufSize, "%s", resp.c_str());
-    }
-    http.end();
     heartbeatMs.store(millis(), std::memory_order_release);
     return code;
 }

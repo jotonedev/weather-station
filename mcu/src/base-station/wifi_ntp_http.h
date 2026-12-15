@@ -16,6 +16,7 @@ void ensureWifi(std::atomic<uint32_t>& heartbeatMs);
 bool syncClockOnce(std::atomic<uint32_t>& heartbeatMs, uint32_t timeoutMs);
 int postToIngest(const char* url, const char* body, std::atomic<uint32_t>& heartbeatMs,
                  char* responseBuf = nullptr, size_t responseBufSize = 0);
+void resetIngestClient();
 bool startNtpSyncTask(RtcOutbox& outbox, std::atomic<bool>& clockSynced,
                       std::atomic<uint32_t>& ntpHeartbeatMs);
 

@@ -5,6 +5,6 @@
 #include <cstdint>
 
 boot_watchdog::BootWatchdog& nodeWatchdog();
-bool tasksHealthy(uint32_t senderHb, uint32_t ntpHb, uint32_t statusHb);
+bool tasksHealthy(uint32_t senderHb, uint32_t ntpHb);
 
 #endif // BASE_BOOT_WATCHDOG_H
