@@ -48,7 +48,7 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 ## Hardware, concurrency, and secrets
 
 - Do not assign ESP32-S3 reserved pins listed in `src/control-node/constants.h`
-- Power all AS5600 sensors from `3.3V` with `DIR` tied to `GND` so I2C stays ESP32-S3 safe
+- All AS5600 sensors have `DIR` tied to `GND`
 - Guard every access to shared `Wire` between `SensorPollTask` and `loop()` with `wireMutex`
 - Release `wireMutex` before sensor conversion waits so AHT20 and BMP180 delays never starve the anemometer task
 - Guard FreeRTOS critical sections and mutexes with `CriticalSection` and `MutexGuard` from `lib/Sync/src/Sync.h`
@@ -63,7 +63,4 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 - Keep `I2C_CLOCK_HZ` at 100 kHz in `src/control-node/constants.h` for signal integrity over 1 m cables
 - Keep active anemometer polling in `SensorPollTask` at 10 ms and slow polling only during sustained standstill
 - Keep `loop()` idle pacing on Core 1 so Core 0 `SensorPollTask` runs unaffected
-- Use `WIFI_PS_MIN_MODEM` on `base-station` and never enable full WiFi disconnect or duty-cycling
-- Do not rely on deep sleep or bare-module power changes on `control-node`
-- Keep `control-node` on hybrid `espidf, arduino` with tickless light sleep pending bench verification
-- Never commit real WiFi or ingest credentials in `src/base-station/config.h` and keep `CALIBRATION_MODE=0` in `[env:control-node]`
+- Never commit real WiFi or ingest credentials in `src/base-station/config.h`
