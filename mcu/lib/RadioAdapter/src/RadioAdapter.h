@@ -32,6 +32,7 @@ class CC1101RadioAdapter : public ARQ::RadioInterface {
     ARQ::RadioStatus setManchester(bool enabled) override;
     ARQ::RadioStatus setFec(bool enabled) override;
     void setCcaMode(ARQ::CcaMode mode) override;
+    void setWakeOnRadio(bool enabled) override;
     void setReceiveAction(void (*handler)(void), ARQ::GdoPin pin) override;
     void writeReg(uint8_t address, uint8_t data) override;
     uint8_t readRegField(uint8_t address, uint8_t highBit, uint8_t lowBit) override;

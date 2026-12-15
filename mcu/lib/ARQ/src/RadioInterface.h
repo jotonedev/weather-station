@@ -49,6 +49,7 @@ class RadioInterface {
     virtual RadioStatus setManchester(bool enabled) = 0;
     virtual RadioStatus setFec(bool enabled) = 0;
     virtual void setCcaMode(CcaMode mode) = 0;
+    virtual void setWakeOnRadio(bool enabled) = 0;
     virtual void setReceiveAction(void (*handler)(void), GdoPin pin) = 0;
     virtual void writeReg(uint8_t address, uint8_t data) = 0;
     virtual uint8_t readRegField(uint8_t address, uint8_t highBit, uint8_t lowBit) = 0;

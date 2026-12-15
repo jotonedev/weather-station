@@ -651,6 +651,56 @@ Status Radio::setCcaMode(CcaMode mode) {
   return STATUS_OK;
 }
 
+void Radio::setWakeOnRadio(bool enabled) {
+  worEnabled = enabled;
+  if (enabled) {
+    /*
+      EVENT0 = 2427 (0x097B): with WOR_RES = 0 and f_RC = 34.667 kHz (26 MHz / 750),
+      t_Event0 = 2427 / 34667 Hz = 70.01 ms. This leaves ~26 ms overlap against the
+      96 ms (24-byte) preamble at 2 kBaud to absorb Event1, FS cal, RSSI, and PQT.
+    */
+    constexpr uint16_t kWorEvent0 = 2427;
+    /*
+      WORCTRL = 0x78:
+      - bit 7 (RC_PD = 0): keep the 34.667 kHz RC oscillator powered for WOR.
+      - bits 6:4 (EVENT1 = 7): 48 RC cycles (1.385 ms) from Event0 to RX start
+        for crystal startup and regulator settling (per SWRZ020E errata margin).
+      - bit 3 (RC_CAL = 1): recalibrate RC osc against XTAL on Event0 to avoid
+        the SWRZ020E WOR lockup and bound temperature/voltage drift.
+      - bits 1:0 (WOR_RES = 0): 1x RC period resolution (28.85 us/tick).
+    */
+    constexpr uint8_t kWorCtrlEnabled = 0x78;
+    /*
+      MCSM2 = 0x18:
+      - bit 4 (RX_TIME_RSSI = 1): exit RX early if RSSI is below carrier-sense.
+      - bit 3 (RX_TIME_QUAL = 1): stay in RX if sync word OR PQT_REACHED is true.
+      - bits 2:0 (RX_TIME = 0): 8.75 ms RX timeout window (at 2 kBaud / 26 MHz)
+        before returning to SLEEP when no valid preamble is detected.
+    */
+    constexpr uint8_t kMcsm2Wor = 0x18;
+    /* PKTCTRL1.PQT (bits 7:5) = 2: require 4 * 2 = 8 valid preamble bits before sync search. */
+    constexpr uint8_t kPqtThreshold = 2;
+
+    writeReg(CC1101_REG_WOREVT1, static_cast<uint8_t>(kWorEvent0 >> 8));
+    writeReg(CC1101_REG_WOREVT0, static_cast<uint8_t>(kWorEvent0 & 0xFF));
+    writeReg(CC1101_REG_WORCTRL, kWorCtrlEnabled);
+    writeReg(CC1101_REG_MCSM2, kMcsm2Wor);
+    writeRegField(CC1101_REG_PKTCTRL1, kPqtThreshold, 7, 5);
+  } else {
+    /* Restore CC1101 datasheet reset defaults for continuous-RX operation: */
+    /* MCSM2 = 0x07: RX_TIME = 7 (stay in RX until end of packet, no RSSI/PQT timeout). */
+    constexpr uint8_t kMcsm2Default = 0x07;
+    /* WORCTRL = 0xFB: RC_PD = 1 (power down RC osc), EVENT1 = 7, RC_CAL = 1, WOR_RES = 3. */
+    constexpr uint8_t kWorCtrlDefault = 0xFB;
+    /* PKTCTRL1.PQT = 0: disable preamble-quality gating. */
+    constexpr uint8_t kPqtDisabled = 0;
+
+    writeReg(CC1101_REG_MCSM2, kMcsm2Default);
+    writeReg(CC1101_REG_WORCTRL, kWorCtrlDefault);
+    writeRegField(CC1101_REG_PKTCTRL1, kPqtDisabled, 7, 5);
+  }
+}
+
 bool Radio::isChannelClear() {
   uint8_t status = readReg(CC1101_REG_PKTSTATUS);
   return (status & (1 << 4)) != 0;
@@ -798,6 +848,11 @@ Status Radio::startReceive(uint8_t addr) {
   }
   if (isGdoPinConfigured(receiveActionPin)) {
     setGdoConfig(receiveActionPin, GDO_CFG_RX_FIFO_THR_OR_END);
+  }
+
+  if (worEnabled) {
+    sendCmd(CC1101_CMD_WOR);
+    return STATUS_OK;
   }
 
   setState(STATE_RX);

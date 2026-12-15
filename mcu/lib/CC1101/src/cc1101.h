@@ -262,6 +262,7 @@ class Radio {
 
   /* Clear Channel Assessment (CCA) & Carrier Sense */
   Status setCcaMode(CcaMode mode);
+  void setWakeOnRadio(bool enabled);
   bool isChannelClear();
   bool isCarrierDetected();
 
@@ -351,5 +352,6 @@ class Radio {
   uint8_t rssi;
   uint8_t lqi;
   bool manchester = false, fec = false;
+  bool worEnabled = false;
 };
 }  // namespace CC1101

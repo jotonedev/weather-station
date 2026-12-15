@@ -95,6 +95,7 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
 void reinitRadio() {
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
+    arq.enableWakeOnRadio(true);
 
     ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
     countersNvs.incrementRadioResyncs();
@@ -138,6 +139,7 @@ void setup() {
 
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
+    arq.enableWakeOnRadio(true);
 
     ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
     if (radioStatus != ARQ::STATUS_OK) {
@@ -215,6 +217,6 @@ void loop() {
         }
     }
 
-    // Block on GDO0 packet interrupt, waking every 2000 ms for watchdog and fallback checks.
-    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000));
+    // Block on GDO0 packet interrupt, waking every 5000 ms for watchdog and fallback checks.
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000));
 }

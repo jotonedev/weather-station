@@ -34,6 +34,7 @@ class MockRadio : public ARQ::RadioInterface {
     MOCK_METHOD(ARQ::RadioStatus, setManchester, (bool), (override));
     MOCK_METHOD(ARQ::RadioStatus, setFec, (bool), (override));
     MOCK_METHOD(void, setCcaMode, (ARQ::CcaMode), (override));
+    MOCK_METHOD(void, setWakeOnRadio, (bool), (override));
     MOCK_METHOD(void, setReceiveAction, (void (*)(), ARQ::GdoPin), (override));
     MOCK_METHOD(void, writeReg, (uint8_t, uint8_t), (override));
     MOCK_METHOD(uint8_t, readRegField, (uint8_t, uint8_t, uint8_t), (override));
@@ -85,6 +86,19 @@ TEST(Arq, InitializesRadioConfiguration) {
     ARQ::ARQ arq(mock, 1);
     EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
     EXPECT_EQ(arq.getState(), ARQ::RadioState::IDLE);
+}
+
+TEST(Arq, WakeOnRadioOptInConfiguresRadioOnInit) {
+    NiceMock<MockRadio> defaultMock;
+    EXPECT_CALL(defaultMock, setWakeOnRadio(false)).Times(1);
+    ARQ::ARQ defaultArq(defaultMock, 1);
+    ASSERT_EQ(defaultArq.initializeCC1101(), ARQ::STATUS_OK);
+
+    NiceMock<MockRadio> worMock;
+    EXPECT_CALL(worMock, setWakeOnRadio(true)).Times(1);
+    ARQ::ARQ worArq(worMock, 2);
+    worArq.enableWakeOnRadio(true);
+    ASSERT_EQ(worArq.initializeCC1101(), ARQ::STATUS_OK);
 }
 
 TEST(Arq, InitializeRejectsMissingChip) {

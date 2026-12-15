@@ -107,6 +107,8 @@ class ARQ {
     // Clear Channel Assessment (CCA / LBT)
     void enableCca(bool enable) { ccaEnabled = enable; }
     bool isCcaEnabled() const { return ccaEnabled; }
+    void enableWakeOnRadio(bool enable) { worEnabled = enable; }
+    bool isWakeOnRadioEnabled() const { return worEnabled; }
     bool isChannelClear() { return radio.isChannelClear(); }
     bool isCarrierDetected() { return radio.isCarrierDetected(); }
 
@@ -115,6 +117,7 @@ class ARQ {
     uint8_t packetLength = 59;
     address_t localAddress = 0;
     bool ccaEnabled = true;
+    bool worEnabled = false;
     volatile RadioState currentState = RadioState::IDLE;
     volatile bool packetDone = false;
     uint32_t opStartTime = 0;

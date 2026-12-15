@@ -97,6 +97,10 @@ void CC1101RadioAdapter::setCcaMode(ARQ::CcaMode mode) {
     radio_.setCcaMode(CC1101::CCA_RSSI_AND_NOT_RX);
 }
 
+void CC1101RadioAdapter::setWakeOnRadio(bool enabled) {
+    radio_.setWakeOnRadio(enabled);
+}
+
 void CC1101RadioAdapter::setReceiveAction(void (*handler)(void), ARQ::GdoPin pin) {
     (void)pin;
     radio_.setReceiveAction(handler, CC1101::GDO0);

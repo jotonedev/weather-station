@@ -107,6 +107,7 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     }
 
     radio.setCcaMode(CcaMode::RssiAndNotRx);
+    radio.setWakeOnRadio(worEnabled);
 
     radio.setReceiveAction(isrHandler, GdoPin::Gdo0);
     // GDO_CFG_RX_FIFO_THR_OR_END (0x01): assert on RX FIFO >= 60 B threshold or end of packet
