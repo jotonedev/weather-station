@@ -75,6 +75,7 @@ void delayWithHeartbeat(std::atomic<uint32_t>& heartbeatMs, uint32_t totalDelayM
 
 void ensureWifi(std::atomic<uint32_t>& heartbeatMs) {
     static uint32_t lastAttempt = 0;
+    static bool useMaxTxPower = false;
     if (WiFi.status() == WL_CONNECTED) {
         return;
     }
@@ -89,6 +90,7 @@ void ensureWifi(std::atomic<uint32_t>& heartbeatMs) {
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(WIFI_PS_MIN_MODEM);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    WiFi.setTxPower(useMaxTxPower ? WIFI_POWER_19_5dBm : WIFI_TX_POWER);
 
     uint32_t started = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - started < WIFI_CONNECT_TIMEOUT_MS) {
@@ -97,7 +99,11 @@ void ensureWifi(std::atomic<uint32_t>& heartbeatMs) {
     }
     heartbeatMs.store(millis(), std::memory_order_release);
     if (WiFi.status() == WL_CONNECTED) {
-        Serial.printf("[OK] WiFi connected, ip=%s\n", WiFi.localIP().toString().c_str());
+        Serial.printf("[OK] WiFi connected, ip=%s rssi=%d\n", WiFi.localIP().toString().c_str(),
+                      WiFi.RSSI());
+    } else if (!useMaxTxPower) {
+        useMaxTxPower = true;
+        Serial.println("[WARN] WiFi connect failed, falling back to max TX power");
     } else {
         Serial.println("[WARN] WiFi connect failed");
     }

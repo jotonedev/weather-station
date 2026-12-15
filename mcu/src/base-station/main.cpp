@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <WiFi.h>
 #include <atomic>
 #include <esp_task_wdt.h>
 #include <freertos/task.h>
@@ -203,10 +204,10 @@ void loop() {
         SystemHealthData diagHealth = {};
         bool diagHasHealth = countersNvs.getLastNodeHealth(diagHealth);
         Serial.printf(
-            "[Diag] up=%lu boots=%lu outbox=%u rssi=%d lqi=%u state=%d resyncs=%lu http=%d | "
-            "recv=%lu sent=%lu drop=%lu inv=%lu bufdrop=%lu missed=%lu\n",
+            "[Diag] up=%lu boots=%lu outbox=%u rssi=%d lqi=%u wifiRssi=%d state=%d resyncs=%lu "
+            "http=%d | recv=%lu sent=%lu drop=%lu inv=%lu bufdrop=%lu missed=%lu\n",
             now / 1000uL, static_cast<unsigned long>(nodeWatchdog().bootCount()),
-            static_cast<unsigned>(queued), arq.getLastRSSI(), arq.getLastLQI(),
+            static_cast<unsigned>(queued), arq.getLastRSSI(), arq.getLastLQI(), WiFi.RSSI(),
             static_cast<int>(arq.getState()), static_cast<unsigned long>(snap.radioResyncs),
             snap.lastHttpCode, static_cast<unsigned long>(snap.received),
             static_cast<unsigned long>(snap.sent), static_cast<unsigned long>(snap.dropped),

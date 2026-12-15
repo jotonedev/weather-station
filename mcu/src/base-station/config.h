@@ -56,6 +56,8 @@
 #define NTP_RETRY_INTERVAL_MS 900000uL
 #define WIFI_CONNECT_TIMEOUT_MS 15000uL
 #define WIFI_RECONNECT_DELAY_MS 5000uL
+// Cap WiFi TX power for indoor APs.
+#define WIFI_TX_POWER WIFI_POWER_11dBm
 
 // =============================================================================
 // Radio pins (LOLIN S3 Mini)
