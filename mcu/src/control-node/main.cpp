@@ -5,6 +5,10 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#if !DEBUG_SERIAL && !CALIBRATION_MODE
+#include <soc/soc.h>
+#include <soc/usb_serial_jtag_reg.h>
+#endif
 
 #include <ARQ.h>
 #include <Adafruit_AHTX0.h>
@@ -53,6 +57,9 @@ WindVane windVane(softWireWindVane, WIND_VANE_CALIBRATION_OFFSET, AS5600_DIAG_IN
 
 static SemaphoreHandle_t wireMutex = nullptr;
 static TaskHandle_t mainLoopTaskHandle = nullptr;
+#if !DEBUG_SERIAL && !CALIBRATION_MODE
+static bool jtagPhyDisabled = false;
+#endif
 #if !CALIBRATION_MODE
 static bool pendingHasPms = false;
 static uint32_t lastReadingMs = 0;
@@ -159,6 +166,17 @@ void setup() {
 
 void loop() {
     uint32_t nowMs = millis();
+
+#if !DEBUG_SERIAL && !CALIBRATION_MODE
+    // Keep native USB-Serial-JTAG active for a 5 s boot window so esptool auto-reset works,
+    // then disable its PHY pads and pullups to save ~1.8 mA on solar/battery power.
+    if (!jtagPhyDisabled && nowMs >= 5000uL) {
+        CLEAR_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_USB_PAD_ENABLE |
+                                                           USB_SERIAL_JTAG_DP_PULLUP |
+                                                           USB_SERIAL_JTAG_DM_PULLUP);
+        jtagPhyDisabled = true;
+    }
+#endif
 
     if (tasksHealthy(anemometer.getLastHeartbeatMs(), windVane.getLastHeartbeatMs(),
                      rainMeter.getLastHeartbeatMs())) {
