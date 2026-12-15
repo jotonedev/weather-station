@@ -66,6 +66,8 @@
 #define SCK_PIN 12
 #define MISO_PIN 13
 #define MOSI_PIN 11
+// CC1101 TX output power in dBm (valid 433 MHz steps: -30, -20, -15, -10, 0, 5, 7, 10).
+#define RADIO_TX_POWER_DBM 7
 
 // =============================================================================
 // Delivery policy

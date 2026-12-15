@@ -41,7 +41,7 @@ ARQ::~ARQ() {
     rxPayloadBuffer = nullptr;
 }
 
-Status ARQ::initializeCC1101(uint8_t packetLength) {
+Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     if (packetLength < kMinPacketLength || packetLength > kMaxPacketLength) {
         return STATUS_INVALID_PARAM;
     }
@@ -82,7 +82,7 @@ Status ARQ::initializeCC1101(uint8_t packetLength) {
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }
-    radio.setOutputPower(10); // 10 dBm
+    radio.setOutputPower(txPowerDbm);
 
     radio.setPacketLengthMode(PacketLengthMode::Fixed, packetLength);
     radio.setPacketFormat(PacketFormat::Normal);

@@ -97,7 +97,7 @@ void reinitRadio() {
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
 
-    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
+    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
     countersNvs.incrementRadioResyncs();
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio re-init failed, status %d\n", radioStatus);
@@ -141,7 +141,7 @@ void setup() {
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
 
-    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
+    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
     if (radioStatus != ARQ::STATUS_OK) {
         Serial.printf("[ERROR] Radio initialization failed, status %d\n", radioStatus);
         nodeWatchdog().storeLastError("radio_init");
