@@ -103,7 +103,7 @@ TEST(Arq, ReinitializeReattachesReceiveActionAfterBegin) {
     const ::testing::InSequence seq;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0)).Times(1);
-    EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x07)).Times(1);
+    EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x01)).Times(1);
 
     EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
     EXPECT_EQ(arq.getState(), ARQ::RadioState::IDLE);
@@ -826,7 +826,7 @@ TEST(Arq, EnterRxModeRestoresIocfg0AfterStartReceive) {
         const ::testing::InSequence seq;
         EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
         EXPECT_CALL(mock, startReceive(1)).WillOnce(Return(ARQ::RadioStatus::Ok));
-        EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x07)).Times(1);
+        EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x01)).Times(1);
     }
     uint8_t payload[4] = {1, 2, 3, 4};
     EXPECT_EQ(arq.startSendData(payload, 4, 2), ARQ::STATUS_OK);
@@ -838,7 +838,7 @@ TEST(Arq, EnterRxModeRestoresIocfg0AfterStartReceive) {
     {
         const ::testing::InSequence seq;
         EXPECT_CALL(rxMock, startReceive(2)).WillOnce(Return(ARQ::RadioStatus::Ok));
-        EXPECT_CALL(rxMock, writeReg(ARQ::kRegIocfg0, 0x07)).Times(1);
+        EXPECT_CALL(rxMock, writeReg(ARQ::kRegIocfg0, 0x01)).Times(1);
     }
     EXPECT_EQ(rxArq.startReceiveData(2), ARQ::STATUS_OK);
 }

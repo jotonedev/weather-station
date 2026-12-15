@@ -109,7 +109,9 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     radio.setCcaMode(CcaMode::RssiAndNotRx);
 
     radio.setReceiveAction(isrHandler, GdoPin::Gdo0);
-    radio.writeReg(kRegIocfg0, 0x07);
+    // GDO_CFG_RX_FIFO_THR_OR_END (0x01): assert on RX FIFO >= 60 B threshold or end of packet
+    // so corrupt-CRC frames still wake the MCU immediately instead of sticking in RX FIFO.
+    radio.writeReg(kRegIocfg0, 0x01);
 
     currentState = RadioState::IDLE;
 
@@ -158,7 +160,8 @@ Status ARQ::enterRxMode() {
     if (status != RadioStatus::Ok) {
         return STATUS_ERROR;
     }
-    radio.writeReg(kRegIocfg0, 0x07);
+    // Restore GDO_CFG_RX_FIFO_THR_OR_END (0x01) so corrupt-CRC frames also assert GDO0.
+    radio.writeReg(kRegIocfg0, 0x01);
     return STATUS_OK;
 }
 

@@ -3,6 +3,11 @@
 
 #include "cc1101.h"  // NOLINT(build/include_subdir)
 
+#ifdef ESP32
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#endif
+
 #if defined(ESP32) && \
     !defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(CONFIG_IDF_TARGET_ESP32C3)
 #include <driver/gpio.h>
@@ -11,6 +16,18 @@
 #define log2(x) (log(x) / log(2))
 
 using namespace CC1101;  // NOLINT(build/namespaces)
+
+#ifdef ESP32
+static TaskHandle_t s_txNotifyTask = nullptr;
+
+static void IRAM_ATTR onTxGdo0FallingIsr() {
+  if (s_txNotifyTask != nullptr) {
+    BaseType_t higherPriorityWoken = pdFALSE;
+    vTaskNotifyGiveFromISR(s_txNotifyTask, &higherPriorityWoken);
+    portYIELD_FROM_ISR(higherPriorityWoken);
+  }
+}
+#endif
 
 Status Radio::begin(Modulation mod, double freq, double drate) {
   Status status;
@@ -77,8 +94,11 @@ void Radio::setRegs() {
   writeRegField(CC1101_REG_PKTCTRL1, 1, 2, 2);  /* APPEND_STATUS = 1 */
   writeRegField(CC1101_REG_PKTCTRL1, 0, 3, 3);  /* CRC_AUTOFLUSH = 0 */
 
-  /* RX FIFO threshold = 40 bytes (TX FIFO threshold = 25 bytes) */
-  writeRegField(CC1101_REG_FIFOTHR, 0x09, 3, 0);
+  /* ADC_RETENTION = 1 (bit 6, required for RX BW < 325 kHz) + 60 B RX FIFO threshold (0x0E) */
+  writeReg(CC1101_REG_FIFOTHR, 0x4E);
+
+  /* GDO2 is unused; hold it constant low to avoid unnecessary pin toggling. */
+  writeReg(CC1101_REG_IOCFG2, GDO_CFG_CONSTANT_LOW);
 
   /* Disable data whitening. */
   setDataWhitening(false);
@@ -556,11 +576,29 @@ Status Radio::transmit(uint8_t *data, size_t length, uint8_t addr) {
   writeRegBurst(CC1101_REG_FIFO, data, firstChunk);
   size_t dataWritten = firstChunk;
 
+#ifdef ESP32
+  const bool useTxIsr = isGdoPinConfigured(GDO0);
+  if (useTxIsr) {
+    detachInterrupt(digitalPinToInterrupt(gd0));
+    setGdoConfig(GDO0, GDO_CFG_SYNC_WORD);
+    s_txNotifyTask = xTaskGetCurrentTaskHandle();
+    (void)ulTaskNotifyTake(pdTRUE, 0);
+    attachInterrupt(digitalPinToInterrupt(gd0), onTxGdo0FallingIsr, FALLING);
+  }
+#endif
+
   setState(STATE_TX);
 
   while (dataWritten < length) {
     uint8_t spaceInFifo = waitForSpaceInFifo(1);
     if (spaceInFifo == 0) {
+#ifdef ESP32
+      if (useTxIsr) {
+        detachInterrupt(digitalPinToInterrupt(gd0));
+        s_txNotifyTask = nullptr;
+        restoreReceiveAction();
+      }
+#endif
       return abortTransmit();
     }
 
@@ -574,13 +612,36 @@ Status Radio::transmit(uint8_t *data, size_t length, uint8_t addr) {
     return to IDLE on its own (MCSM1.TXOFF_MODE = IDLE).
   */
   unsigned long start = millis();  // NOLINT(runtime/int)
-  while (getState() != STATE_IDLE) {
-    if (txFifoUnderflowed() || millis() - start > CC1101_XMIT_TIMEOUT_MS) {
-      return abortTransmit();
+#ifdef ESP32
+  if (useTxIsr) {
+    while (getState() != STATE_IDLE) {
+      if (txFifoUnderflowed() || millis() - start > CC1101_XMIT_TIMEOUT_MS) {
+        detachInterrupt(digitalPinToInterrupt(gd0));
+        s_txNotifyTask = nullptr;
+        restoreReceiveAction();
+        return abortTransmit();
+      }
+      const unsigned long elapsed = millis() - start;
+      const unsigned long remainingMs =
+          (elapsed < CC1101_XMIT_TIMEOUT_MS) ? (CC1101_XMIT_TIMEOUT_MS - elapsed) : 1UL;
+      const uint32_t waitMs = min(remainingMs, 500UL);
+      (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(waitMs));
     }
-    delayMicroseconds(50);
-    yield();
+    detachInterrupt(digitalPinToInterrupt(gd0));
+    s_txNotifyTask = nullptr;
+    restoreReceiveAction();
+  } else {
+#endif
+    while (getState() != STATE_IDLE) {
+      if (txFifoUnderflowed() || millis() - start > CC1101_XMIT_TIMEOUT_MS) {
+        return abortTransmit();
+      }
+      delayMicroseconds(50);
+      yield();
+    }
+#ifdef ESP32
   }
+#endif
 
   return STATUS_OK;
 }
@@ -748,6 +809,7 @@ Status Radio::setReceiveAction(void (*func)(void), GdoPin pin) {
     return STATUS_INVALID_PARAM;
   }
   receiveActionPin = pin;
+  receiveActionFunc = func;
   setGdoConfig(pin, GDO_CFG_RX_FIFO_THR_OR_END);
   attachInterrupt(digitalPinToInterrupt(gdoToMcuPin(pin)), func, RISING);
   return STATUS_OK;
@@ -757,7 +819,16 @@ void Radio::clearReceiveAction() {
   if (!isGdoPinConfigured(receiveActionPin)) {
     return;
   }
+  receiveActionFunc = nullptr;
   detachInterrupt(digitalPinToInterrupt(gdoToMcuPin(receiveActionPin)));
+}
+
+void Radio::restoreReceiveAction() {
+  if (receiveActionFunc != nullptr && isGdoPinConfigured(receiveActionPin)) {
+    setGdoConfig(receiveActionPin, GDO_CFG_RX_FIFO_THR_OR_END);
+    attachInterrupt(digitalPinToInterrupt(gdoToMcuPin(receiveActionPin)),
+                    receiveActionFunc, RISING);
+  }
 }
 
 // bool Radio::available() {

@@ -197,8 +197,8 @@ enum GdoPin {
 };
 
 enum GdoConfig {
-  GDO_CFG_RX_FIFO_THR_OR_END= 0x00, /* RX FIFO >= threshold or end of packet */
-  GDO_CFG_RX_FIFO_THR       = 0x01, /* RX FIFO >= threshold */
+  GDO_CFG_RX_FIFO_THR       = 0x00, /* RX FIFO >= threshold */
+  GDO_CFG_RX_FIFO_THR_OR_END= 0x01, /* RX FIFO >= threshold or end of packet */
   GDO_CFG_SYNC_WORD         = 0x06, /* asserts on sync, de-asserts at end of packet */
   GDO_CFG_CRC_OK            = 0x07, /* asserts when packet received with CRC OK */
   GDO_CFG_SERIAL_CLOCK      = 0x0b, /* serial clock (synchronous serial mode) */
@@ -323,6 +323,7 @@ class Radio {
   uint8_t waitForSpaceInFifo(uint8_t minSpace = 1);
   Status abortReceive();
   Status abortTransmit();
+  void restoreReceiveAction();
 
   void setRegs();
   void hardReset();
@@ -335,6 +336,7 @@ class Radio {
   uint8_t clk, miso, mosi;
   SPISettings spiSettings;
   GdoPin transmitActionPin = GDO0, receiveActionPin = GDO0;
+  void (*receiveActionFunc)(void) = nullptr;
 
   State currentState = STATE_IDLE;
   Modulation mod = MOD_2FSK;
