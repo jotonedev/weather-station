@@ -88,7 +88,7 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     radio.setPacketFormat(PacketFormat::Normal);
     radio.setAddressFilteringMode(AddressFilteringMode::CheckBroadcast0255);
 
-    status = radio.setPreambleLength(64);
+    status = radio.setPreambleLength(192);
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }

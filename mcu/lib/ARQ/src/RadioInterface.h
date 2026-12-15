@@ -41,7 +41,7 @@ class RadioInterface {
     virtual void setPacketLengthMode(PacketLengthMode mode, uint8_t length) = 0;
     virtual void setPacketFormat(PacketFormat format) = 0;
     virtual void setAddressFilteringMode(AddressFilteringMode mode) = 0;
-    virtual RadioStatus setPreambleLength(uint8_t bytes) = 0;
+    virtual RadioStatus setPreambleLength(uint8_t bits) = 0;
     virtual void setSyncWord(uint16_t word) = 0;
     virtual void setSyncMode(SyncMode mode) = 0;
     virtual void setCrc(bool enabled) = 0;

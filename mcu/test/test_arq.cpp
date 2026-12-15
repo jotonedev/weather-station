@@ -102,6 +102,7 @@ TEST(Arq, ReinitializeReattachesReceiveActionAfterBegin) {
 
     const ::testing::InSequence seq;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setPreambleLength(192)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0)).Times(1);
     EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x01)).Times(1);
 

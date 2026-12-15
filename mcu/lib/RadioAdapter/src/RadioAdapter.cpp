@@ -63,8 +63,8 @@ void CC1101RadioAdapter::setAddressFilteringMode(ARQ::AddressFilteringMode mode)
     radio_.setAddressFilteringMode(CC1101::ADDR_FILTER_MODE_CHECK_BC_0_255);
 }
 
-ARQ::RadioStatus CC1101RadioAdapter::setPreambleLength(uint8_t bytes) {
-    return fromRadioStatus(radio_.setPreambleLength(bytes));
+ARQ::RadioStatus CC1101RadioAdapter::setPreambleLength(uint8_t bits) {
+    return fromRadioStatus(radio_.setPreambleLength(bits));
 }
 
 void CC1101RadioAdapter::setSyncWord(uint16_t word) {

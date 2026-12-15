@@ -24,7 +24,7 @@ class CC1101RadioAdapter : public ARQ::RadioInterface {
     void setPacketLengthMode(ARQ::PacketLengthMode mode, uint8_t length) override;
     void setPacketFormat(ARQ::PacketFormat format) override;
     void setAddressFilteringMode(ARQ::AddressFilteringMode mode) override;
-    ARQ::RadioStatus setPreambleLength(uint8_t bytes) override;
+    ARQ::RadioStatus setPreambleLength(uint8_t bits) override;
     void setSyncWord(uint16_t word) override;
     void setSyncMode(ARQ::SyncMode mode) override;
     void setCrc(bool enabled) override;
