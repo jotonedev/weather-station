@@ -1,19 +1,17 @@
 # Another Weather Station - Oasi
 
-Weather station with 3D-printed sensor enclosures and a microservice backend for storage, forecasting and visualization.
+Weather station with 3D-printed sensor enclosures, and long range transmissions over a 433 MHz radio link, and a microservice backend for storage, forecasting, and visualization.
 
-> This project is still a work in progress. The MCU side is not tested yet.
+I wanted to design a personal weather station to do weather observations and generate forecasts while also experimenting with microservices using [gRPC](https://grpc.io/) and [Uber Fx](https://uber-go.github.io/fx/).
 
-I wanted to design a personal weather station to collect data and estimate weather in my area for a long time, and I also wanted to experiment with microservices. So I built this to challenge myself. 
-The microservices side is built using [gRPC](https://grpc.io/) and [Uber Fx](https://uber-go.github.io/fx/). 
-The weather station was built by remixing existing open source systems, customizing them with sensors I had lying around. 
-My weather station is powered directly with 220 V, so no solar panel is used in the design (maybe I will add one in the future, who knows).
+![Weather station web dashboard](pictures/web-interface/homepage-01-darkmode-desktop.webp)
 
 ## Structure
 
-- [`3dmodels/`](3dmodels/) contains 3MF models for the Stevenson screen air box, anemometer and wind vane assembly and tipping-bucket rain gauge
-- [`mcu/`](mcu/) contains PlatformIO firmware for the sensor mast control node and the indoor base station
-- [`system/`](system/) contains the Go and Python microservices, protobuf contracts and Docker Compose and Helm deployments
+- [`3dmodels/`](3dmodels/) contains 3MF models and bills of materials for the Stevenson screen air box, anemometer and wind vane assembly, and tipping-bucket rain gauge
+- [`mcu/`](mcu/) contains PlatformIO ESP32-S3 firmware for the sensor mast `control-node` and indoor `base-station`
+- [`pictures/`](pictures/) contains build photos and a web dashboard screenshot
+- [`system/`](system/) contains the Go and Python microservices, protobuf contracts, and a [Docker Compose deployment](system/deploy/compose/README.md) with a host cron script
 
 ## Overview
 
@@ -50,3 +48,38 @@ flowchart LR
     Job -->|gRPC| DB
     Job -->|gRPC| Inf
 ```
+
+## Quick Start
+
+### Backend (Docker Compose and Cron)
+
+See [system/deploy/compose/README.md](system/deploy/compose/README.md) for image build commands, environment configuration, and cron setup.
+
+```bash
+cd system/deploy/compose
+cp .env.example .env
+docker compose up -d
+```
+
+- Dashboard runs on `http://localhost:8080` (`http://localhost:8080/nodes` for station management)
+- Ingestion HTTP API listens on `http://localhost:8081` (`POST /reading`, `POST /readings`, `POST /status`)
+- Run synthetic telemetry locally with `docker compose --profile demo up -d`
+- Trigger 24-hour and 10-day forecasts on demand or via hourly `cron` with `./run-inference.sh`
+
+### Firmware (PlatformIO)
+
+See [mcu/README.md](mcu/README.md) for wiring, radio protocol details, and configuration.
+
+1. Create `mcu/src/base-station/secrets.h` (gitignored) to override `WIFI_SSID`, `WIFI_PASSWORD`, `INGEST_BASE_URL`, `INGEST_HTTPS`, `INGEST_AUTH_USER`, and `INGEST_AUTH_PASSWORD` from [config.h](mcu/src/base-station/config.h)
+2. Create `mcu/src/base-station/ca_cert.h` (gitignored) if using `INGEST_HTTPS 1` with a private CA
+3. Build and flash from `mcu/`
+
+```bash
+pio run -e control-node -e base-station
+pio run -t upload -e control-node
+pio run -t upload -e base-station
+```
+
+### Enclosures (3D Models)
+
+See [3dmodels/README.md](3dmodels/README.md) for the parts list, calibration notes, and links to each sensor housing project.
