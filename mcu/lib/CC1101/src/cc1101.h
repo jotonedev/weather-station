@@ -117,6 +117,8 @@
 #define CC1101_REG_RCCTRL1_STATUS 0x3c  /* Last RC oscillator calibration result */
 #define CC1101_REG_RCCTRL0_STATUS 0x3d  /* Last RC oscillator calibration result */
 
+#define CC1101_MARCSTATE_IDLE     0x01  /* MARCSTATE: IDLE */
+
 namespace CC1101 {
 
 enum Status {
@@ -262,7 +264,6 @@ class Radio {
 
   /* Clear Channel Assessment (CCA) & Carrier Sense */
   Status setCcaMode(CcaMode mode);
-  void setWakeOnRadio(bool enabled);
   bool isChannelClear();
   bool isCarrierDetected();
 
@@ -284,7 +285,7 @@ class Radio {
   Status startReceive(uint8_t addr = 0);
   Status setReceiveAction(void (*func)(void), GdoPin pin = GDO0);
   void clearReceiveAction();
-  // bool available();
+  bool hasRxPacket();
   Status readData(uint8_t *data, size_t length, size_t *read = nullptr);
 
   void setPacketFormat(PacketFormat fmt);
@@ -298,6 +299,7 @@ class Radio {
   uint8_t getLQI();
 
   State getState();
+  uint8_t getMarcstate();
   void setState(State);
   void sendCmd(byte addr);
 
@@ -324,7 +326,6 @@ class Radio {
   uint8_t waitForSpaceInFifo(uint8_t minSpace = 1);
   Status abortReceive();
   Status abortTransmit();
-  void restoreReceiveAction();
 
   void setRegs();
   void hardReset();
@@ -337,7 +338,6 @@ class Radio {
   uint8_t clk, miso, mosi;
   SPISettings spiSettings;
   GdoPin transmitActionPin = GDO0, receiveActionPin = GDO0;
-  void (*receiveActionFunc)(void) = nullptr;
 
   State currentState = STATE_IDLE;
   Modulation mod = MOD_2FSK;
@@ -348,10 +348,9 @@ class Radio {
   double freq = 433.5;
   double drate = 4.0;
   int8_t power = 0;
-  uint8_t pktLen;
+  uint8_t pktLen = 0;
   uint8_t rssi;
   uint8_t lqi;
   bool manchester = false, fec = false;
-  bool worEnabled = false;
 };
 }  // namespace CC1101

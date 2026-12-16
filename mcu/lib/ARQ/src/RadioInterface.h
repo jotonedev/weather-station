@@ -23,10 +23,6 @@ enum class SyncMode { Bits1516 };
 enum class CcaMode { RssiAndNotRx };
 enum class GdoPin { Gdo0 };
 
-// Register addresses ARQ reads and writes directly.
-constexpr uint8_t kRegIocfg0 = 0x02;
-constexpr uint8_t kRegRxBytes = 0x3B;
-
 class RadioInterface {
   public:
     virtual ~RadioInterface() = default;
@@ -49,10 +45,8 @@ class RadioInterface {
     virtual RadioStatus setManchester(bool enabled) = 0;
     virtual RadioStatus setFec(bool enabled) = 0;
     virtual void setCcaMode(CcaMode mode) = 0;
-    virtual void setWakeOnRadio(bool enabled) = 0;
     virtual void setReceiveAction(void (*handler)(void), GdoPin pin) = 0;
-    virtual void writeReg(uint8_t address, uint8_t data) = 0;
-    virtual uint8_t readRegField(uint8_t address, uint8_t highBit, uint8_t lowBit) = 0;
+    virtual bool hasRxPacket() = 0;
     virtual RadioStatus readData(uint8_t* data, size_t length, size_t* read) = 0;
     virtual RadioStatus startReceive(uint8_t address) = 0;
     virtual RadioStatus transmit(uint8_t* data, size_t length, uint8_t address) = 0;
@@ -65,6 +59,7 @@ class RadioInterface {
     virtual uint8_t getLqi() = 0;
     virtual bool isChannelClear() = 0;
     virtual bool isCarrierDetected() = 0;
+    virtual uint8_t getMarcstate() = 0;
 };
 
 } // namespace ARQ

@@ -97,21 +97,13 @@ void CC1101RadioAdapter::setCcaMode(ARQ::CcaMode mode) {
     radio_.setCcaMode(CC1101::CCA_RSSI_AND_NOT_RX);
 }
 
-void CC1101RadioAdapter::setWakeOnRadio(bool enabled) {
-    radio_.setWakeOnRadio(enabled);
-}
-
 void CC1101RadioAdapter::setReceiveAction(void (*handler)(void), ARQ::GdoPin pin) {
     (void)pin;
     radio_.setReceiveAction(handler, CC1101::GDO0);
 }
 
-void CC1101RadioAdapter::writeReg(uint8_t address, uint8_t data) {
-    radio_.writeReg(address, data);
-}
-
-uint8_t CC1101RadioAdapter::readRegField(uint8_t address, uint8_t highBit, uint8_t lowBit) {
-    return radio_.readRegField(address, highBit, lowBit);
+bool CC1101RadioAdapter::hasRxPacket() {
+    return radio_.hasRxPacket();
 }
 
 ARQ::RadioStatus CC1101RadioAdapter::readData(uint8_t* data, size_t length, size_t* read) {
@@ -158,4 +150,8 @@ bool CC1101RadioAdapter::isChannelClear() {
 
 bool CC1101RadioAdapter::isCarrierDetected() {
     return radio_.isCarrierDetected();
+}
+
+uint8_t CC1101RadioAdapter::getMarcstate() {
+    return radio_.getMarcstate();
 }

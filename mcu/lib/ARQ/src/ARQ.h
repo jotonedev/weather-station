@@ -100,15 +100,15 @@ class ARQ {
     uint32_t getTxSuccessCount() const { return txSuccessCount; }
     uint32_t getTxTimeoutCount() const { return txTimeoutCount; }
     uint32_t getTxRetryCount() const { return totalRetries; }
+    uint32_t getRxDuplicateCount() const { return rxDuplicateCount; }
     uint32_t getLastRTT() const { return lastRTT; }
 
     RadioState getState() const { return currentState; }
+    uint8_t getRadioMarcstate() { return radio.getMarcstate(); }
 
     // Clear Channel Assessment (CCA / LBT)
     void enableCca(bool enable) { ccaEnabled = enable; }
     bool isCcaEnabled() const { return ccaEnabled; }
-    void enableWakeOnRadio(bool enable) { worEnabled = enable; }
-    bool isWakeOnRadioEnabled() const { return worEnabled; }
     bool isChannelClear() { return radio.isChannelClear(); }
     bool isCarrierDetected() { return radio.isCarrierDetected(); }
 
@@ -117,7 +117,6 @@ class ARQ {
     uint8_t packetLength = 59;
     address_t localAddress = 0;
     bool ccaEnabled = true;
-    bool worEnabled = false;
     volatile RadioState currentState = RadioState::IDLE;
     volatile bool packetDone = false;
     uint32_t opStartTime = 0;
@@ -130,6 +129,7 @@ class ARQ {
     uint32_t txSuccessCount = 0;
     uint32_t txTimeoutCount = 0;
     uint32_t totalRetries = 0;
+    uint32_t rxDuplicateCount = 0;
 
     // TX state
     uint8_t retryCount = 0;

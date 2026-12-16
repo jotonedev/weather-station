@@ -1,8 +1,11 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <deque>
+#include <vector>
 
 #include "ARQ.h"
 #include "TxLink.h"
@@ -34,10 +37,8 @@ class MockRadio : public ARQ::RadioInterface {
     MOCK_METHOD(ARQ::RadioStatus, setManchester, (bool), (override));
     MOCK_METHOD(ARQ::RadioStatus, setFec, (bool), (override));
     MOCK_METHOD(void, setCcaMode, (ARQ::CcaMode), (override));
-    MOCK_METHOD(void, setWakeOnRadio, (bool), (override));
     MOCK_METHOD(void, setReceiveAction, (void (*)(), ARQ::GdoPin), (override));
-    MOCK_METHOD(void, writeReg, (uint8_t, uint8_t), (override));
-    MOCK_METHOD(uint8_t, readRegField, (uint8_t, uint8_t, uint8_t), (override));
+    MOCK_METHOD(bool, hasRxPacket, (), (override));
     MOCK_METHOD(ARQ::RadioStatus, readData, (uint8_t*, size_t, size_t*), (override));
     MOCK_METHOD(ARQ::RadioStatus, startReceive, (uint8_t), (override));
     MOCK_METHOD(ARQ::RadioStatus, transmit, (uint8_t*, size_t, uint8_t), (override));
@@ -50,6 +51,347 @@ class MockRadio : public ARQ::RadioInterface {
     MOCK_METHOD(uint8_t, getLqi, (), (override));
     MOCK_METHOD(bool, isChannelClear, (), (override));
     MOCK_METHOD(bool, isCarrierDetected, (), (override));
+    MOCK_METHOD(uint8_t, getMarcstate, (), (override));
+};
+
+// Stateful CC1101 fake enforcing hardware MARCSTATE, FIFO, address filter, and GDO0 rules.
+class FakeRadio : public ARQ::RadioInterface {
+  public:
+    static constexpr uint8_t kMarcSleep = 0x00;
+    static constexpr uint8_t kMarcIdle = 0x01;
+    static constexpr uint8_t kMarcRx = 0x0D;
+    static constexpr uint8_t kMarcRxFifoOverflow = 0x11;
+    static constexpr uint8_t kMarcTx = 0x13;
+    static constexpr size_t kFifoCapacityBytes = 64;
+
+    struct FrameRecord {
+        uint8_t addr = 0;
+        std::vector<uint8_t> payload;
+        int8_t rssi = -55;
+        uint8_t lqi = 32;
+        bool crcOk = true;
+    };
+
+    ARQ::RadioStatus begin() override {
+        initialized_ = true;
+        marcstate_ = kMarcIdle;
+        rxFifo_.clear();
+        rxFifoBytes_ = 0;
+        iocfg0_ = 0x00;
+        receiveAction_ = nullptr;
+        return ARQ::RadioStatus::Ok;
+    }
+
+    void setModulation(ARQ::Modulation mod) override { (void)mod; }
+
+    ARQ::RadioStatus setFrequency(double megahertz) override {
+        const bool inBand = (megahertz >= 300.0 && megahertz <= 348.0) ||
+                            (megahertz >= 387.0 && megahertz <= 464.0) ||
+                            (megahertz >= 779.0 && megahertz <= 928.0);
+        if (!inBand) {
+            return ARQ::RadioStatus::InvalidParam;
+        }
+        return ARQ::RadioStatus::Ok;
+    }
+
+    ARQ::RadioStatus setFrequencyDeviation(double kilohertz) override {
+        if (kilohertz <= 0.0 || kilohertz > 381.0) {
+            return ARQ::RadioStatus::InvalidParam;
+        }
+        return ARQ::RadioStatus::Ok;
+    }
+
+    ARQ::RadioStatus setRxBandwidth(double kilohertz) override {
+        if (kilohertz < 58.0 || kilohertz > 812.0) {
+            return ARQ::RadioStatus::InvalidParam;
+        }
+        return ARQ::RadioStatus::Ok;
+    }
+
+    ARQ::RadioStatus setDataRate(double kilobaud) override {
+        if (kilobaud < 0.6 || kilobaud > 500.0) {
+            return ARQ::RadioStatus::InvalidParam;
+        }
+        return ARQ::RadioStatus::Ok;
+    }
+
+    void setOutputPower(int8_t decibelMilliwatt) override { (void)decibelMilliwatt; }
+
+    void setPacketLengthMode(ARQ::PacketLengthMode mode, uint8_t length) override {
+        pktLenMode_ = mode;
+        pktLen_ = length;
+    }
+
+    void setPacketFormat(ARQ::PacketFormat format) override { (void)format; }
+
+    void setAddressFilteringMode(ARQ::AddressFilteringMode mode) override {
+        addrFilterMode_ = mode;
+    }
+
+    ARQ::RadioStatus setPreambleLength(uint8_t bits) override {
+        switch (bits) {
+        case 16:
+        case 24:
+        case 32:
+        case 48:
+        case 64:
+        case 96:
+        case 128:
+        case 192:
+            preambleBits_ = bits;
+            return ARQ::RadioStatus::Ok;
+        default:
+            return ARQ::RadioStatus::InvalidParam;
+        }
+    }
+
+    void setSyncWord(uint16_t word) override { (void)word; }
+    void setSyncMode(ARQ::SyncMode mode) override { (void)mode; }
+    void setCrc(bool enabled) override { (void)enabled; }
+    void setDataWhitening(bool enabled) override { (void)enabled; }
+
+    ARQ::RadioStatus setManchester(bool enabled) override {
+        (void)enabled;
+        return ARQ::RadioStatus::Ok;
+    }
+
+    ARQ::RadioStatus setFec(bool enabled) override {
+        (void)enabled;
+        return ARQ::RadioStatus::Ok;
+    }
+
+    void setCcaMode(ARQ::CcaMode mode) override { (void)mode; }
+
+    void setReceiveAction(void (*handler)(), ARQ::GdoPin pin) override {
+        if (pin == ARQ::GdoPin::Gdo0) {
+            receiveAction_ = handler;
+            iocfg0_ = 0x01;
+        }
+    }
+
+    bool hasRxPacket() override {
+        return initialized_ && marcstate_ != kMarcSleep &&
+               (marcstate_ == kMarcRxFifoOverflow || !rxFifo_.empty());
+    }
+
+    ARQ::RadioStatus readData(uint8_t* data, size_t length, size_t* read) override {
+        if (read != nullptr) {
+            *read = 0;
+        }
+        if (!initialized_ || marcstate_ == kMarcSleep) {
+            return ARQ::RadioStatus::Error;
+        }
+        if (marcstate_ == kMarcRxFifoOverflow) {
+            flushRx();
+            marcstate_ = kMarcIdle;
+            return ARQ::RadioStatus::Error;
+        }
+        if (rxFifo_.empty() || data == nullptr || pktLen_ == 0 ||
+            length < static_cast<size_t>(pktLen_) - 1) {
+            flushRx();
+            marcstate_ = kMarcIdle;
+            return ARQ::RadioStatus::Error;
+        }
+
+        const FrameRecord frame = rxFifo_.front();
+        flushRx();
+        lastRssi_ = frame.rssi;
+        lastLqi_ = frame.lqi;
+        marcstate_ = kMarcIdle;
+
+        if (!frame.crcOk) {
+            return ARQ::RadioStatus::Error;
+        }
+
+        std::memcpy(data, frame.payload.data(), frame.payload.size());
+        if (read != nullptr) {
+            *read = frame.payload.size();
+        }
+        return ARQ::RadioStatus::Ok;
+    }
+
+    ARQ::RadioStatus startReceive(uint8_t address) override {
+        if (!initialized_ || marcstate_ == kMarcSleep) {
+            return ARQ::RadioStatus::Error;
+        }
+        if (failNextStartReceiveCount_ > 0) {
+            failNextStartReceiveCount_--;
+            marcstate_ = kMarcIdle;
+            return ARQ::RadioStatus::Error;
+        }
+        flushRx();
+        localAddr_ = address;
+        iocfg0_ = 0x01;
+        marcstate_ = kMarcRx;
+        return ARQ::RadioStatus::Ok;
+    }
+
+    ARQ::RadioStatus transmit(uint8_t* data, size_t length, uint8_t address) override {
+        if (!initialized_ || marcstate_ == kMarcSleep || data == nullptr || pktLen_ == 0 ||
+            length != static_cast<size_t>(pktLen_) - 1) {
+            return ARQ::RadioStatus::Error;
+        }
+
+        marcstate_ = kMarcTx;
+        const std::vector<uint8_t> payload(data, data + length);
+        txHistory_.push_back(FrameRecord{
+            .addr = address,
+            .payload = payload,
+            .rssi = airRssi_,
+            .lqi = airLqi_,
+            .crcOk = true,
+        });
+        marcstate_ = kMarcIdle;
+
+        if (dropNextTxCount_ > 0) {
+            dropNextTxCount_--;
+            return ARQ::RadioStatus::Ok;
+        }
+
+        bool crcOk = true;
+        if (corruptNextTxCrcCount_ > 0) {
+            corruptNextTxCrcCount_--;
+            crcOk = false;
+        }
+
+        if (peer_ != nullptr) {
+            peer_->injectRxFrame(address, payload.data(), payload.size(), airRssi_, airLqi_, crcOk);
+        }
+        return ARQ::RadioStatus::Ok;
+    }
+
+    ARQ::RadioStatus transmitWithCca(uint8_t* data, size_t length, uint8_t address,
+                                     uint8_t maxAttempts) override {
+        (void)maxAttempts;
+        if (!initialized_ || marcstate_ == kMarcSleep || data == nullptr || pktLen_ == 0 ||
+            length != static_cast<size_t>(pktLen_) - 1) {
+            return ARQ::RadioStatus::Error;
+        }
+        if (ccaBusy_) {
+            marcstate_ = kMarcRx;
+            return ARQ::RadioStatus::ChannelBusy;
+        }
+        return transmit(data, length, address);
+    }
+
+    void idle() override {
+        if (initialized_ && marcstate_ != kMarcSleep) {
+            marcstate_ = kMarcIdle;
+        }
+    }
+
+    void sleep() override {
+        if (!initialized_) {
+            return;
+        }
+        flushRx();
+        marcstate_ = kMarcSleep;
+    }
+
+    void wakeUp() override {
+        if (initialized_ && marcstate_ == kMarcSleep) {
+            marcstate_ = kMarcIdle;
+        }
+    }
+
+    int8_t getRssi() override { return lastRssi_; }
+    uint8_t getLqi() override { return lastLqi_; }
+    bool isChannelClear() override { return !ccaBusy_; }
+    bool isCarrierDetected() override { return ccaBusy_; }
+    uint8_t getMarcstate() override { return marcstate_; }
+
+    // Test driver helpers
+    void setIsrEnabled(bool enabled) { isrEnabled_ = enabled; }
+    void setCcaBusy(bool busy) { ccaBusy_ = busy; }
+    void setAirQuality(int8_t rssi, uint8_t lqi) {
+        airRssi_ = rssi;
+        airLqi_ = lqi;
+    }
+    void connect(FakeRadio* peer) { peer_ = peer; }
+    void dropNextTx(size_t count = 1) { dropNextTxCount_ = count; }
+    void corruptNextTxCrc(size_t count = 1) { corruptNextTxCrcCount_ = count; }
+    void failNextStartReceive(size_t count = 1) { failNextStartReceiveCount_ = count; }
+
+    void injectRxFifoOverflow() {
+        if (initialized_ && marcstate_ != kMarcSleep) {
+            marcstate_ = kMarcRxFifoOverflow;
+        }
+    }
+
+    void injectRxFrame(uint8_t addr, const uint8_t* payload, size_t len, int8_t rssi = -55,
+                       uint8_t lqi = 32, bool crcOk = true) {
+        if (!initialized_ || marcstate_ != kMarcRx) {
+            return;
+        }
+        if (addrFilterMode_ == ARQ::AddressFilteringMode::CheckBroadcast0255 &&
+            addr != localAddr_ && addr != 0 && addr != 255) {
+            return;
+        }
+        if (pktLenMode_ != ARQ::PacketLengthMode::Fixed || pktLen_ == 0 || payload == nullptr ||
+            len != static_cast<size_t>(pktLen_) - 1) {
+            return;
+        }
+
+        const size_t frameFifoBytes = static_cast<size_t>(pktLen_) + 2;
+        if (rxFifoBytes_ + frameFifoBytes > kFifoCapacityBytes) {
+            marcstate_ = kMarcRxFifoOverflow;
+            return;
+        }
+
+        rxFifo_.push_back(FrameRecord{
+            .addr = addr,
+            .payload = std::vector<uint8_t>(payload, payload + len),
+            .rssi = rssi,
+            .lqi = lqi,
+            .crcOk = crcOk,
+        });
+        rxFifoBytes_ += frameFifoBytes;
+        marcstate_ = kMarcIdle; // Models MCSM1.RXOFF_MODE = IDLE
+
+        if (isrEnabled_ && receiveAction_ != nullptr && iocfg0_ == 0x01) {
+            receiveAction_();
+        }
+    }
+
+    [[nodiscard]] bool isInitialized() const { return initialized_; }
+    [[nodiscard]] uint8_t preambleBits() const { return preambleBits_; }
+    [[nodiscard]] uint8_t iocfg0() const { return iocfg0_; }
+    [[nodiscard]] uint8_t localAddress() const { return localAddr_; }
+    [[nodiscard]] size_t txCount() const { return txHistory_.size(); }
+    [[nodiscard]] size_t rxFifoCount() const { return rxFifo_.size(); }
+
+  private:
+    void flushRx() {
+        rxFifo_.clear();
+        rxFifoBytes_ = 0;
+    }
+
+    bool initialized_ = false;
+    uint8_t marcstate_ = kMarcIdle;
+    uint8_t iocfg0_ = 0x00;
+    uint8_t localAddr_ = 0;
+
+    ARQ::PacketLengthMode pktLenMode_ = ARQ::PacketLengthMode::Fixed;
+    uint8_t pktLen_ = 0;
+    ARQ::AddressFilteringMode addrFilterMode_ = ARQ::AddressFilteringMode::CheckBroadcast0255;
+    uint8_t preambleBits_ = 0;
+
+    void (*receiveAction_)() = nullptr;
+    bool isrEnabled_ = true;
+    bool ccaBusy_ = false;
+    int8_t airRssi_ = -55;
+    uint8_t airLqi_ = 32;
+    int8_t lastRssi_ = 0;
+    uint8_t lastLqi_ = 0;
+
+    std::deque<FrameRecord> rxFifo_;
+    size_t rxFifoBytes_ = 0;
+    std::vector<FrameRecord> txHistory_;
+
+    FakeRadio* peer_ = nullptr;
+    size_t dropNextTxCount_ = 0;
+    size_t corruptNextTxCrcCount_ = 0;
+    size_t failNextStartReceiveCount_ = 0;
 };
 
 // Fill a frame header and sequential 1-based payload bytes into the caller buffer.
@@ -88,19 +430,6 @@ TEST(Arq, InitializesRadioConfiguration) {
     EXPECT_EQ(arq.getState(), ARQ::RadioState::IDLE);
 }
 
-TEST(Arq, WakeOnRadioOptInConfiguresRadioOnInit) {
-    NiceMock<MockRadio> defaultMock;
-    EXPECT_CALL(defaultMock, setWakeOnRadio(false)).Times(1);
-    ARQ::ARQ defaultArq(defaultMock, 1);
-    ASSERT_EQ(defaultArq.initializeCC1101(), ARQ::STATUS_OK);
-
-    NiceMock<MockRadio> worMock;
-    EXPECT_CALL(worMock, setWakeOnRadio(true)).Times(1);
-    ARQ::ARQ worArq(worMock, 2);
-    worArq.enableWakeOnRadio(true);
-    ASSERT_EQ(worArq.initializeCC1101(), ARQ::STATUS_OK);
-}
-
 TEST(Arq, InitializeRejectsMissingChip) {
     NiceMock<MockRadio> mock;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Error));
@@ -116,9 +445,8 @@ TEST(Arq, ReinitializeReattachesReceiveActionAfterBegin) {
 
     const ::testing::InSequence seq;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, setPreambleLength(192)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setPreambleLength(64)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0)).Times(1);
-    EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x01)).Times(1);
 
     EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
     EXPECT_EQ(arq.getState(), ARQ::RadioState::IDLE);
@@ -131,7 +459,7 @@ TEST(Arq, SendHappyPathWithAck) {
 
     EXPECT_CALL(mock, transmitWithCca(_, _, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(1)).WillOnce(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, _, _))
         .WillOnce(Invoke([](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -184,7 +512,7 @@ TEST(Arq, ReceiveDeliversDataAndAcks) {
     ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
 
     EXPECT_CALL(mock, startReceive(2)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillRepeatedly(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillRepeatedly(Return(true));
     EXPECT_CALL(mock, readData(_, _, _))
         .WillRepeatedly(Invoke([](uint8_t* data, size_t length, size_t* read) {
             fillDataFrame(data, length, read, 5);
@@ -215,7 +543,7 @@ TEST(Arq, ReceiveRejectsWrongVersion) {
     ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
 
     EXPECT_CALL(mock, startReceive(2)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, _, _))
         .WillOnce(Invoke([](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -264,7 +592,7 @@ TEST(Arq, InitializeReturnsInvalidParamOnRadioConfigFailure) {
         EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
         EXPECT_CALL(mock, setReceiveAction(_, _)).Times(0);
 
-        auto statusFor = [failStep](int step) {
+        const auto statusFor = [failStep](int step) {
             return (step == failStep) ? ARQ::RadioStatus::InvalidParam : ARQ::RadioStatus::Ok;
         };
         ON_CALL(mock, setFrequency(_)).WillByDefault(Return(statusFor(0)));
@@ -394,7 +722,7 @@ TEST(Arq, WaitingAckIgnoresMismatchedAndNonAckFrames) {
 
     EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(1)).Times(5).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).Times(5).WillRepeatedly(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).Times(5).WillRepeatedly(Return(true));
 
     int callIndex = 0;
     EXPECT_CALL(mock, readData(_, _, _))
@@ -479,7 +807,7 @@ TEST(Arq, ReceivingHandlesReadErrorOversizeAndNonDataFrames) {
     ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
 
     EXPECT_CALL(mock, startReceive(2)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillRepeatedly(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillRepeatedly(Return(true));
     ASSERT_EQ(arq.startReceiveData(2), ARQ::STATUS_OK);
 
     // (a) readData error and short frame < HEADER_SIZE
@@ -547,7 +875,7 @@ TEST(Arq, ReceivingDuplicateSameSourceVsDifferentSource) {
     ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
 
     EXPECT_CALL(mock, startReceive(2)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillRepeatedly(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillRepeatedly(Return(true));
 
     int callIndex = 0;
     EXPECT_CALL(mock, readData(_, _, _))
@@ -589,7 +917,7 @@ TEST(Arq, ReadMessageEdgeCases) {
     EXPECT_EQ(arq.readMessage(msg, buf, sizeof(buf)), ARQ::STATUS_BUSY);
 
     EXPECT_CALL(mock, startReceive(2)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillRepeatedly(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillRepeatedly(Return(true));
     EXPECT_CALL(mock, transmit(_, 47, 1)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
     ASSERT_EQ(arq.startReceiveData(2), ARQ::STATUS_OK);
 
@@ -645,9 +973,7 @@ TEST(Arq, DisableCcaUsesTransmitInsteadOfTransmitWithCca) {
     EXPECT_CALL(mock, transmitWithCca(_, _, _, _)).Times(0);
     EXPECT_CALL(mock, transmit(_, 47, 2)).Times(2).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(1)).Times(2).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0))
-        .WillOnce(Return(0))
-        .WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(false)).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, _, _))
         .WillOnce(Invoke([](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -690,7 +1016,7 @@ TEST(Arq, SleepAndAutoWakeOnSendOrReceive) {
     EXPECT_EQ(arq.getState(), ARQ::RadioState::WAITING_ACK);
 
     // Complete ACK handshake, then sleep and wake via startReceiveData().
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, _, _))
         .WillOnce(Invoke([](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -739,7 +1065,7 @@ TEST(Arq, PacketInterruptCallbackFiresOnIsr) {
     capturedIsr();
     EXPECT_EQ(gTestIsrCallbackCount, 1);
 
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(0));
+    ON_CALL(mock, hasRxPacket()).WillByDefault(Return(false));
     EXPECT_CALL(mock, readData(_, _, _))
         .WillOnce(Invoke([](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -771,7 +1097,7 @@ TEST(Arq, AckReceiptCapturesRssiAndLqi) {
 
     EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(1)).WillOnce(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, _, _))
         .WillOnce(Invoke([](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -797,7 +1123,7 @@ TEST(Arq, WaitingAckChannelBusyRefreshesTimeoutBeforeNextRetry) {
     ARQ::ARQ arq(mock, 1, fakeClock);
     ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
 
-    ON_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillByDefault(Return(0));
+    ON_CALL(mock, hasRxPacket()).WillByDefault(Return(false));
     EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(1)).WillOnce(Return(ARQ::RadioStatus::Ok));
 
@@ -832,32 +1158,6 @@ TEST(Arq, WaitingAckChannelBusyRefreshesTimeoutBeforeNextRetry) {
     EXPECT_EQ(arq.getState(), ARQ::RadioState::WAITING_ACK);
 }
 
-TEST(Arq, EnterRxModeRestoresIocfg0AfterStartReceive) {
-    NiceMock<MockRadio> mock;
-    ARQ::ARQ arq(mock, 1);
-    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
-
-    {
-        const ::testing::InSequence seq;
-        EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
-        EXPECT_CALL(mock, startReceive(1)).WillOnce(Return(ARQ::RadioStatus::Ok));
-        EXPECT_CALL(mock, writeReg(ARQ::kRegIocfg0, 0x01)).Times(1);
-    }
-    uint8_t payload[4] = {1, 2, 3, 4};
-    EXPECT_EQ(arq.startSendData(payload, 4, 2), ARQ::STATUS_OK);
-
-    NiceMock<MockRadio> rxMock;
-    ARQ::ARQ rxArq(rxMock, 2);
-    ASSERT_EQ(rxArq.initializeCC1101(), ARQ::STATUS_OK);
-
-    {
-        const ::testing::InSequence seq;
-        EXPECT_CALL(rxMock, startReceive(2)).WillOnce(Return(ARQ::RadioStatus::Ok));
-        EXPECT_CALL(rxMock, writeReg(ARQ::kRegIocfg0, 0x01)).Times(1);
-    }
-    EXPECT_EQ(rxArq.startReceiveData(2), ARQ::STATUS_OK);
-}
-
 TEST(TxLink, SubmitSuccessDeliversAndSleeps) {
     NiceMock<MockRadio> mock;
     gFakeMillis = 1000;
@@ -882,7 +1182,7 @@ TEST(TxLink, SubmitSuccessDeliversAndSleeps) {
     ARQ::byte ackFrame[7] = {
         ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 1, 0, 0, 0,
     };
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, 47, _))
         .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -914,7 +1214,7 @@ TEST(TxLink, NoAckDropsAfterTimeout) {
     const uint8_t payload[4] = {1, 2, 3, 4};
     ASSERT_TRUE(link.submit(payload, sizeof(payload)));
 
-    ON_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillByDefault(Return(0));
+    ON_CALL(mock, hasRxPacket()).WillByDefault(Return(false));
     ON_CALL(mock, transmitWithCca(_, _, _, _)).WillByDefault(Return(ARQ::RadioStatus::Ok));
     ON_CALL(mock, startReceive(1)).WillByDefault(Return(ARQ::RadioStatus::Ok));
 
@@ -1027,7 +1327,7 @@ TEST(TxLink, HardTimeoutStallTriggersRequestStallResync) {
 
     EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(1)).WillOnce(Return(ARQ::RadioStatus::Ok));
-    ON_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillByDefault(Return(0));
+    ON_CALL(mock, hasRxPacket()).WillByDefault(Return(false));
 
     ARQ::TxLinkStepResult step = link.poll(1000);
     EXPECT_EQ(link.phase(), ARQ::SendPhase::Transmitting);
@@ -1063,7 +1363,7 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     ASSERT_TRUE(link.submit(payload, sizeof(payload)));
     link.poll(1000);
     ARQ::byte ack1[7] = {ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 1, 0, 0, 0};
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, 47, _))
         .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -1077,7 +1377,7 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     EXPECT_EQ(link.sentOk(), 1u);
 
     // Second reading times out (no ACK); sentOk stays 1, but lastDelivered must clear.
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillRepeatedly(Return(0));
+    EXPECT_CALL(mock, hasRxPacket()).WillRepeatedly(Return(false));
     gFakeMillis = 2000;
     ASSERT_TRUE(link.submit(payload, sizeof(payload)));
     link.poll(2000);
@@ -1099,7 +1399,7 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     ASSERT_TRUE(link.submit(payload, sizeof(payload)));
     link.poll(5000);
     ARQ::byte ack3[7] = {ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 3, 0, 0, 0};
-    EXPECT_CALL(mock, readRegField(ARQ::kRegRxBytes, 6, 0)).WillOnce(Return(48));
+    EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
     EXPECT_CALL(mock, readData(_, 47, _))
         .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
             (void)length;
@@ -1111,4 +1411,291 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     EXPECT_TRUE(step.delivered);
     EXPECT_TRUE(link.lastDelivered());
     EXPECT_EQ(link.sentOk(), 2u);
+}
+
+TEST(FakeRadioArq, Preamble64BitsAndContinuousRxInit) {
+    FakeRadio radio;
+    ARQ::ARQ arq(radio, 2);
+
+    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+    EXPECT_TRUE(radio.isInitialized());
+    EXPECT_EQ(radio.preambleBits(), 64u);
+    EXPECT_EQ(radio.iocfg0(), 0x01);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcIdle);
+    EXPECT_EQ(arq.getRadioMarcstate(), FakeRadio::kMarcIdle);
+    EXPECT_EQ(radio.setPreambleLength(40), ARQ::RadioStatus::InvalidParam);
+
+    ASSERT_EQ(arq.startReceiveData(2), ARQ::STATUS_OK);
+    EXPECT_EQ(arq.getState(), ARQ::RadioState::RECEIVING);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+    EXPECT_EQ(arq.getRadioMarcstate(), FakeRadio::kMarcRx);
+    EXPECT_EQ(radio.iocfg0(), 0x01);
+    EXPECT_EQ(radio.localAddress(), 2u);
+}
+
+TEST(FakeRadioArq, TwoNodeRoundTripWithTxLinkController) {
+    FakeRadio controlRadio;
+    FakeRadio baseRadio;
+    controlRadio.connect(&baseRadio);
+    baseRadio.connect(&controlRadio);
+    controlRadio.setIsrEnabled(false);
+    controlRadio.setAirQuality(-61, 28);
+    baseRadio.setAirQuality(-48, 35);
+
+    gFakeMillis = 1000;
+    ARQ::ARQ controlArq(controlRadio, 1, fakeClock);
+    ARQ::ARQ baseArq(baseRadio, 2, fakeClock);
+    ASSERT_EQ(controlArq.initializeCC1101(), ARQ::STATUS_OK);
+    // Initialize baseArq last so ARQ::instance routes GDO0 ISR callbacks to baseArq.
+    ASSERT_EQ(baseArq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(baseArq.startReceiveData(2), ARQ::STATUS_OK);
+    ASSERT_EQ(baseRadio.getMarcstate(), FakeRadio::kMarcRx);
+
+    ARQ::TxLinkController controlLink(controlArq, 2);
+    const uint8_t payload[4] = {0x11, 0x22, 0x33, 0x44};
+    ASSERT_TRUE(controlLink.submit(payload, sizeof(payload)));
+
+    ARQ::TxLinkStepResult step = controlLink.poll(1000);
+    EXPECT_FALSE(step.delivered);
+    EXPECT_FALSE(step.dropped);
+    EXPECT_EQ(controlLink.phase(), ARQ::SendPhase::Transmitting);
+    EXPECT_EQ(controlArq.getState(), ARQ::RadioState::WAITING_ACK);
+    EXPECT_EQ(controlRadio.getMarcstate(), FakeRadio::kMarcRx);
+    EXPECT_EQ(baseRadio.getMarcstate(), FakeRadio::kMarcIdle);
+
+    EXPECT_EQ(baseArq.poll(), ARQ::STATUS_OK);
+    ASSERT_TRUE(baseArq.available());
+    ARQ::Message rxMsg;
+    uint8_t rxBuf[16] = {};
+    ASSERT_EQ(baseArq.readMessage(rxMsg, rxBuf, sizeof(rxBuf)), ARQ::STATUS_OK);
+    EXPECT_EQ(rxMsg.source, 1u);
+    EXPECT_EQ(rxMsg.sequence, 1u);
+    EXPECT_EQ(rxMsg.length, sizeof(payload));
+    EXPECT_EQ(std::memcmp(rxBuf, payload, sizeof(payload)), 0);
+    EXPECT_EQ(baseArq.getLastRSSI(), -61);
+    EXPECT_EQ(baseArq.getLastLQI(), 28);
+    EXPECT_EQ(baseArq.getRxDuplicateCount(), 0u);
+    EXPECT_EQ(baseRadio.getMarcstate(), FakeRadio::kMarcRx);
+    EXPECT_EQ(baseArq.getRadioMarcstate(), FakeRadio::kMarcRx);
+
+    gFakeMillis = 1042;
+    step = controlLink.poll(1042);
+    EXPECT_TRUE(step.delivered);
+    EXPECT_FALSE(step.dropped);
+    EXPECT_EQ(controlLink.phase(), ARQ::SendPhase::Idle);
+    EXPECT_EQ(controlLink.sentOk(), 1u);
+    EXPECT_TRUE(controlLink.lastDelivered());
+    EXPECT_EQ(controlArq.getLastRSSI(), -48);
+    EXPECT_EQ(controlArq.getLastLQI(), 35);
+    EXPECT_EQ(controlArq.getState(), ARQ::RadioState::SLEEPING);
+    EXPECT_EQ(controlRadio.getMarcstate(), FakeRadio::kMarcSleep);
+}
+
+TEST(FakeRadioArq, DuplicateFrameIncrementsRxDuplicateCountAndReAcks) {
+    FakeRadio controlRadio;
+    FakeRadio baseRadio;
+    controlRadio.connect(&baseRadio);
+    baseRadio.connect(&controlRadio);
+    controlRadio.setIsrEnabled(false);
+
+    gFakeMillis = 1000;
+    ARQ::ARQ controlArq(controlRadio, 1, fakeClock);
+    ARQ::ARQ baseArq(baseRadio, 2, fakeClock);
+    ASSERT_EQ(controlArq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(baseArq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(baseArq.startReceiveData(2), ARQ::STATUS_OK);
+
+    // Drop the first ACK from base-station so control-node retries the same sequence.
+    baseRadio.dropNextTx(1);
+
+    ARQ::TxLinkController controlLink(controlArq, 2);
+    const uint8_t payload[4] = {0xAA, 0xBB, 0xCC, 0xDD};
+    ASSERT_TRUE(controlLink.submit(payload, sizeof(payload)));
+    controlLink.poll(1000);
+
+    // Base receives initial frame, delivers it, attempts ACK (dropped), and re-arms RX.
+    EXPECT_EQ(baseArq.poll(), ARQ::STATUS_OK);
+    ASSERT_TRUE(baseArq.available());
+    ARQ::Message rxMsg;
+    uint8_t rxBuf[16] = {};
+    ASSERT_EQ(baseArq.readMessage(rxMsg, rxBuf, sizeof(rxBuf)), ARQ::STATUS_OK);
+    EXPECT_EQ(baseArq.getRxDuplicateCount(), 0u);
+    EXPECT_EQ(baseRadio.getMarcstate(), FakeRadio::kMarcRx);
+
+    // Control times out waiting for ACK and retransmits the same sequence.
+    gFakeMillis = 2200;
+    ARQ::TxLinkStepResult step = controlLink.poll(2200);
+    EXPECT_FALSE(step.delivered);
+    EXPECT_FALSE(step.dropped);
+    EXPECT_EQ(controlArq.getTxRetryCount(), 1u);
+
+    // Base ignores duplicate payload, increments rxDuplicateCount, re-ACKs, and re-arms RX.
+    EXPECT_EQ(baseArq.poll(), ARQ::STATUS_OK);
+    EXPECT_FALSE(baseArq.available());
+    EXPECT_EQ(baseArq.getRxDuplicateCount(), 1u);
+    EXPECT_EQ(baseRadio.getMarcstate(), FakeRadio::kMarcRx);
+
+    // Control receives the re-ACK and sleeps cleanly.
+    gFakeMillis = 2250;
+    step = controlLink.poll(2250);
+    EXPECT_TRUE(step.delivered);
+    EXPECT_EQ(controlLink.sentOk(), 1u);
+    EXPECT_EQ(controlArq.getState(), ARQ::RadioState::SLEEPING);
+    EXPECT_EQ(controlRadio.getMarcstate(), FakeRadio::kMarcSleep);
+}
+
+TEST(FakeRadioArq, RearmsRxAfterCorruptCrcAndRxFifoOverflow) {
+    FakeRadio radio;
+    ARQ::ARQ arq(radio, 2);
+    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(arq.startReceiveData(2), ARQ::STATUS_OK);
+    ASSERT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+
+    // Corrupt-CRC frame leaves RX -> IDLE and still asserts GDO0 (IOCFG0 == 0x01).
+    uint8_t badFrame[47] = {};
+    size_t badLen = 0;
+    fillFrame(badFrame, &badLen, 1, ARQ::DATA_FRAME, 1, 4);
+    radio.injectRxFrame(2, badFrame, sizeof(badFrame), -70, 20, false);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcIdle);
+
+    EXPECT_EQ(arq.poll(), ARQ::STATUS_ERROR);
+    EXPECT_FALSE(arq.available());
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+
+    // Next valid frame succeeds because RX was re-armed.
+    uint8_t goodFrame[47] = {};
+    size_t goodLen = 0;
+    fillFrame(goodFrame, &goodLen, 1, ARQ::DATA_FRAME, 2, 4);
+    radio.injectRxFrame(2, goodFrame, sizeof(goodFrame), -52, 30, true);
+    EXPECT_EQ(arq.poll(), ARQ::STATUS_OK);
+    ASSERT_TRUE(arq.available());
+    ARQ::Message msg;
+    uint8_t buf[16] = {};
+    ASSERT_EQ(arq.readMessage(msg, buf, sizeof(buf)), ARQ::STATUS_OK);
+    EXPECT_EQ(msg.sequence, 2u);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+
+    // RXFIFO_OVERFLOW (0x11) surfaces via hasRxPacket(), flushes in readData(), and re-arms 0x0D.
+    radio.injectRxFifoOverflow();
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRxFifoOverflow);
+    EXPECT_TRUE(radio.hasRxPacket());
+    EXPECT_EQ(arq.poll(), ARQ::STATUS_ERROR);
+    EXPECT_FALSE(arq.available());
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+
+    // Valid frame after overflow recovery is received cleanly.
+    fillFrame(goodFrame, &goodLen, 1, ARQ::DATA_FRAME, 3, 4);
+    radio.injectRxFrame(2, goodFrame, sizeof(goodFrame), -50, 34, true);
+    EXPECT_EQ(arq.poll(), ARQ::STATUS_OK);
+    ASSERT_TRUE(arq.available());
+    ASSERT_EQ(arq.readMessage(msg, buf, sizeof(buf)), ARQ::STATUS_OK);
+    EXPECT_EQ(msg.sequence, 3u);
+}
+
+TEST(FakeRadioArq, EnforcesSleepWakeAndDropsFramesOutsideRx) {
+    FakeRadio radio;
+    uint8_t dummyBuf[47] = {};
+    size_t dummyRead = 0;
+
+    // Uninitialized radio rejects operations and reports no RX packet.
+    EXPECT_EQ(radio.startReceive(1), ARQ::RadioStatus::Error);
+    EXPECT_EQ(radio.transmit(dummyBuf, sizeof(dummyBuf), 2), ARQ::RadioStatus::Error);
+    EXPECT_EQ(radio.transmitWithCca(dummyBuf, sizeof(dummyBuf), 2, 3), ARQ::RadioStatus::Error);
+    EXPECT_EQ(radio.readData(dummyBuf, sizeof(dummyBuf), &dummyRead), ARQ::RadioStatus::Error);
+    EXPECT_FALSE(radio.hasRxPacket());
+
+    ARQ::ARQ arq(radio, 1);
+    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(arq.sleep(), ARQ::STATUS_OK);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcSleep);
+
+    // Sleeping FakeRadio rejects direct operations and drops injected frames.
+    EXPECT_EQ(radio.startReceive(1), ARQ::RadioStatus::Error);
+    EXPECT_EQ(radio.transmit(dummyBuf, sizeof(dummyBuf), 2), ARQ::RadioStatus::Error);
+    EXPECT_EQ(radio.readData(dummyBuf, sizeof(dummyBuf), &dummyRead), ARQ::RadioStatus::Error);
+    EXPECT_FALSE(radio.hasRxPacket());
+
+    uint8_t frame[47] = {};
+    size_t frameLen = 0;
+    fillFrame(frame, &frameLen, 2, ARQ::DATA_FRAME, 10, 4);
+    radio.injectRxFrame(1, frame, sizeof(frame));
+    EXPECT_FALSE(radio.hasRxPacket());
+
+    // startSendData() from SLEEP wakes the radio, transmits, and enters RX for ACK.
+    const uint8_t payload[4] = {1, 2, 3, 4};
+    ASSERT_EQ(arq.startSendData(payload, sizeof(payload), 2), ARQ::STATUS_OK);
+    EXPECT_EQ(radio.txCount(), 1u);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+
+    uint8_t ackFrame[47] = {};
+    size_t ackLen = 0;
+    fillFrame(ackFrame, &ackLen, 2, ARQ::ACK, 1, 0);
+    radio.injectRxFrame(1, ackFrame, sizeof(ackFrame));
+    EXPECT_EQ(arq.poll(1000), ARQ::STATUS_OK);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcIdle);
+
+    // Frames injected while IDLE are silently dropped.
+    radio.injectRxFrame(1, frame, sizeof(frame));
+    EXPECT_FALSE(radio.hasRxPacket());
+
+    // startReceiveData() from SLEEP wakes the radio and arms RX; wrong-address frames are dropped.
+    ASSERT_EQ(arq.sleep(), ARQ::STATUS_OK);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcSleep);
+    ASSERT_EQ(arq.startReceiveData(1), ARQ::STATUS_OK);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+
+    radio.injectRxFrame(99, frame, sizeof(frame));
+    EXPECT_FALSE(radio.hasRxPacket());
+    EXPECT_EQ(arq.poll(), ARQ::STATUS_BUSY);
+
+    // CCA busy leaves FakeRadio in RX (0x0D) and returns ChannelBusy.
+    radio.setCcaBusy(true);
+    EXPECT_EQ(radio.transmitWithCca(frame, sizeof(frame), 2, 3), ARQ::RadioStatus::ChannelBusy);
+    EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
+    radio.setCcaBusy(false);
+
+    radio.injectRxFrame(1, frame, sizeof(frame));
+    EXPECT_EQ(arq.poll(), ARQ::STATUS_OK);
+    ASSERT_TRUE(arq.available());
+    ARQ::Message msg;
+    uint8_t rxBuf[16] = {};
+    ASSERT_EQ(arq.readMessage(msg, rxBuf, sizeof(rxBuf)), ARQ::STATUS_OK);
+    EXPECT_EQ(msg.sequence, 10u);
+}
+
+TEST(FakeRadioArq, EnterRxModeFailureInReceivingDoesNotLeaveStateReceivingWhileIdle) {
+    // Regression test: if startReceive() fails while re-arming RX after an error, invalid
+    // version, or after sending an ACK, ARQ must not stay in RadioState::RECEIVING while
+    // hardware is IDLE (0x01), otherwise base-station's `getState() != RECEIVING` guard never
+    // re-arms the receiver.
+    FakeRadio rxErrorRadio;
+    ARQ::ARQ rxErrorArq(rxErrorRadio, 2);
+    ASSERT_EQ(rxErrorArq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(rxErrorArq.startReceiveData(2), ARQ::STATUS_OK);
+
+    uint8_t badFrame[47] = {};
+    size_t badLen = 0;
+    fillFrame(badFrame, &badLen, 1, ARQ::DATA_FRAME, 1, 4);
+    rxErrorRadio.injectRxFrame(2, badFrame, sizeof(badFrame), -70, 20, false);
+    rxErrorRadio.failNextStartReceive(1);
+
+    EXPECT_EQ(rxErrorArq.poll(), ARQ::STATUS_ERROR);
+    EXPECT_EQ(rxErrorRadio.getMarcstate(), FakeRadio::kMarcIdle);
+    EXPECT_NE(rxErrorArq.getState(), ARQ::RadioState::RECEIVING);
+
+    FakeRadio ackRearmRadio;
+    ARQ::ARQ ackRearmArq(ackRearmRadio, 2);
+    ASSERT_EQ(ackRearmArq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(ackRearmArq.startReceiveData(2), ARQ::STATUS_OK);
+
+    uint8_t goodFrame[47] = {};
+    size_t goodLen = 0;
+    fillFrame(goodFrame, &goodLen, 1, ARQ::DATA_FRAME, 2, 4);
+    ackRearmRadio.injectRxFrame(2, goodFrame, sizeof(goodFrame), -55, 32, true);
+    ackRearmRadio.failNextStartReceive(1);
+
+    (void)ackRearmArq.poll();
+    EXPECT_TRUE(ackRearmArq.available());
+    EXPECT_EQ(ackRearmRadio.getMarcstate(), FakeRadio::kMarcIdle);
+    EXPECT_NE(ackRearmArq.getState(), ARQ::RadioState::RECEIVING);
 }

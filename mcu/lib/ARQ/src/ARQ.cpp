@@ -88,7 +88,7 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     radio.setPacketFormat(PacketFormat::Normal);
     radio.setAddressFilteringMode(AddressFilteringMode::CheckBroadcast0255);
 
-    status = radio.setPreambleLength(192);
+    status = radio.setPreambleLength(64);
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }
@@ -107,12 +107,8 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     }
 
     radio.setCcaMode(CcaMode::RssiAndNotRx);
-    radio.setWakeOnRadio(worEnabled);
 
     radio.setReceiveAction(isrHandler, GdoPin::Gdo0);
-    // GDO_CFG_RX_FIFO_THR_OR_END (0x01): assert on RX FIFO >= 60 B threshold or end of packet
-    // so corrupt-CRC frames still wake the MCU immediately instead of sticking in RX FIFO.
-    radio.writeReg(kRegIocfg0, 0x01);
 
     currentState = RadioState::IDLE;
 
@@ -161,8 +157,6 @@ Status ARQ::enterRxMode() {
     if (status != RadioStatus::Ok) {
         return STATUS_ERROR;
     }
-    // Restore GDO_CFG_RX_FIFO_THR_OR_END (0x01) so corrupt-CRC frames also assert GDO0.
-    radio.writeReg(kRegIocfg0, 0x01);
     return STATUS_OK;
 }
 
@@ -228,8 +222,7 @@ Status ARQ::handleStateTransmitting() {
 }
 
 Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
-    uint8_t const rxBytes = radio.readRegField(kRegRxBytes, 6, 0);
-    if (packetDone || rxBytes >= (this->packetLength + 1)) {
+    if (packetDone || radio.hasRxPacket()) {
         packetDone = false;
         uint8_t buffer[kRxFrameBufferSize];
         size_t bytesRead = 0;
@@ -254,7 +247,11 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
         }
 
         // Not our ACK or packet corrupt; keep listening in RX mode
-        enterRxMode();
+        if (enterRxMode() != STATUS_OK) {
+            radio.idle();
+            currentState = RadioState::IDLE;
+            return STATUS_ERROR;
+        }
     }
 
     // Check if timeout for this attempt expired
@@ -299,8 +296,7 @@ Status ARQ::handleStateSendingAck() {
 }
 
 Status ARQ::handleStateReceiving() {
-    uint8_t const rxBytes = radio.readRegField(kRegRxBytes, 6, 0);
-    if (!packetDone && rxBytes < (this->packetLength + 1)) {
+    if (!packetDone && !radio.hasRxPacket()) {
         return STATUS_BUSY;
     }
 
@@ -310,7 +306,10 @@ Status ARQ::handleStateReceiving() {
 
     auto const status = radio.readData(buffer, this->packetLength, &bytesRead);
     if (status != RadioStatus::Ok || bytesRead < HEADER_SIZE) {
-        enterRxMode();
+        if (enterRxMode() != STATUS_OK) {
+            radio.idle();
+            currentState = RadioState::IDLE;
+        }
         return STATUS_ERROR;
     }
 
@@ -324,20 +323,28 @@ Status ARQ::handleStateReceiving() {
     length_t const len = static_cast<length_t>(buffer[5]) | (static_cast<length_t>(buffer[6]) << 8);
 
     if (ver != PROTOCOL_VERSION) {
-        enterRxMode();
+        if (enterRxMode() != STATUS_OK) {
+            radio.idle();
+            currentState = RadioState::IDLE;
+        }
         return STATUS_ERROR;
     }
 
     if (type == DATA_FRAME) {
         if (len > (this->packetLength - HEADER_SIZE)) {
-            enterRxMode();
+            if (enterRxMode() != STATUS_OK) {
+                radio.idle();
+                currentState = RadioState::IDLE;
+            }
             return STATUS_INVALID_SIZE;
         }
 
         // Check for duplicate packet
         bool const isDuplicate =
             (hasLastReceived && lastReceivedSource == src && lastReceivedSeq == seq);
-        if (!isDuplicate) {
+        if (isDuplicate) {
+            rxDuplicateCount++;
+        } else {
             rxMessage.version = ver;
             rxMessage.source = src;
             rxMessage.type = type;
@@ -355,12 +362,15 @@ Status ARQ::handleStateReceiving() {
         }
 
         // Reply with ACK to the sender
-        sendACK(src, seq);
-        return STATUS_OK;
+        return sendACK(src, seq);
     }
 
     // Other packet types: ignore and keep receiving
-    enterRxMode();
+    if (enterRxMode() != STATUS_OK) {
+        radio.idle();
+        currentState = RadioState::IDLE;
+        return STATUS_ERROR;
+    }
     return STATUS_BUSY;
 }
 
@@ -461,7 +471,11 @@ Status ARQ::sendMessage(Message& message, address_t target) {
 
     if (message.type == ACK || message.type == NACK) {
         packetDone = false;
-        enterRxMode();
+        if (enterRxMode() != STATUS_OK) {
+            radio.idle();
+            currentState = RadioState::IDLE;
+            return STATUS_ERROR;
+        }
         currentState = RadioState::RECEIVING;
         return STATUS_OK;
     }

@@ -32,10 +32,8 @@ class CC1101RadioAdapter : public ARQ::RadioInterface {
     ARQ::RadioStatus setManchester(bool enabled) override;
     ARQ::RadioStatus setFec(bool enabled) override;
     void setCcaMode(ARQ::CcaMode mode) override;
-    void setWakeOnRadio(bool enabled) override;
     void setReceiveAction(void (*handler)(void), ARQ::GdoPin pin) override;
-    void writeReg(uint8_t address, uint8_t data) override;
-    uint8_t readRegField(uint8_t address, uint8_t highBit, uint8_t lowBit) override;
+    bool hasRxPacket() override;
     ARQ::RadioStatus readData(uint8_t* data, size_t length, size_t* read) override;
     ARQ::RadioStatus startReceive(uint8_t address) override;
     ARQ::RadioStatus transmit(uint8_t* data, size_t length, uint8_t address) override;
@@ -48,6 +46,7 @@ class CC1101RadioAdapter : public ARQ::RadioInterface {
     uint8_t getLqi() override;
     bool isChannelClear() override;
     bool isCarrierDetected() override;
+    uint8_t getMarcstate() override;
 
   private:
     static ARQ::RadioStatus fromRadioStatus(CC1101::Status status);

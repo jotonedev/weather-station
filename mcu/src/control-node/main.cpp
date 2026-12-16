@@ -193,7 +193,7 @@ void loop() {
     pollCalibrationTelemetry(nowMs, telemetryRefs);
 #else
     if (txLink.hasPending()) {
-        // Prevent automatic light sleep during synchronous radio.transmit() GDO0 wait.
+        // Prevent automatic light sleep during synchronous radio.transmit() MARCSTATE poll.
         setLightSleepInhibited(true);
     }
     ARQ::TxLinkStepResult txResult = txLink.poll(nowMs);

@@ -17,18 +17,6 @@
 
 using namespace CC1101;  // NOLINT(build/namespaces)
 
-#ifdef ESP32
-static TaskHandle_t s_txNotifyTask = nullptr;
-
-static void IRAM_ATTR onTxGdo0FallingIsr() {
-  if (s_txNotifyTask != nullptr) {
-    BaseType_t higherPriorityWoken = pdFALSE;
-    vTaskNotifyGiveFromISR(s_txNotifyTask, &higherPriorityWoken);
-    portYIELD_FROM_ISR(higherPriorityWoken);
-  }
-}
-#endif
-
 Status Radio::begin(Modulation mod, double freq, double drate) {
   Status status;
 
@@ -576,29 +564,11 @@ Status Radio::transmit(uint8_t *data, size_t length, uint8_t addr) {
   writeRegBurst(CC1101_REG_FIFO, data, firstChunk);
   size_t dataWritten = firstChunk;
 
-#ifdef ESP32
-  const bool useTxIsr = isGdoPinConfigured(GDO0);
-  if (useTxIsr) {
-    detachInterrupt(digitalPinToInterrupt(gd0));
-    setGdoConfig(GDO0, GDO_CFG_SYNC_WORD);
-    s_txNotifyTask = xTaskGetCurrentTaskHandle();
-    (void)ulTaskNotifyTake(pdTRUE, 0);
-    attachInterrupt(digitalPinToInterrupt(gd0), onTxGdo0FallingIsr, FALLING);
-  }
-#endif
-
   setState(STATE_TX);
 
   while (dataWritten < length) {
     uint8_t spaceInFifo = waitForSpaceInFifo(1);
     if (spaceInFifo == 0) {
-#ifdef ESP32
-      if (useTxIsr) {
-        detachInterrupt(digitalPinToInterrupt(gd0));
-        s_txNotifyTask = nullptr;
-        restoreReceiveAction();
-      }
-#endif
       return abortTransmit();
     }
 
@@ -612,36 +582,16 @@ Status Radio::transmit(uint8_t *data, size_t length, uint8_t addr) {
     return to IDLE on its own (MCSM1.TXOFF_MODE = IDLE).
   */
   unsigned long start = millis();  // NOLINT(runtime/int)
-#ifdef ESP32
-  if (useTxIsr) {
-    while (getState() != STATE_IDLE) {
-      if (txFifoUnderflowed() || millis() - start > CC1101_XMIT_TIMEOUT_MS) {
-        detachInterrupt(digitalPinToInterrupt(gd0));
-        s_txNotifyTask = nullptr;
-        restoreReceiveAction();
-        return abortTransmit();
-      }
-      const unsigned long elapsed = millis() - start;
-      const unsigned long remainingMs =
-          (elapsed < CC1101_XMIT_TIMEOUT_MS) ? (CC1101_XMIT_TIMEOUT_MS - elapsed) : 1UL;
-      const uint32_t waitMs = min(remainingMs, 500UL);
-      (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(waitMs));
+  while (getMarcstate() != CC1101_MARCSTATE_IDLE) {
+    if (txFifoUnderflowed() || millis() - start > CC1101_XMIT_TIMEOUT_MS) {
+      return abortTransmit();
     }
-    detachInterrupt(digitalPinToInterrupt(gd0));
-    s_txNotifyTask = nullptr;
-    restoreReceiveAction();
-  } else {
+#ifdef ESP32
+    vTaskDelay(pdMS_TO_TICKS(5));
+#else
+    delay(5);
 #endif
-    while (getState() != STATE_IDLE) {
-      if (txFifoUnderflowed() || millis() - start > CC1101_XMIT_TIMEOUT_MS) {
-        return abortTransmit();
-      }
-      delayMicroseconds(50);
-      yield();
-    }
-#ifdef ESP32
   }
-#endif
 
   return STATUS_OK;
 }
@@ -649,56 +599,6 @@ Status Radio::transmit(uint8_t *data, size_t length, uint8_t addr) {
 Status Radio::setCcaMode(CcaMode mode) {
   writeRegField(CC1101_REG_MCSM1, (uint8_t)mode, 5, 4);
   return STATUS_OK;
-}
-
-void Radio::setWakeOnRadio(bool enabled) {
-  worEnabled = enabled;
-  if (enabled) {
-    /*
-      EVENT0 = 2427 (0x097B): with WOR_RES = 0 and f_RC = 34.667 kHz (26 MHz / 750),
-      t_Event0 = 2427 / 34667 Hz = 70.01 ms. This leaves ~26 ms overlap against the
-      96 ms (24-byte) preamble at 2 kBaud to absorb Event1, FS cal, RSSI, and PQT.
-    */
-    constexpr uint16_t kWorEvent0 = 2427;
-    /*
-      WORCTRL = 0x78:
-      - bit 7 (RC_PD = 0): keep the 34.667 kHz RC oscillator powered for WOR.
-      - bits 6:4 (EVENT1 = 7): 48 RC cycles (1.385 ms) from Event0 to RX start
-        for crystal startup and regulator settling (per SWRZ020E errata margin).
-      - bit 3 (RC_CAL = 1): recalibrate RC osc against XTAL on Event0 to avoid
-        the SWRZ020E WOR lockup and bound temperature/voltage drift.
-      - bits 1:0 (WOR_RES = 0): 1x RC period resolution (28.85 us/tick).
-    */
-    constexpr uint8_t kWorCtrlEnabled = 0x78;
-    /*
-      MCSM2 = 0x18:
-      - bit 4 (RX_TIME_RSSI = 1): exit RX early if RSSI is below carrier-sense.
-      - bit 3 (RX_TIME_QUAL = 1): stay in RX if sync word OR PQT_REACHED is true.
-      - bits 2:0 (RX_TIME = 0): 8.75 ms RX timeout window (at 2 kBaud / 26 MHz)
-        before returning to SLEEP when no valid preamble is detected.
-    */
-    constexpr uint8_t kMcsm2Wor = 0x18;
-    /* PKTCTRL1.PQT (bits 7:5) = 2: require 4 * 2 = 8 valid preamble bits before sync search. */
-    constexpr uint8_t kPqtThreshold = 2;
-
-    writeReg(CC1101_REG_WOREVT1, static_cast<uint8_t>(kWorEvent0 >> 8));
-    writeReg(CC1101_REG_WOREVT0, static_cast<uint8_t>(kWorEvent0 & 0xFF));
-    writeReg(CC1101_REG_WORCTRL, kWorCtrlEnabled);
-    writeReg(CC1101_REG_MCSM2, kMcsm2Wor);
-    writeRegField(CC1101_REG_PKTCTRL1, kPqtThreshold, 7, 5);
-  } else {
-    /* Restore CC1101 datasheet reset defaults for continuous-RX operation: */
-    /* MCSM2 = 0x07: RX_TIME = 7 (stay in RX until end of packet, no RSSI/PQT timeout). */
-    constexpr uint8_t kMcsm2Default = 0x07;
-    /* WORCTRL = 0xFB: RC_PD = 1 (power down RC osc), EVENT1 = 7, RC_CAL = 1, WOR_RES = 3. */
-    constexpr uint8_t kWorCtrlDefault = 0xFB;
-    /* PKTCTRL1.PQT = 0: disable preamble-quality gating. */
-    constexpr uint8_t kPqtDisabled = 0;
-
-    writeReg(CC1101_REG_MCSM2, kMcsm2Default);
-    writeReg(CC1101_REG_WORCTRL, kWorCtrlDefault);
-    writeRegField(CC1101_REG_PKTCTRL1, kPqtDisabled, 7, 5);
-  }
 }
 
 bool Radio::isChannelClear() {
@@ -850,11 +750,6 @@ Status Radio::startReceive(uint8_t addr) {
     setGdoConfig(receiveActionPin, GDO_CFG_RX_FIFO_THR_OR_END);
   }
 
-  if (worEnabled) {
-    sendCmd(CC1101_CMD_WOR);
-    return STATUS_OK;
-  }
-
   setState(STATE_RX);
   return (currentState == STATE_RX) ? STATUS_OK : STATUS_TIMEOUT;
 }
@@ -864,7 +759,6 @@ Status Radio::setReceiveAction(void (*func)(void), GdoPin pin) {
     return STATUS_INVALID_PARAM;
   }
   receiveActionPin = pin;
-  receiveActionFunc = func;
   setGdoConfig(pin, GDO_CFG_RX_FIFO_THR_OR_END);
   attachInterrupt(digitalPinToInterrupt(gdoToMcuPin(pin)), func, RISING);
   return STATUS_OK;
@@ -874,24 +768,22 @@ void Radio::clearReceiveAction() {
   if (!isGdoPinConfigured(receiveActionPin)) {
     return;
   }
-  receiveActionFunc = nullptr;
   detachInterrupt(digitalPinToInterrupt(gdoToMcuPin(receiveActionPin)));
 }
 
-void Radio::restoreReceiveAction() {
-  if (receiveActionFunc != nullptr && isGdoPinConfigured(receiveActionPin)) {
-    setGdoConfig(receiveActionPin, GDO_CFG_RX_FIFO_THR_OR_END);
-    attachInterrupt(digitalPinToInterrupt(gdoToMcuPin(receiveActionPin)),
-                    receiveActionFunc, RISING);
+bool Radio::hasRxPacket() {
+  if (rxFifoOverflowed()) {
+    return true;
   }
+  uint8_t minBytes = 1;
+  if (pktLenMode == PKT_LEN_MODE_FIXED && pktLen > 0) {
+    uint16_t fullFrame = static_cast<uint16_t>(pktLen) + 2;
+    minBytes = (fullFrame <= CC1101_FIFO_SIZE)
+                   ? static_cast<uint8_t>(fullFrame)
+                   : static_cast<uint8_t>(CC1101_FIFO_SIZE - 4);
+  }
+  return readFifoByteCount(CC1101_REG_RXBYTES) >= minBytes;
 }
-
-// bool Radio::available() {
-//   if (rxFifoOverflowed()) {
-//     return true;
-//   }
-//   return getState() != STATE_RX && readFifoByteCount(CC1101_REG_RXBYTES) > 0;
-// }
 
 Status Radio::receive(uint8_t *data, size_t length, size_t *read, uint8_t addr) {
   Status status = startReceive(addr);
@@ -1067,6 +959,19 @@ uint8_t Radio::waitForSpaceInFifo(uint8_t minSpace) {
 State Radio::getState() {
   sendCmd(CC1101_CMD_NOP);
   return currentState;
+}
+
+uint8_t Radio::getMarcstate() {
+  uint8_t a = readReg(CC1101_REG_MARCSTATE) & 0x1F;
+  uint8_t b;
+  for (uint8_t i = 0; i < CC1101_FIFO_BYTES_MAX_READS; i++) {
+    b = a;
+    a = readReg(CC1101_REG_MARCSTATE) & 0x1F;
+    if (a == b) {
+      break;
+    }
+  }
+  return a;
 }
 
 void Radio::wakeUp() {
