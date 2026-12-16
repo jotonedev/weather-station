@@ -7,7 +7,7 @@ global:
   imagePullSecrets: []
   initImage:
     repository: busybox
-    tag: "1.37"
+    tag: "1.38"
     pullPolicy: IfNotPresent
 
 database:
