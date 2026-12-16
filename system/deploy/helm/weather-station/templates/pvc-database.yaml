@@ -1,0 +1,3 @@
+{{- if and .Values.database.enabled .Values.database.persistence.enabled (not .Values.database.persistence.existingClaim) }}
+{{- include "weather-station.pvc" (dict "root" . "component" "database" "nameSuffix" "database-data" "persistence" .Values.database.persistence "defaultSize" "10Gi") }}
+{{- end }}

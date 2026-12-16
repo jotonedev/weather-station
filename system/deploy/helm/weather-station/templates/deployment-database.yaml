@@ -1,0 +1,78 @@
+{{- if .Values.database.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "weather-station.fullname" . }}-database
+  labels:
+    {{- include "weather-station.componentLabels" (dict "root" . "component" "database") | nindent 4 }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: {{ .Values.global.revisionHistoryLimit | default 3 }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "weather-station.componentSelectorLabels" (dict "root" . "component" "database") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "weather-station.componentSelectorLabels" (dict "root" . "component" "database") | nindent 8 }}
+    spec:
+      securityContext:
+        fsGroup: 65534
+      initContainers:
+        {{- include "weather-station.initPermissions" (dict "root" . "uid" 65534 "gid" 65534 "volumeName" "data" "mountPath" "/data") | nindent 8 }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: database
+          image: "{{ .Values.database.image.repository }}:{{ .Values.database.image.tag }}"
+          imagePullPolicy: {{ .Values.database.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.database.httpPort }}
+              protocol: TCP
+            - name: grpc
+              containerPort: {{ .Values.database.grpcPort }}
+              protocol: TCP
+          env:
+            - name: DUCKDB_PATH
+              value: "/data/weather.duckdb"
+            - name: DUCKDB_MAX_MEMORY
+              value: {{ .Values.database.duckdb.maxMemory | default "128MB" | quote }}
+            - name: DUCKDB_THREADS
+              value: {{ .Values.database.duckdb.threads | default 2 | quote }}
+            - name: HTTP_ADDRESS
+              value: "0.0.0.0:{{ .Values.database.httpPort }}"
+            - name: GRPC_ADDRESS
+              value: "0.0.0.0:{{ .Values.database.grpcPort }}"
+          livenessProbe:
+            grpc:
+              port: {{ .Values.database.grpcPort }}
+              service: ""
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            grpc:
+              port: {{ .Values.database.grpcPort }}
+              service: "ready"
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.database.resources | nindent 12 }}
+          securityContext:
+            {{- include "weather-station.securityContext" (dict "uid" 65534 "gid" 65534) | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          {{- if .Values.database.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-database-data" (include "weather-station.fullname" .)) .Values.database.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+{{- end }}

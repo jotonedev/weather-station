@@ -1,0 +1,3 @@
+{{- if and .Values.inferenceServer.enabled .Values.inferenceServer.modelCache.enabled (not .Values.inferenceServer.modelCache.existingClaim) }}
+{{- include "weather-station.pvc" (dict "root" . "component" "inference-server" "nameSuffix" "model-cache" "persistence" .Values.inferenceServer.modelCache "defaultSize" "10Gi") }}
+{{- end }}

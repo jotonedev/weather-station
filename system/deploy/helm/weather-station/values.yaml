@@ -1,0 +1,144 @@
+# Minimal example values for deploying weather-station on Kubernetes.
+# Replace placeholder image repositories, credentials, and ingress hosts before deploying.
+
+global:
+  storageClass: ""
+  revisionHistoryLimit: 3
+  imagePullSecrets: []
+  initImage:
+    repository: busybox
+    tag: "1.37"
+    pullPolicy: IfNotPresent
+
+database:
+  enabled: true
+  image:
+    repository: registry.example.com/database
+    tag: latest
+    pullPolicy: IfNotPresent
+  httpPort: 8080
+  grpcPort: 8090
+  duckdb:
+    maxMemory: "128MB"
+    threads: 2
+  persistence:
+    enabled: true
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    existingClaim: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 1000m
+      memory: 256Mi
+
+dataIngest:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: registry.example.com/data-ingest
+    tag: latest
+    pullPolicy: IfNotPresent
+  httpPort: 8080
+  grpcPort: 8090
+  auth:
+    username: "node"
+    password: "changeme"
+    # Optional existing Secret overriding inline credentials:
+    # existingSecret:
+    #   name: "weather-station-auth"
+    #   usernameKey: "data-ingest-username"
+    #   passwordKey: "data-ingest-password"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+frontend:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: registry.example.com/frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+  httpPort: 8080
+  grpcPort: 8090
+  defaultNodeId: ""
+  auth:
+    username: "admin"
+    password: "changeme"
+    # Optional existing Secret overriding inline credentials:
+    # existingSecret:
+    #   name: "weather-station-auth"
+    #   usernameKey: "frontend-username"
+    #   passwordKey: "frontend-password"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+inferenceServer:
+  enabled: true
+  image:
+    repository: registry.example.com/inference-server
+    tag: latest
+    pullPolicy: IfNotPresent
+  grpcPort: 50051
+  modelBackend: "timestral"
+  modelName: "mistralai/Timestral-209M"
+  idleTimeoutSeconds: 3600.0
+  maxWorkers: 4
+  maxHorizonHours: 360
+  modelCache:
+    enabled: true
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    existingClaim: ""
+    mountPath: /home/appuser/.cache/huggingface
+  resources:
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+  securityContext:
+    fsGroup: 10001
+    runAsUser: 10001
+    runAsGroup: 10001
+
+inferenceJob:
+  enabled: true
+  schedule: "0 * * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  concurrencyPolicy: Forbid
+  image:
+    repository: registry.example.com/inference-job
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - "weather.example.com"
+  tls: []

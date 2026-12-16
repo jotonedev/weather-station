@@ -1,63 +1,70 @@
-# Minimal Docker Compose deployment for the weather-station microservices.
+# Example Docker Compose deployment for the weather-station microservices.
+# Copy .env.example to .env and adjust values before running in production.
 
 name: weather-station
 
 services:
   database:
-    image: ${REGISTRY:-registry.example.com}/database:latest
+    image: ${REGISTRY:-registry.example.com}/database:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     environment:
       DUCKDB_PATH: "/data/weather.duckdb"
-      DUCKDB_MAX_MEMORY: "128MB"
-      DUCKDB_THREADS: "2"
+      DUCKDB_MAX_MEMORY: "${DUCKDB_MAX_MEMORY:-128MB}"
+      DUCKDB_THREADS: "${DUCKDB_THREADS:-2}"
     volumes:
       - db-data:/data
     expose:
+      - "8080"
       - "8090"
 
   data-ingest:
-    image: ${REGISTRY:-registry.example.com}/data-ingest:latest
+    image: ${REGISTRY:-registry.example.com}/data-ingest:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     environment:
       DATABASE_ADDRESS: "database:8090"
-      HTTP_AUTH_USERNAME: "${HTTP_AUTH_USERNAME:-admin}"
-      HTTP_AUTH_PASSWORD: "${HTTP_AUTH_PASSWORD:-changeme}"
+      HTTP_AUTH_USERNAME: "${INGEST_AUTH_USERNAME:-node}"
+      HTTP_AUTH_PASSWORD: "${INGEST_AUTH_PASSWORD:-changeme}"
     ports:
-      - "8081:8080"
+      - "${INGEST_PORT:-8081}:8080"
     depends_on:
       database:
         condition: service_healthy
 
   frontend:
-    image: ${REGISTRY:-registry.example.com}/frontend:latest
+    image: ${REGISTRY:-registry.example.com}/frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     environment:
       DATABASE_ADDRESS: "database:8090"
-      HTTP_AUTH_USERNAME: "${HTTP_AUTH_USERNAME:-admin}"
-      HTTP_AUTH_PASSWORD: "${HTTP_AUTH_PASSWORD:-changeme}"
+      DEFAULT_NODE_ID: "${DEFAULT_NODE_ID:-}"
+      HTTP_AUTH_USERNAME: "${FRONTEND_AUTH_USERNAME:-admin}"
+      HTTP_AUTH_PASSWORD: "${FRONTEND_AUTH_PASSWORD:-changeme}"
     ports:
-      - "8080:8080"
+      - "${FRONTEND_PORT:-8080}:8080"
     depends_on:
       database:
         condition: service_healthy
 
   inference-server:
-    image: ${REGISTRY:-registry.example.com}/inference-server:latest
+    image: ${REGISTRY:-registry.example.com}/inference-server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     environment:
       INFERENCE_PORT: "50051"
       INFERENCE_HOST: "0.0.0.0"
-      INFERENCE_MODEL_BACKEND: "timestral"
-      INFERENCE_MODEL_NAME: "mistralai/Timestral-209M"
-      INFERENCE_IDLE_TIMEOUT_SECONDS: "3600.0"
-      INFERENCE_MAX_WORKERS: "4"
-      INFERENCE_MAX_HORIZON_HOURS: "360"
+      INFERENCE_MODEL_BACKEND: "${INFERENCE_MODEL_BACKEND:-timestral}"
+      INFERENCE_MODEL_NAME: "${INFERENCE_MODEL_NAME:-mistralai/Timestral-209M}"
+      INFERENCE_IDLE_TIMEOUT_SECONDS: "${INFERENCE_IDLE_TIMEOUT_SECONDS:-3600.0}"
+      INFERENCE_MAX_WORKERS: "${INFERENCE_MAX_WORKERS:-4}"
+      INFERENCE_MAX_HORIZON_HOURS: "${INFERENCE_MAX_HORIZON_HOURS:-360}"
     volumes:
       # Persist downloaded HuggingFace weights across restarts.
       - hf-cache:/home/appuser/.cache/huggingface
     expose:
       - "50051"
 
-  # One-shot forecast job. Not started by plain "compose up" (profile).
-  # Run it on demand, see the README for a host-cron example.
+  # One-shot forecast job. Not started by plain "docker compose up" (profile).
+  # Invoke via ./run-inference.sh (manually or from cron).
   inference-job:
-    image: ${REGISTRY:-registry.example.com}/inference-job:latest
+    image: ${REGISTRY:-registry.example.com}/inference-job:${IMAGE_TAG:-latest}
     profiles: ["job"]
     restart: "no"
     environment:
@@ -67,6 +74,22 @@ services:
       database:
         condition: service_healthy
       inference-server:
+        condition: service_healthy
+
+  # Optional synthetic telemetry generator for local testing without hardware.
+  # Start with: docker compose --profile demo up -d
+  test-generator:
+    image: ${REGISTRY:-registry.example.com}/test-generator:${IMAGE_TAG:-latest}
+    profiles: ["demo"]
+    restart: unless-stopped
+    environment:
+      INGEST_URL: "http://data-ingest:8080/readings"
+      GENERATOR_INTERVAL: "${GENERATOR_INTERVAL:-10s}"
+      GENERATOR_NODE_IDS: "${GENERATOR_NODE_IDS:-station-alpha}"
+      HTTP_AUTH_USERNAME: "${INGEST_AUTH_USERNAME:-node}"
+      HTTP_AUTH_PASSWORD: "${INGEST_AUTH_PASSWORD:-changeme}"
+    depends_on:
+      data-ingest:
         condition: service_healthy
 
 volumes:

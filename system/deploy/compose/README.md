@@ -1,38 +1,72 @@
-# Weather Station: Docker Compose
+# Weather Station Docker Compose
 
-Local deployment of the weather-station microservices using compiled container images.
+Example deployment of the weather-station microservices using Docker Compose and a host cron script.
 
-## Usage
+## Prerequisites
+
+1. Copy `.env.example` to `.env` and replace the placeholder credentials and registry.
 
 ```bash
-# start services (frontend, data-ingest, database, inference-server)
+cp .env.example .env
+```
+
+2. Either pull prebuilt images by setting `REGISTRY` in `.env`, or build the images locally from `system/`.
+
+```bash
+cd ../..
+docker build -f go/common/cmd/healthprobe/Dockerfile -t weather-station/healthprobe:latest .
+docker build -f go/database/Dockerfile -t weather-station/database:latest .
+docker build -f go/data-ingest/Dockerfile -t weather-station/data-ingest:latest .
+docker build -f go/frontend/Dockerfile -t weather-station/frontend:latest .
+docker build -f go/inference-job/Dockerfile -t weather-station/inference-job:latest .
+docker build -f go/test-generator/Dockerfile -t weather-station/test-generator:latest .
+docker build -f python/inference-server/Dockerfile -t weather-station/inference-server:latest .
+```
+
+When using locally built images, set `REGISTRY=weather-station` in `.env`.
+
+## Running the Stack
+
+```bash
+# Start core services (database, data-ingest, frontend, inference-server)
 docker compose up -d
 
-# or point to your own container registry:
-# REGISTRY=myregistry.example.com/user docker compose up -d
+# Optionally include the synthetic test-generator for local testing
+docker compose --profile demo up -d
 
-# web dashboard (http://localhost:8080)
+# Open the web dashboard
+# http://localhost:8080 (node management at http://localhost:8080/nodes)
 
-# submit a reading (fields follow the data-ingest OpenAPI spec)
-curl -X POST http://localhost:8081/reading -H 'Content-Type: application/json' \
+# Submit a test reading using your configured ingest credentials
+curl -X POST http://localhost:8081/reading \
+  -u node:changeme \
+  -H 'Content-Type: application/json' \
   -d '{"node_id":"station-alpha","timestamp":"2026-10-20T12:00:00Z","temperature":18.5,"humidity":61.0}'
 
-# stop services
+# Stop services
 docker compose down
-# wipe stored data too
+
+# Stop services and delete persistent volumes (database and model cache)
 docker compose down -v
 ```
 
-## Forecasts
+## Scheduled Forecasts with Cron
 
-Run the forecast job on demand. It pulls history from `database`, calls `inference-server`, and writes predictions back:
+`inference-job` is a one-shot container under the `job` profile that fetches historical readings from `database`, requests 24-hour and 10-day forecasts from `inference-server`, and stores the predictions back in `database`.
+
+Run it once on demand with the wrapper script:
 
 ```bash
-docker compose --profile job run --rm inference-job
+chmod +x run-inference.sh
+./run-inference.sh
 ```
 
-To schedule it like the cluster CronJob (hourly), add a host cron entry:
+The script checks that `database` and `inference-server` are running, prevents overlapping runs with `flock`, and invokes `docker compose --profile job run --rm inference-job`.
 
+To run forecasts hourly via `crontab -e`:
+
+```cron
+0 * * * * /path/to/weather-station/system/deploy/compose/run-inference.sh >> /var/log/weather-station-inference.log 2>&1
 ```
-0 * * * * cd /path/to/weather-station/system/deploy/compose && docker compose --profile job run --rm inference-job
-```
+
+Ensure the cron user has permission to talk to the Docker daemon (for example, membership in the `docker` group or running under a user systemd/rootless Docker session).

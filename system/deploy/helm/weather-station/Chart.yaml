@@ -1,0 +1,12 @@
+apiVersion: v2
+name: weather-station
+description: Minimal example Helm chart for deploying the weather-station microservices on Kubernetes
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - weather-station
+  - microservices
+  - grpc
+  - duckdb
+  - forecasting

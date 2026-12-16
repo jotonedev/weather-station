@@ -1,0 +1,34 @@
+Weather Station deployed to namespace {{ .Release.Namespace }}.
+
+Services:
+{{- if .Values.frontend.enabled }}
+  - Frontend:    {{ include "weather-station.fullname" . }}-frontend:{{ .Values.frontend.httpPort }}
+{{- end }}
+{{- if .Values.dataIngest.enabled }}
+  - Data Ingest: {{ include "weather-station.fullname" . }}-data-ingest:{{ .Values.dataIngest.httpPort }}
+{{- end }}
+{{- if .Values.database.enabled }}
+  - Database:    {{ include "weather-station.fullname" . }}-database:{{ .Values.database.grpcPort }}
+{{- end }}
+{{- if .Values.inferenceServer.enabled }}
+  - Inference:   {{ include "weather-station.fullname" . }}-inference-server:{{ .Values.inferenceServer.grpcPort }}
+{{- end }}
+{{- if .Values.inferenceJob.enabled }}
+  - Forecast CronJob: {{ include "weather-station.fullname" . }}-inference-job ({{ .Values.inferenceJob.schedule }})
+{{- end }}
+
+{{- if .Values.frontend.enabled }}
+
+Port-forward the dashboard locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "weather-station.fullname" . }}-frontend 8080:{{ .Values.frontend.httpPort }}
+{{- end }}
+{{- if .Values.dataIngest.enabled }}
+
+Port-forward the ingest HTTP API and Prometheus /metrics endpoint:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "weather-station.fullname" . }}-data-ingest 8081:{{ .Values.dataIngest.httpPort }}
+{{- end }}
+{{- if .Values.inferenceJob.enabled }}
+
+Trigger a forecast run manually:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "weather-station.fullname" . }}-inference-job manual-forecast
+{{- end }}
