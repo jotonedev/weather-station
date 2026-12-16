@@ -1,9 +1,11 @@
 #include "counters_nvs.h"
 
+#include <Arduino.h>
 #include <Preferences.h>
 
 #include <Sync.h>
 
+#include "boot_watchdog.h"
 #include "config.h"
 
 namespace {
@@ -17,6 +19,10 @@ CountersNvs::CountersNvs()
 
 void CountersNvs::init() {
     mutex_ = xSemaphoreCreateMutex();
+    if (mutex_ == nullptr) {
+        Serial.println("[ERROR] Failed to create NVS counters mutex");
+        nodeWatchdog().storeLastError("nvs_mutex");
+    }
 }
 
 void CountersNvs::load() {

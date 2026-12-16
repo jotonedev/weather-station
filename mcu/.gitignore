@@ -100,7 +100,7 @@ dkms.conf
 # ESP-IDF / PlatformIO generated configs
 sdkconfig
 sdkconfig.*
-!sdkconfig.defaults
+!sdkconfig.defaults.*
 managed_components/
 
 # End of https://mrkandreev.name/snippets/gitignore-generator/#C,C++,PlatformIO

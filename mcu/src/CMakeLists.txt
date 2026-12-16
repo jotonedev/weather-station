@@ -1,8 +1,12 @@
 # Check which PlatformIO environment is currently building
-if(NOT DEFINED ENV{PIOENV})
-    set(CURRENT_ENV "control-node") # Fallback value if built outside PlatformIO
+if(DEFINED PIOENV)
+    set(CURRENT_ENV "${PIOENV}")
+elseif(DEFINED ENV{PIOENV})
+    set(CURRENT_ENV "$ENV{PIOENV}")
+elseif(DEFINED SDKCONFIG AND SDKCONFIG MATCHES "sdkconfig\\.([^/\\\\]+)$")
+    set(CURRENT_ENV "${CMAKE_MATCH_1}")
 else()
-    set(CURRENT_ENV $ENV{PIOENV})
+    set(CURRENT_ENV "control-node") # Fallback value if built outside PlatformIO
 endif()
 
 # Apply source file filtering based on the active environment

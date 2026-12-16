@@ -118,7 +118,7 @@ void delayWithHeartbeat(std::atomic<uint32_t>& heartbeatMs, uint32_t totalDelayM
     uint32_t remaining = totalDelayMs;
     while (remaining > 0) {
         heartbeatMs.store(millis(), std::memory_order_release);
-        uint32_t step = (remaining > 2000uL) ? 2000uL : remaining;
+        uint32_t step = (remaining > 5000uL) ? 5000uL : remaining;
         vTaskDelay(pdMS_TO_TICKS(step));
         remaining -= step;
     }

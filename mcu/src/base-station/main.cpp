@@ -1,6 +1,6 @@
 #include <Arduino.h>
-#include <WiFi.h>
 #include <atomic>
+#include <driver/gpio.h>
 #include <esp_task_wdt.h>
 #include <freertos/task.h>
 #include <time.h>
@@ -17,6 +17,7 @@
 #include "config.h"
 #include "counters_nvs.h"
 #include "outbox_sender.h"
+#include "power_management.h"
 #include "rtc_outbox.h"
 #include "wifi_ntp_http.h"
 
@@ -42,8 +43,10 @@ static sequencegap::Tracker controlSeqTracker;
 // True once NTP has set the clock. Written by the NTP sync task, read by the
 // loop when stamping received readings.
 static std::atomic<bool> clockSynced{false};
+static bool prevGdo0High = false;
 
 void IRAM_ATTR onRadioPacketIsr() {
+    gpio_intr_disable(static_cast<gpio_num_t>(RADIO_GDO0_PIN));
     if (radioRxTaskHandle != nullptr) {
         BaseType_t higherPriorityWoken = pdFALSE;
         vTaskNotifyGiveFromISR(radioRxTaskHandle, &higherPriorityWoken);
@@ -92,20 +95,29 @@ void handleMessage(const ARQ::Message& message, const uint8_t* frame) {
     nodeWatchdog().markHealthyBoot();
 }
 
-void reinitRadio() {
+void initRadioAndListen(bool isReinit) {
+    LightSleepGuard sleepGuard;
     radioRxTaskHandle = xTaskGetCurrentTaskHandle();
     arq.setPacketInterruptCallback(onRadioPacketIsr);
 
-    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
-    countersNvs.incrementRadioResyncs();
+    const ARQ::Status radioStatus =
+        arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
+    if (isReinit) {
+        countersNvs.incrementRadioResyncs();
+    }
     if (radioStatus != ARQ::STATUS_OK) {
-        Serial.printf("[ERROR] Radio re-init failed, status %d\n", radioStatus);
-        nodeWatchdog().storeLastError("radio_reinit");
+        Serial.printf("[ERROR] Radio %s failed, status %d\n",
+                      isReinit ? "re-init" : "initialization", radioStatus);
+        nodeWatchdog().storeLastError(isReinit ? "radio_reinit" : "radio_init");
     } else if (arq.startReceiveData(weather::kBaseStationAddr) != ARQ::STATUS_OK) {
-        Serial.println("[ERROR] Failed to restart receiving");
+        Serial.println(isReinit ? "[ERROR] Failed to restart receiving"
+                                : "[ERROR] Failed to start receiving");
         nodeWatchdog().storeLastError("radio_rx");
-    } else {
+    } else if (isReinit) {
         Serial.println("[OK] Radio re-initialized and listening");
+    } else {
+        Serial.println("[OK] Radio initialized");
+        Serial.println("[OK] Listening mode active");
     }
     lastRadioRxMs = millis();
 }
@@ -122,6 +134,7 @@ void setup() {
 
     nodeWatchdog().setupWatchdog();
     nodeWatchdog().loadBootCounter();
+    setupPowerManagement();
 
     if (!sanitizeNodeId(NODE_ID, nodeId, sizeof(nodeId))) {
         snprintf(nodeId, sizeof(nodeId), "station");
@@ -131,27 +144,12 @@ void setup() {
     countersNvs.init();
     countersNvs.load();
 
-    uint32_t nowMs = millis();
-    lastRadioRxMs = nowMs;
+    const uint32_t nowMs = millis();
     lastSenderHeartbeatMs.store(nowMs, std::memory_order_release);
     lastNtpHeartbeatMs.store(nowMs, std::memory_order_release);
 
-    radioRxTaskHandle = xTaskGetCurrentTaskHandle();
-    arq.setPacketInterruptCallback(onRadioPacketIsr);
-
-    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
-    if (radioStatus != ARQ::STATUS_OK) {
-        Serial.printf("[ERROR] Radio initialization failed, status %d\n", radioStatus);
-        nodeWatchdog().storeLastError("radio_init");
-    } else {
-        Serial.println("[OK] Radio initialized");
-        if (arq.startReceiveData(weather::kBaseStationAddr) != ARQ::STATUS_OK) {
-            Serial.println("[ERROR] Failed to start receiving");
-            nodeWatchdog().storeLastError("radio_rx");
-        } else {
-            Serial.println("[OK] Listening mode active");
-        }
-    }
+    initRadioAndListen(false);
+    (void)armRadioGdo0Wakeup(arq.getState() == ARQ::RadioState::RECEIVING, prevGdo0High);
 
     const bool ntpStarted = startNtpSyncTask(rtcOutbox, clockSynced, lastNtpHeartbeatMs);
     const bool senderStarted = startOutboxSenderTask(rtcOutbox, countersNvs, nodeId, clockSynced,
@@ -169,7 +167,10 @@ void loop() {
         esp_task_wdt_reset();
     }
 
-    arq.poll();
+    {
+        LightSleepGuard sleepGuard;
+        arq.poll();
+    }
 
     if (arq.available()) {
         uint8_t frame[weather::kMaxWirePayload];
@@ -179,42 +180,24 @@ void loop() {
         }
     }
 
-    uint32_t now = millis();
+    const uint32_t now = millis();
     // Re-sync the CC1101 receiver if no valid frame has arrived within RADIO_SILENCE_REINIT_MS.
     if (static_cast<int32_t>(now - lastRadioRxMs) >=
         static_cast<int32_t>(RADIO_SILENCE_REINIT_MS)) {
         Serial.println("[WARN] Radio silence threshold exceeded, re-initializing CC1101");
-        reinitRadio();
+        initRadioAndListen(true);
     } else if (arq.getState() != ARQ::RadioState::RECEIVING) {
         // Keep the receiver armed. A crash or re-init leaves the radio idle.
+        LightSleepGuard sleepGuard;
         arq.startReceiveData(weather::kBaseStationAddr);
     }
 
     static uint32_t lastDiag = 0;
     if (now - lastDiag >= 60000uL) {
         lastDiag = now;
-        BaseCounters snap = countersNvs.snapshot();
-        size_t queued = rtcOutbox.count();
-        SystemHealthData diagHealth = {};
-        bool diagHasHealth = countersNvs.getLastNodeHealth(diagHealth);
-        Serial.printf(
-            "[Diag] up=%lu boots=%lu outbox=%u rssi=%d lqi=%u wifiRssi=%d state=%d resyncs=%lu "
-            "http=%d | recv=%lu sent=%lu drop=%lu inv=%lu bufdrop=%lu missed=%lu\n",
-            now / 1000uL, static_cast<unsigned long>(nodeWatchdog().bootCount()),
-            static_cast<unsigned>(queued), arq.getLastRSSI(), arq.getLastLQI(), WiFi.RSSI(),
-            static_cast<int>(arq.getState()), static_cast<unsigned long>(snap.radioResyncs),
-            snap.lastHttpCode, static_cast<unsigned long>(snap.received),
-            static_cast<unsigned long>(snap.sent), static_cast<unsigned long>(snap.dropped),
-            static_cast<unsigned long>(snap.framesInvalid),
-            static_cast<unsigned long>(snap.bufferDropped),
-            static_cast<unsigned long>(framesMissed.load(std::memory_order_relaxed)));
-        if (diagHasHealth) {
-            Serial.printf("[Diag] node flags=0x%02X rst=%u boots=%u ackRssi=%d ackLqi=%u\n",
-                          diagHealth.flags, diagHealth.resetReason, diagHealth.bootCount,
-                          diagHealth.lastAckRssi, diagHealth.lastAckLqi);
-        }
+        logBaseDiagnostics(now, countersNvs, rtcOutbox, arq,
+                           framesMissed.load(std::memory_order_relaxed));
     }
 
-    // Block on GDO0 packet interrupt, waking every 5000 ms for watchdog and fallback checks.
-    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000));
+    waitForRadioWakeup(arq.getState() == ARQ::RadioState::RECEIVING, prevGdo0High);
 }

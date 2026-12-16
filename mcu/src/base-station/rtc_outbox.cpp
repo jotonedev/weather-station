@@ -8,6 +8,7 @@
 
 #include <Sync.h>
 
+#include "boot_watchdog.h"
 #include "config.h"
 
 namespace {
@@ -19,6 +20,7 @@ struct RtcOutboxState {
     uint16_t capacity;
     uint16_t head;
     uint16_t count;
+    uint16_t reserved;
     uint32_t dropped;
     PendingReading entries[OUTBOX_CAPACITY];
     uint32_t crc;
@@ -40,12 +42,17 @@ void RtcOutbox::syncLocked() {
     s_rtcOutbox.capacity = static_cast<uint16_t>(OUTBOX_CAPACITY);
     s_rtcOutbox.head = static_cast<uint16_t>(outbox_.head());
     s_rtcOutbox.count = static_cast<uint16_t>(outbox_.count());
+    s_rtcOutbox.reserved = 0;
     s_rtcOutbox.dropped = outbox_.dropped();
     s_rtcOutbox.crc = computeOutboxRtcCrc(s_rtcOutbox);
 }
 
 void RtcOutbox::init() {
     mutex_ = xSemaphoreCreateMutex();
+    if (mutex_ == nullptr) {
+        Serial.println("[ERROR] Failed to create RTC outbox mutex");
+        nodeWatchdog().storeLastError("outbox_mutex");
+    }
     if (s_rtcOutbox.magic == kOutboxRtcMagic && s_rtcOutbox.capacity == OUTBOX_CAPACITY &&
         s_rtcOutbox.crc == computeOutboxRtcCrc(s_rtcOutbox) &&
         outbox_.restoreState(s_rtcOutbox.head, s_rtcOutbox.count, s_rtcOutbox.dropped)) {
