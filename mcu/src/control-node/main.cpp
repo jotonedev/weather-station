@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <algorithm>
+#include <driver/gpio.h>
 #include <esp_task_wdt.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -112,6 +113,11 @@ void setup() {
     rmtDeinit(rgbPin);
     pinMode(rgbPin, OUTPUT);
     digitalWrite(rgbPin, LOW);
+    // Hold the WS2812 data pin low across automatic light-sleep GPIO isolation so it never
+    // floats and clocks spurious green pulses into the LED.
+    const auto rgbGpio = static_cast<gpio_num_t>(rgbPin);
+    gpio_sleep_set_pull_mode(rgbGpio, GPIO_PULLDOWN_ONLY);
+    gpio_hold_en(rgbGpio);
 #endif
 
     nodeWatchdog().setupWatchdog();
