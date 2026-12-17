@@ -4,7 +4,7 @@ from google.protobuf import timestamp_pb2 as _timestamp_pb2
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from collections.abc import Mapping as _Mapping
-from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
+from typing import Any as _Any, ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
@@ -40,7 +40,7 @@ class HourlyPrediction(_message.Message):
     pressure_hpa: float
     pressure_hpa_p10: float
     pressure_hpa_p90: float
-    def __init__(self, node_id: _Optional[str] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., horizon_hours: _Optional[int] = ..., temperature_c: _Optional[float] = ..., humidity_pct: _Optional[float] = ..., rainfall_mm: _Optional[float] = ..., rain_probability: _Optional[float] = ..., temperature_c_p10: _Optional[float] = ..., temperature_c_p90: _Optional[float] = ..., humidity_pct_p10: _Optional[float] = ..., humidity_pct_p90: _Optional[float] = ..., rainfall_mm_p90: _Optional[float] = ..., pressure_hpa: _Optional[float] = ..., pressure_hpa_p10: _Optional[float] = ..., pressure_hpa_p90: _Optional[float] = ...) -> None: ...
+    def __init__(self, node_id: _Optional[str] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping[_Any, _Any]]] = ..., horizon_hours: _Optional[int] = ..., temperature_c: _Optional[float] = ..., humidity_pct: _Optional[float] = ..., rainfall_mm: _Optional[float] = ..., rain_probability: _Optional[float] = ..., temperature_c_p10: _Optional[float] = ..., temperature_c_p90: _Optional[float] = ..., humidity_pct_p10: _Optional[float] = ..., humidity_pct_p90: _Optional[float] = ..., rainfall_mm_p90: _Optional[float] = ..., pressure_hpa: _Optional[float] = ..., pressure_hpa_p10: _Optional[float] = ..., pressure_hpa_p90: _Optional[float] = ...) -> None: ...
 
 class DailyPrediction(_message.Message):
     __slots__ = ("node_id", "issue_time", "horizon_days", "min_temperature_c", "max_temperature_c", "min_humidity_pct", "max_humidity_pct", "rainfall_mm", "rain_probability", "min_temperature_c_p10", "max_temperature_c_p90", "rainfall_mm_p90", "pressure_hpa", "pressure_hpa_p10", "pressure_hpa_p90")
@@ -74,4 +74,4 @@ class DailyPrediction(_message.Message):
     pressure_hpa: float
     pressure_hpa_p10: float
     pressure_hpa_p90: float
-    def __init__(self, node_id: _Optional[str] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., horizon_days: _Optional[int] = ..., min_temperature_c: _Optional[float] = ..., max_temperature_c: _Optional[float] = ..., min_humidity_pct: _Optional[float] = ..., max_humidity_pct: _Optional[float] = ..., rainfall_mm: _Optional[float] = ..., rain_probability: _Optional[float] = ..., min_temperature_c_p10: _Optional[float] = ..., max_temperature_c_p90: _Optional[float] = ..., rainfall_mm_p90: _Optional[float] = ..., pressure_hpa: _Optional[float] = ..., pressure_hpa_p10: _Optional[float] = ..., pressure_hpa_p90: _Optional[float] = ...) -> None: ...
+    def __init__(self, node_id: _Optional[str] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping[_Any, _Any]]] = ..., horizon_days: _Optional[int] = ..., min_temperature_c: _Optional[float] = ..., max_temperature_c: _Optional[float] = ..., min_humidity_pct: _Optional[float] = ..., max_humidity_pct: _Optional[float] = ..., rainfall_mm: _Optional[float] = ..., rain_probability: _Optional[float] = ..., min_temperature_c_p10: _Optional[float] = ..., max_temperature_c_p90: _Optional[float] = ..., rainfall_mm_p90: _Optional[float] = ..., pressure_hpa: _Optional[float] = ..., pressure_hpa_p10: _Optional[float] = ..., pressure_hpa_p90: _Optional[float] = ...) -> None: ...

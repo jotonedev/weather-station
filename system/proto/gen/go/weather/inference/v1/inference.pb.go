@@ -25,18 +25,16 @@ const (
 
 // PredictHourlyWeatherRequest contains input data for hourly weather forecasting.
 type PredictHourlyWeatherRequest struct {
-	state          protoimpl.MessageState   `protogen:"open.v1"`
-	NodeId         string                   `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	IssueTime      *timestamppb.Timestamp   `protobuf:"bytes,2,opt,name=issue_time,json=issueTime,proto3" json:"issue_time,omitempty"`
-	HorizonHours   int32                    `protobuf:"varint,3,opt,name=horizon_hours,json=horizonHours,proto3" json:"horizon_hours,omitempty"`
-	History        []*TimeSeriesObservation `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
-	Latitude       *float64                 `protobuf:"fixed64,5,opt,name=latitude,proto3,oneof" json:"latitude,omitempty"`
-	DataBlob       []byte                   `protobuf:"bytes,6,opt,name=data_blob,json=dataBlob,proto3,oneof" json:"data_blob,omitempty"`
-	DataBlobFormat *string                  `protobuf:"bytes,7,opt,name=data_blob_format,json=dataBlobFormat,proto3,oneof" json:"data_blob_format,omitempty"`
-	Longitude      *float64                 `protobuf:"fixed64,8,opt,name=longitude,proto3,oneof" json:"longitude,omitempty"`
-	ElevationM     *float64                 `protobuf:"fixed64,9,opt,name=elevation_m,json=elevationM,proto3,oneof" json:"elevation_m,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	NodeId        string                   `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	IssueTime     *timestamppb.Timestamp   `protobuf:"bytes,2,opt,name=issue_time,json=issueTime,proto3" json:"issue_time,omitempty"`
+	HorizonHours  int32                    `protobuf:"varint,3,opt,name=horizon_hours,json=horizonHours,proto3" json:"horizon_hours,omitempty"`
+	History       []*TimeSeriesObservation `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
+	Latitude      *float64                 `protobuf:"fixed64,5,opt,name=latitude,proto3,oneof" json:"latitude,omitempty"`
+	Longitude     *float64                 `protobuf:"fixed64,8,opt,name=longitude,proto3,oneof" json:"longitude,omitempty"`
+	ElevationM    *float64                 `protobuf:"fixed64,9,opt,name=elevation_m,json=elevationM,proto3,oneof" json:"elevation_m,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PredictHourlyWeatherRequest) Reset() {
@@ -104,20 +102,6 @@ func (x *PredictHourlyWeatherRequest) GetLatitude() float64 {
 	return 0
 }
 
-func (x *PredictHourlyWeatherRequest) GetDataBlob() []byte {
-	if x != nil {
-		return x.DataBlob
-	}
-	return nil
-}
-
-func (x *PredictHourlyWeatherRequest) GetDataBlobFormat() string {
-	if x != nil && x.DataBlobFormat != nil {
-		return *x.DataBlobFormat
-	}
-	return ""
-}
-
 func (x *PredictHourlyWeatherRequest) GetLongitude() float64 {
 	if x != nil && x.Longitude != nil {
 		return *x.Longitude
@@ -137,7 +121,6 @@ type PredictHourlyWeatherResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Predictions   []*v1.HourlyPrediction `protobuf:"bytes,1,rep,name=predictions,proto3" json:"predictions,omitempty"`
 	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
-	OutputBlob    []byte                 `protobuf:"bytes,3,opt,name=output_blob,json=outputBlob,proto3,oneof" json:"output_blob,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -186,27 +169,18 @@ func (x *PredictHourlyWeatherResponse) GetComputedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *PredictHourlyWeatherResponse) GetOutputBlob() []byte {
-	if x != nil {
-		return x.OutputBlob
-	}
-	return nil
-}
-
 // PredictDailyWeatherRequest contains input data for daily weather forecasting.
 type PredictDailyWeatherRequest struct {
-	state          protoimpl.MessageState   `protogen:"open.v1"`
-	NodeId         string                   `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	IssueTime      *timestamppb.Timestamp   `protobuf:"bytes,2,opt,name=issue_time,json=issueTime,proto3" json:"issue_time,omitempty"`
-	HorizonDays    int32                    `protobuf:"varint,3,opt,name=horizon_days,json=horizonDays,proto3" json:"horizon_days,omitempty"`
-	History        []*TimeSeriesObservation `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
-	Latitude       *float64                 `protobuf:"fixed64,5,opt,name=latitude,proto3,oneof" json:"latitude,omitempty"`
-	DataBlob       []byte                   `protobuf:"bytes,6,opt,name=data_blob,json=dataBlob,proto3,oneof" json:"data_blob,omitempty"`
-	DataBlobFormat *string                  `protobuf:"bytes,7,opt,name=data_blob_format,json=dataBlobFormat,proto3,oneof" json:"data_blob_format,omitempty"`
-	Longitude      *float64                 `protobuf:"fixed64,8,opt,name=longitude,proto3,oneof" json:"longitude,omitempty"`
-	ElevationM     *float64                 `protobuf:"fixed64,9,opt,name=elevation_m,json=elevationM,proto3,oneof" json:"elevation_m,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	NodeId        string                   `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	IssueTime     *timestamppb.Timestamp   `protobuf:"bytes,2,opt,name=issue_time,json=issueTime,proto3" json:"issue_time,omitempty"`
+	HorizonDays   int32                    `protobuf:"varint,3,opt,name=horizon_days,json=horizonDays,proto3" json:"horizon_days,omitempty"`
+	History       []*TimeSeriesObservation `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
+	Latitude      *float64                 `protobuf:"fixed64,5,opt,name=latitude,proto3,oneof" json:"latitude,omitempty"`
+	Longitude     *float64                 `protobuf:"fixed64,8,opt,name=longitude,proto3,oneof" json:"longitude,omitempty"`
+	ElevationM    *float64                 `protobuf:"fixed64,9,opt,name=elevation_m,json=elevationM,proto3,oneof" json:"elevation_m,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PredictDailyWeatherRequest) Reset() {
@@ -274,20 +248,6 @@ func (x *PredictDailyWeatherRequest) GetLatitude() float64 {
 	return 0
 }
 
-func (x *PredictDailyWeatherRequest) GetDataBlob() []byte {
-	if x != nil {
-		return x.DataBlob
-	}
-	return nil
-}
-
-func (x *PredictDailyWeatherRequest) GetDataBlobFormat() string {
-	if x != nil && x.DataBlobFormat != nil {
-		return *x.DataBlobFormat
-	}
-	return ""
-}
-
 func (x *PredictDailyWeatherRequest) GetLongitude() float64 {
 	if x != nil && x.Longitude != nil {
 		return *x.Longitude
@@ -307,7 +267,6 @@ type PredictDailyWeatherResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Predictions   []*v1.DailyPrediction  `protobuf:"bytes,1,rep,name=predictions,proto3" json:"predictions,omitempty"`
 	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
-	OutputBlob    []byte                 `protobuf:"bytes,3,opt,name=output_blob,json=outputBlob,proto3,oneof" json:"output_blob,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -352,13 +311,6 @@ func (x *PredictDailyWeatherResponse) GetPredictions() []*v1.DailyPrediction {
 func (x *PredictDailyWeatherResponse) GetComputedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ComputedAt
-	}
-	return nil
-}
-
-func (x *PredictDailyWeatherResponse) GetOutputBlob() []byte {
-	if x != nil {
-		return x.OutputBlob
 	}
 	return nil
 }
@@ -649,59 +601,43 @@ var File_weather_inference_v1_inference_proto protoreflect.FileDescriptor
 
 const file_weather_inference_v1_inference_proto_rawDesc = "" +
 	"\n" +
-	"$weather/inference/v1/inference.proto\x12\x14weather.inference.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a$weather/database/v1/prediction.proto\"\xe6\x03\n" +
+	"$weather/inference/v1/inference.proto\x12\x14weather.inference.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a$weather/database/v1/prediction.proto\"\x9b\x03\n" +
 	"\x1bPredictHourlyWeatherRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x129\n" +
 	"\n" +
 	"issue_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tissueTime\x12#\n" +
 	"\rhorizon_hours\x18\x03 \x01(\x05R\fhorizonHours\x12E\n" +
 	"\ahistory\x18\x04 \x03(\v2+.weather.inference.v1.TimeSeriesObservationR\ahistory\x12\x1f\n" +
-	"\blatitude\x18\x05 \x01(\x01H\x00R\blatitude\x88\x01\x01\x12 \n" +
-	"\tdata_blob\x18\x06 \x01(\fH\x01R\bdataBlob\x88\x01\x01\x12-\n" +
-	"\x10data_blob_format\x18\a \x01(\tH\x02R\x0edataBlobFormat\x88\x01\x01\x12!\n" +
-	"\tlongitude\x18\b \x01(\x01H\x03R\tlongitude\x88\x01\x01\x12$\n" +
-	"\velevation_m\x18\t \x01(\x01H\x04R\n" +
+	"\blatitude\x18\x05 \x01(\x01H\x00R\blatitude\x88\x01\x01\x12!\n" +
+	"\tlongitude\x18\b \x01(\x01H\x01R\tlongitude\x88\x01\x01\x12$\n" +
+	"\velevation_m\x18\t \x01(\x01H\x02R\n" +
 	"elevationM\x88\x01\x01B\v\n" +
 	"\t_latitudeB\f\n" +
 	"\n" +
-	"_data_blobB\x13\n" +
-	"\x11_data_blob_formatB\f\n" +
-	"\n" +
 	"_longitudeB\x0e\n" +
-	"\f_elevation_m\"\xda\x01\n" +
+	"\f_elevation_mJ\x04\b\x06\x10\aJ\x04\b\a\x10\bR\tdata_blobR\x10data_blob_format\"\xb7\x01\n" +
 	"\x1cPredictHourlyWeatherResponse\x12G\n" +
 	"\vpredictions\x18\x01 \x03(\v2%.weather.database.v1.HourlyPredictionR\vpredictions\x12;\n" +
 	"\vcomputed_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\x12$\n" +
-	"\voutput_blob\x18\x03 \x01(\fH\x00R\n" +
-	"outputBlob\x88\x01\x01B\x0e\n" +
-	"\f_output_blob\"\xe3\x03\n" +
+	"computedAtJ\x04\b\x03\x10\x04R\voutput_blob\"\x98\x03\n" +
 	"\x1aPredictDailyWeatherRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x129\n" +
 	"\n" +
 	"issue_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tissueTime\x12!\n" +
 	"\fhorizon_days\x18\x03 \x01(\x05R\vhorizonDays\x12E\n" +
 	"\ahistory\x18\x04 \x03(\v2+.weather.inference.v1.TimeSeriesObservationR\ahistory\x12\x1f\n" +
-	"\blatitude\x18\x05 \x01(\x01H\x00R\blatitude\x88\x01\x01\x12 \n" +
-	"\tdata_blob\x18\x06 \x01(\fH\x01R\bdataBlob\x88\x01\x01\x12-\n" +
-	"\x10data_blob_format\x18\a \x01(\tH\x02R\x0edataBlobFormat\x88\x01\x01\x12!\n" +
-	"\tlongitude\x18\b \x01(\x01H\x03R\tlongitude\x88\x01\x01\x12$\n" +
-	"\velevation_m\x18\t \x01(\x01H\x04R\n" +
+	"\blatitude\x18\x05 \x01(\x01H\x00R\blatitude\x88\x01\x01\x12!\n" +
+	"\tlongitude\x18\b \x01(\x01H\x01R\tlongitude\x88\x01\x01\x12$\n" +
+	"\velevation_m\x18\t \x01(\x01H\x02R\n" +
 	"elevationM\x88\x01\x01B\v\n" +
 	"\t_latitudeB\f\n" +
 	"\n" +
-	"_data_blobB\x13\n" +
-	"\x11_data_blob_formatB\f\n" +
-	"\n" +
 	"_longitudeB\x0e\n" +
-	"\f_elevation_m\"\xd8\x01\n" +
+	"\f_elevation_mJ\x04\b\x06\x10\aJ\x04\b\a\x10\bR\tdata_blobR\x10data_blob_format\"\xb5\x01\n" +
 	"\x1bPredictDailyWeatherResponse\x12F\n" +
 	"\vpredictions\x18\x01 \x03(\v2$.weather.database.v1.DailyPredictionR\vpredictions\x12;\n" +
 	"\vcomputed_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\x12$\n" +
-	"\voutput_blob\x18\x03 \x01(\fH\x00R\n" +
-	"outputBlob\x88\x01\x01B\x0e\n" +
-	"\f_output_blob\"\xce\b\n" +
+	"computedAtJ\x04\b\x03\x10\x04R\voutput_blob\"\xce\b\n" +
 	"\x15TimeSeriesObservation\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12(\n" +
 	"\rtemperature_c\x18\x02 \x01(\x02H\x00R\ftemperatureC\x88\x01\x01\x12&\n" +
@@ -805,9 +741,7 @@ func file_weather_inference_v1_inference_proto_init() {
 		return
 	}
 	file_weather_inference_v1_inference_proto_msgTypes[0].OneofWrappers = []any{}
-	file_weather_inference_v1_inference_proto_msgTypes[1].OneofWrappers = []any{}
 	file_weather_inference_v1_inference_proto_msgTypes[2].OneofWrappers = []any{}
-	file_weather_inference_v1_inference_proto_msgTypes[3].OneofWrappers = []any{}
 	file_weather_inference_v1_inference_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

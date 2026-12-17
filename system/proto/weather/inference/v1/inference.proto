@@ -26,8 +26,8 @@ message PredictHourlyWeatherRequest {
   int32 horizon_hours = 3;
   repeated TimeSeriesObservation history = 4;
   optional double latitude = 5;
-  optional bytes data_blob = 6;
-  optional string data_blob_format = 7;
+  reserved 6, 7;
+  reserved "data_blob", "data_blob_format";
   optional double longitude = 8;
   optional double elevation_m = 9;
 }
@@ -36,7 +36,8 @@ message PredictHourlyWeatherRequest {
 message PredictHourlyWeatherResponse {
   repeated weather.database.v1.HourlyPrediction predictions = 1;
   google.protobuf.Timestamp computed_at = 2;
-  optional bytes output_blob = 3;
+  reserved 3;
+  reserved "output_blob";
 }
 
 // PredictDailyWeatherRequest contains input data for daily weather forecasting.
@@ -46,8 +47,8 @@ message PredictDailyWeatherRequest {
   int32 horizon_days = 3;
   repeated TimeSeriesObservation history = 4;
   optional double latitude = 5;
-  optional bytes data_blob = 6;
-  optional string data_blob_format = 7;
+  reserved 6, 7;
+  reserved "data_blob", "data_blob_format";
   optional double longitude = 8;
   optional double elevation_m = 9;
 }
@@ -56,7 +57,8 @@ message PredictDailyWeatherRequest {
 message PredictDailyWeatherResponse {
   repeated weather.database.v1.DailyPrediction predictions = 1;
   google.protobuf.Timestamp computed_at = 2;
-  optional bytes output_blob = 3;
+  reserved 3;
+  reserved "output_blob";
 }
 
 // TimeSeriesObservation is an aggregated time bucket
