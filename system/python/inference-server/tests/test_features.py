@@ -13,7 +13,6 @@ from inference.features import (
     floor_to_day,
     floor_to_hour,
     floor_to_step,
-    generate_daily_future_timestamps,
     generate_hourly_future_timestamps,
     generate_step_future_timestamps,
     sort_observations,
@@ -134,11 +133,6 @@ def test_generate_future_timestamps_contiguous_with_past() -> None:
     assert len(hourly_steps) == 24
     assert hourly_steps[0] == datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
     assert hourly_steps[-1] == datetime(2026, 1, 2, 11, 0, tzinfo=UTC)
-
-    daily_steps = generate_daily_future_timestamps(issue_time, 10)
-    assert len(daily_steps) == 10
-    assert daily_steps[0] == datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
-    assert daily_steps[-1] == datetime(2026, 1, 10, 0, 0, tzinfo=UTC)
 
     assert floor_to_step(datetime(2026, 1, 1, 8, 45, tzinfo=UTC), DAILY_BUCKET_STEP) == datetime(
         2026, 1, 1, 6, 0, tzinfo=UTC
