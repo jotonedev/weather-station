@@ -21,7 +21,6 @@ struct As5600Reading {
     uint8_t diagStatus = 0;
     uint8_t diagAgc = 0;
     uint16_t diagMagnitude = 0;
-    int err = 0;
 };
 
 class As5600Device {
@@ -36,12 +35,6 @@ class As5600Device {
     As5600Reading poll();
     bool probeReady();
 
-    bool isConnected();
-    bool magnetDetected();
-    bool magnetTooStrong();
-    bool magnetTooWeak();
-    int lastError() const;
-
   private:
     bool configureSensor(int& errOut);
 
@@ -52,14 +45,12 @@ class As5600Device {
 
     SemaphoreHandle_t busMutex_ = nullptr;
     bool ownsMutex_ = false;
-    mutable portMUX_TYPE spinlock_ = portMUX_INITIALIZER_UNLOCKED;
 
     bool configVerified_ = false;
     bool needsDiag_ = true;
     bool lastMagnetHealthy_ = false;
     bool hasLastDiag_ = false;
     uint32_t lastDiagMs_ = 0;
-    int lastErrorCode_ = AS5600_OK;
 };
 
 #endif // ARDUINO

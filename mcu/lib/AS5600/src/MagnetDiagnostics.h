@@ -12,7 +12,6 @@ struct MagnetDiagnostics {
     static constexpr uint8_t kStatusMagnetHigh = 0x08u;
     static constexpr uint8_t kStatusMagnetLow = 0x10u;
     static constexpr uint8_t kStatusMagnetDetect = 0x20u;
-    static constexpr uint8_t kStatusReservedMask = 0xC7u;
     static constexpr uint8_t kStatusI2cError = 0x80u;
     static constexpr uint8_t kStatusInvalid = 0xFFu;
 
