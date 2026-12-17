@@ -1,19 +1,19 @@
 #include "boot_watchdog.h"
 
 #include <Arduino.h>
+#include <PowerManagement.h>
 #include <algorithm>
-#include <esp_pm.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 #include "constants.h"
-#include "debug_log.h"
 
 namespace {
 
-bool s_pmConfigOk = false;
-esp_pm_lock_handle_t s_noLightSleepLock = nullptr;
-bool s_noLightSleepHeld = false;
+power_management::PowerManagement& nodePowerManagement() {
+    static power_management::PowerManagement s_powerManagement;
+    return s_powerManagement;
+}
 
 } // namespace
 
@@ -29,44 +29,15 @@ boot_watchdog::BootWatchdog& nodeWatchdog() {
 }
 
 void setupPowerManagement() {
-    esp_pm_config_t pmConfig = {
-        .max_freq_mhz = 80,
-        .min_freq_mhz = 80,
-        .light_sleep_enable = true,
-    };
-    const esp_err_t pmErr = esp_pm_configure(&pmConfig);
-    if (pmErr != ESP_OK) {
-        s_pmConfigOk = false;
-        nodeWatchdog().storeLastError("pm_config");
-        DBG_PRINTF("[ERROR] Power management config failed: %d\n", pmErr);
-        return;
-    }
-    const esp_err_t lockErr =
-        esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "active_io", &s_noLightSleepLock);
-    if (lockErr != ESP_OK) {
-        s_pmConfigOk = false;
-        s_noLightSleepLock = nullptr;
-        nodeWatchdog().storeLastError("pm_config");
-        DBG_PRINTF("[ERROR] PM no-light-sleep lock create failed: %d\n", lockErr);
-        return;
-    }
-    s_pmConfigOk = true;
-    DBG_PRINTLN("[OK] Automatic light sleep configured");
+    nodePowerManagement().setup([](const char* tag) { nodeWatchdog().storeLastError(tag); });
 }
 
 bool isPowerManagementOk() {
-    return s_pmConfigOk;
+    return nodePowerManagement().isOk();
 }
 
 void setLightSleepInhibited(bool inhibit) {
-    if (s_noLightSleepLock == nullptr || inhibit == s_noLightSleepHeld) {
-        return;
-    }
-    const esp_err_t err =
-        inhibit ? esp_pm_lock_acquire(s_noLightSleepLock) : esp_pm_lock_release(s_noLightSleepLock);
-    if (err == ESP_OK) {
-        s_noLightSleepHeld = inhibit;
-    }
+    nodePowerManagement().setLightSleepInhibited(inhibit);
 }
 
 bool tasksHealthy(uint32_t anemoHb, uint32_t vaneHb, uint32_t rainHb) {

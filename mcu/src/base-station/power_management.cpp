@@ -14,53 +14,24 @@
 
 namespace {
 
-bool s_pmConfigOk = false;
-esp_pm_lock_handle_t s_noLightSleepLock = nullptr;
 bool s_gpioWakeErrorRecorded = false;
+
+power_management::PowerManagement& nodePowerManagement() {
+    static power_management::PowerManagement s_powerManagement;
+    return s_powerManagement;
+}
 
 } // namespace
 
 void setupPowerManagement() {
-    esp_pm_config_t pmConfig = {
-        .max_freq_mhz = 80,
-        .min_freq_mhz = 80,
-        .light_sleep_enable = true,
-    };
-    const esp_err_t pmErr = esp_pm_configure(&pmConfig);
-    if (pmErr != ESP_OK) {
-        s_pmConfigOk = false;
-        nodeWatchdog().storeLastError("pm_config");
-        Serial.printf("[ERROR] Power management config failed: %d\n", pmErr);
-        return;
-    }
-    const esp_err_t lockErr =
-        esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "active_io", &s_noLightSleepLock);
-    if (lockErr != ESP_OK) {
-        s_pmConfigOk = false;
-        s_noLightSleepLock = nullptr;
-        nodeWatchdog().storeLastError("pm_config");
-        Serial.printf("[ERROR] PM no-light-sleep lock create failed: %d\n", lockErr);
-        return;
-    }
-    s_pmConfigOk = true;
-    Serial.println("[OK] Automatic light sleep configured");
+    nodePowerManagement().setup([](const char* tag) { nodeWatchdog().storeLastError(tag); });
 }
 
 bool isPowerManagementOk() {
-    return s_pmConfigOk;
+    return nodePowerManagement().isOk();
 }
 
-LightSleepGuard::LightSleepGuard() {
-    if (s_noLightSleepLock != nullptr) {
-        held_ = (esp_pm_lock_acquire(s_noLightSleepLock) == ESP_OK);
-    }
-}
-
-LightSleepGuard::~LightSleepGuard() {
-    if (held_ && s_noLightSleepLock != nullptr) {
-        (void)esp_pm_lock_release(s_noLightSleepLock);
-    }
-}
+LightSleepGuard::LightSleepGuard() : guard_(nodePowerManagement()) {}
 
 RadioWakeupResult armRadioGdo0Wakeup(bool radioReceiving, bool& prevGdo0High) {
     const auto gdo0Pin = static_cast<gpio_num_t>(RADIO_GDO0_PIN);
