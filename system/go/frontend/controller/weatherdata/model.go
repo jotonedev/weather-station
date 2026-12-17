@@ -90,7 +90,7 @@ type DashboardData struct {
 	SunArc        string
 	SunElapsedArc string
 
-	// Today high and low from the daily forecast.
+	// Today high and low from the daily forecast or 24-hour climate aggregates.
 	TodayHigh string
 	TodayLow  string
 

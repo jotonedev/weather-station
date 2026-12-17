@@ -164,7 +164,7 @@ func classifyWeatherCondition(rainfallMm *float32) (string, string) {
 		}
 		return "wi-showers", "Light Rain"
 	}
-	return "wi-day-cloudy", "Clear Sky"
+	return "wi-day-sunny", "Dry"
 }
 
 const (
@@ -179,7 +179,7 @@ const (
 func classifyForecastConditionWithThresholds(rainfallMm, rainProb *float32, lightRainMm, heavyRainMm float32) (string, string) {
 	isRainy := (rainProb != nil && *rainProb >= forecastRainProbThreshold) || (rainfallMm != nil && *rainfallMm >= lightRainMm)
 	if !isRainy {
-		return "wi-day-cloudy", "Clear Sky"
+		return "wi-day-sunny", "Dry"
 	}
 	if rainfallMm != nil && *rainfallMm >= heavyRainMm {
 		return "wi-rain", "Heavy Rain"

@@ -522,8 +522,11 @@ func TestGetDashboardData(t *testing.T) {
 				if data.LatestReading == nil {
 					t.Fatal("expected LatestReading to not be nil")
 				}
-				if data.LatestReading.ConditionIcon != "wi-night-alt-cloudy" {
-					t.Fatalf("ConditionIcon = %q, want wi-night-alt-cloudy", data.LatestReading.ConditionIcon)
+				if data.LatestReading.ConditionIcon != "wi-night-clear" {
+					t.Fatalf("ConditionIcon = %q, want wi-night-clear", data.LatestReading.ConditionIcon)
+				}
+				if data.LatestReading.ConditionLabel != "Dry" {
+					t.Fatalf("ConditionLabel = %q, want Dry", data.LatestReading.ConditionLabel)
 				}
 				if data.HeroBackdrop != "night-clear" {
 					t.Fatalf("HeroBackdrop = %q, want night-clear", data.HeroBackdrop)
@@ -582,8 +585,8 @@ func TestGetDashboardData(t *testing.T) {
 				if !data.IsNight {
 					t.Fatal("expected night for the 22:00 UTC summer reading in Turin")
 				}
-				if data.LatestReading == nil || data.LatestReading.ConditionIcon != "wi-night-alt-cloudy" {
-					t.Fatalf("ConditionIcon = %+v, want the night icon", data.LatestReading)
+				if data.LatestReading == nil || data.LatestReading.ConditionIcon != "wi-night-clear" {
+					t.Fatalf("ConditionIcon = %+v, want wi-night-clear", data.LatestReading)
 				}
 			},
 		},
@@ -639,6 +642,101 @@ func TestGetDashboardData(t *testing.T) {
 				}
 				if !data.HasPressureTrend {
 					t.Fatal("expected the pressure trend despite the forecast failure")
+				}
+				if data.TodayHigh != "21.0 °C" || data.TodayLow != "18.0 °C" {
+					t.Fatalf("TodayHigh/TodayLow = %q %q, want 21.0 °C and 18.0 °C from aggregate AvgTemperatureC fallback", data.TodayHigh, data.TodayLow)
+				}
+			},
+		},
+		{
+			name:          "falls back to 24-hour aggregate min and max temperatures when daily forecast lacks Today",
+			requestedNode: "station-beta",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				now := time.Now().UTC()
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "station-beta"}},
+					}, nil)
+
+				temp := float32(6.0)
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{NodeId: "station-beta", Timestamp: pb.Time(now.Add(-time.Minute)), Temperature: &temp},
+						},
+					}, nil)
+
+				tomorrowMax := float32(9.0)
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetForecastResponse{
+						DailyPredictions: []*protodatabasev1.DailyPrediction{
+							{
+								NodeId:          "station-beta",
+								IssueTime:       pb.Time(issueTime),
+								HorizonDays:     1,
+								MaxTemperatureC: &tomorrowMax,
+							},
+						},
+					}, nil)
+
+				min1 := float32(5.2)
+				max1 := float32(6.1)
+				min2 := float32(5.5)
+				max2 := float32(6.7)
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetClimateAggregatesResponse{
+						Aggregates: []*protodatabasev1.ClimateAggregate{
+							{BucketStart: pb.Time(now.Add(-2 * time.Hour)), MinTemperatureC: &min1, MaxTemperatureC: &max1},
+							{BucketStart: pb.Time(now.Add(-time.Hour)), MinTemperatureC: &min2, MaxTemperatureC: &max2},
+						},
+					}, nil)
+			},
+			check: func(t *testing.T, data DashboardData) {
+				if data.TodayHigh != "6.7 °C" || data.TodayLow != "5.2 °C" {
+					t.Fatalf("TodayHigh/TodayLow = %q %q, want 6.7 °C and 5.2 °C", data.TodayHigh, data.TodayLow)
+				}
+			},
+		},
+		{
+			name:          "omits hero bounds when aggregates have nil temperatures and no Today forecast",
+			requestedNode: "station-beta",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				now := time.Now().UTC()
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "station-beta"}},
+					}, nil)
+
+				temp := float32(6.0)
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{NodeId: "station-beta", Timestamp: pb.Time(now.Add(-time.Minute)), Temperature: &temp},
+						},
+					}, nil)
+
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetForecastResponse{}, nil)
+
+				p := float32(1013.2)
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetClimateAggregatesResponse{
+						Aggregates: []*protodatabasev1.ClimateAggregate{
+							{BucketStart: pb.Time(now.Add(-time.Hour)), AvgPressureHpa: &p},
+						},
+					}, nil)
+			},
+			check: func(t *testing.T, data DashboardData) {
+				if data.TodayHigh != "" || data.TodayLow != "" {
+					t.Fatalf("TodayHigh/TodayLow = %q %q, want empty strings", data.TodayHigh, data.TodayLow)
 				}
 			},
 		},
