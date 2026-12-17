@@ -569,9 +569,15 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-end;
     gap: 0.5rem;
     margin-block-end: 1.125rem;
+  }
+
+  .section-header-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
   }
 
   .section-title {
@@ -599,6 +605,10 @@
     font-size: 0.875rem;
   }
 
+  .forecast-strip-wrap {
+    position: relative;
+  }
+
   .forecast-strip {
     display: grid;
     grid-auto-flow: column;
@@ -606,10 +616,84 @@
     gap: 0;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
     padding-block-end: 0.625rem;
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-thumb) transparent;
     justify-content: safe center;
+  }
+
+  .forecast-strip-wrap.has-overflow .forecast-strip {
+    padding-inline: 2.75rem;
+    scroll-padding-inline: 2.75rem;
+    justify-content: start;
+  }
+
+  .forecast-strip-fade {
+    position: absolute;
+    inset-block: 0 0.625rem;
+    inline-size: 3.5rem;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 150ms ease;
+    z-index: 1;
+  }
+
+  .forecast-strip-fade-start {
+    inset-inline-start: 0;
+    background: linear-gradient(to right, var(--bg) 25%, transparent);
+  }
+
+  .forecast-strip-fade-end {
+    inset-inline-end: 0;
+    background: linear-gradient(to left, var(--bg) 25%, transparent);
+  }
+
+  .forecast-strip-wrap.can-scroll-start .forecast-strip-fade-start,
+  .forecast-strip-wrap.can-scroll-end .forecast-strip-fade-end {
+    opacity: 1;
+  }
+
+  .forecast-scroll-btn {
+    position: absolute;
+    inset-block-start: calc(50% - 0.3125rem);
+    transform: translateY(-50%);
+    z-index: 2;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card-bg-elevated);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: color 150ms ease, border-color 150ms ease, opacity 150ms ease, background-color 150ms ease;
+  }
+
+  .forecast-scroll-btn[hidden] {
+    display: none;
+  }
+
+  .forecast-scroll-prev {
+    inset-inline-start: 0.25rem;
+  }
+
+  .forecast-scroll-next {
+    inset-inline-end: 0.25rem;
+  }
+
+  .forecast-scroll-btn:hover:not(:disabled) {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--card-bg);
+  }
+
+  .forecast-scroll-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -631,6 +715,7 @@
     gap: 0.35rem;
     padding: 0.75rem 0.5rem 0.625rem;
     border-inline-end: 1px solid var(--border);
+    scroll-snap-align: start;
   }
 
   .hourly-cell:last-child {
@@ -654,7 +739,8 @@
   }
 
   .wx-icon.wi-day-sunny,
-  .wx-icon.wi-day-cloudy {
+  .wx-icon.wi-day-cloudy,
+  .wx-icon.wi-night-clear {
     color: var(--sun);
   }
 
@@ -781,6 +867,11 @@
     font-weight: 500;
     color: var(--text-muted);
     white-space: nowrap;
+  }
+
+  .forecast-horizon-label.is-today {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .daily-temps {
@@ -1364,6 +1455,14 @@
   .station-selector select {
     min-block-size: 44px;
   }
+
+  .forecast-scroll-btn {
+    display: none;
+  }
+
+  .forecast-strip-wrap.has-overflow .forecast-strip {
+    padding-inline: 0;
+  }
 }
 
 @media (forced-colors: active) {
@@ -1375,7 +1474,8 @@
   .btn-primary,
   .btn-danger,
   .station-selector button,
-  .nav-button {
+  .nav-button,
+  .forecast-scroll-btn {
     border: 1px solid ButtonText;
   }
 

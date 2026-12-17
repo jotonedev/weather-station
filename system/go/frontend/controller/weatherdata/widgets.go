@@ -6,6 +6,8 @@ import "strings"
 // condition class, falling back to the input for classes without a night icon.
 func nightIcon(class string) string {
 	switch class {
+	case "wi-day-sunny":
+		return "wi-night-clear"
 	case "wi-day-cloudy":
 		return "wi-night-alt-cloudy"
 	case "wi-showers":
@@ -22,7 +24,7 @@ func nightIcon(class string) string {
 func heroBackdropVariant(conditionLabel string, isNight bool) string {
 	variant := "cloudy"
 	switch {
-	case conditionLabel == "Clear Sky":
+	case conditionLabel == "Dry":
 		variant = "clear"
 	case strings.Contains(conditionLabel, "Rain"), strings.Contains(conditionLabel, "Snow"), strings.Contains(conditionLabel, "Storm"):
 		variant = "rain"

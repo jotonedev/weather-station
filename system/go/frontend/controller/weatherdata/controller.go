@@ -291,6 +291,15 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 		data.HasTempSpark = data.TempSparkPoints != ""
 		data.PressureSparkPoints, data.PressureSparkMin, data.PressureSparkMax, data.PressureSparkLatest = buildSpark(pressureSeries, "hPa")
 		data.HasPressureSpark = data.PressureSparkPoints != ""
+		if data.TodayHigh == "" || data.TodayLow == "" {
+			aggHigh, aggLow := aggregateTemperatureBounds(ordered)
+			if data.TodayHigh == "" {
+				data.TodayHigh = aggHigh
+			}
+			if data.TodayLow == "" {
+				data.TodayLow = aggLow
+			}
+		}
 		if label, delta := pressureTrend(aggregates, now); label != "" {
 			arrow := "▶"
 			class := "steady"
@@ -326,4 +335,44 @@ func aggregateBucketStart(aggregate *protodatabasev1.ClimateAggregate) time.Time
 		return time.Time{}
 	}
 	return aggregate.BucketStart.AsTime()
+}
+
+// aggregateTemperatureBounds computes the formatted high and low temperatures
+// across climate aggregate buckets, falling back to AvgTemperatureC when
+// bucket min or max fields are absent.
+func aggregateTemperatureBounds(aggregates []*protodatabasev1.ClimateAggregate) (string, string) {
+	var (
+		hasMin, hasMax bool
+		minTemp        float32
+		maxTemp        float32
+	)
+	for _, aggregate := range aggregates {
+		if aggregate == nil {
+			continue
+		}
+		low := aggregate.MinTemperatureC
+		if low == nil {
+			low = aggregate.AvgTemperatureC
+		}
+		if low != nil {
+			if !hasMin || *low < minTemp {
+				minTemp = *low
+				hasMin = true
+			}
+		}
+		high := aggregate.MaxTemperatureC
+		if high == nil {
+			high = aggregate.AvgTemperatureC
+		}
+		if high != nil {
+			if !hasMax || *high > maxTemp {
+				maxTemp = *high
+				hasMax = true
+			}
+		}
+	}
+	if !hasMin || !hasMax {
+		return "", ""
+	}
+	return formatFloat(&maxTemp, "%.1f", "°C"), formatFloat(&minTemp, "%.1f", "°C")
 }

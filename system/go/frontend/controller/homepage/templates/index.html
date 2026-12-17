@@ -10,7 +10,7 @@
     <span class="visually-hidden">{{ .ConditionLabel }}</span>
   </div>
   <span class="forecast-temp">{{ .Temperature }}</span>
-  {{ if .TemperatureRange }}<span class="forecast-range" title="10th–90th percentile range"><span class="visually-hidden">Range: </span>{{ .TemperatureRange }}</span>{{ end }}
+  {{ if .TemperatureRange }}<span class="forecast-range"><span class="visually-hidden">Range: </span>{{ .TemperatureRange }}</span>{{ end }}
   <span class="forecast-rain">
     <span class="rain-bar-track" aria-hidden="true"><span class="rain-bar" style="inline-size: {{ .RainProbabilityPct }}%"></span></span>
     <span class="rain-pct"><span class="visually-hidden">Rain chance: </span>{{ .RainProbability }}</span>
@@ -26,7 +26,7 @@
     {{ else }}
     <span class="forecast-time">{{ .HorizonLabel }}</span>
     {{ end }}
-    <span class="forecast-horizon-label"><span class="visually-hidden">Horizon: </span>{{ .TimeSubLabel }}</span>
+    <span class="forecast-horizon-label{{ if eq .TimeSubLabel "Today" }} is-today{{ end }}"><span class="visually-hidden">Horizon: </span><span class="forecast-horizon-value">{{ .TimeSubLabel }}</span></span>
   </div>
   <div class="forecast-icon-wrap">
     <i class="wi {{ .ConditionIcon }} wx-icon" aria-hidden="true"></i>
@@ -189,17 +189,32 @@
 
         <section class="page-section">
           <div class="section-header">
-            <h2 class="section-title">Hourly Forecast</h2>
+            <div class="section-header-group">
+              <h2 class="section-title">Hourly Forecast</h2>
+              {{ if .HourlyForecast }}
+              <p class="section-subtitle">Likely temperature range shown under each hour</p>
+              {{ end }}
+            </div>
             {{ if .HourlyIssuedAt }}
             <span class="section-subtitle">Issued {{ if .HourlyIssuedAtISO }}<time datetime="{{ .HourlyIssuedAtISO }}" data-time-format="datetime">{{ .HourlyIssuedAt }}</time>{{ else }}{{ .HourlyIssuedAt }}{{ end }}</span>
             {{ end }}
           </div>
 
           {{ if .HourlyForecast }}
-          <div class="forecast-strip" tabindex="0" role="region" aria-label="Hourly forecast list">
-            {{ range .HourlyForecast }}
-            {{ template "hourly-forecast-card" . }}
-            {{ end }}
+          <div class="forecast-strip-wrap">
+            <div class="forecast-strip-fade forecast-strip-fade-start" aria-hidden="true"></div>
+            <button type="button" class="forecast-scroll-btn forecast-scroll-prev" aria-label="Previous hours" hidden>
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="forecast-strip" tabindex="0" role="region" aria-label="Hourly forecast list">
+              {{ range .HourlyForecast }}
+              {{ template "hourly-forecast-card" . }}
+              {{ end }}
+            </div>
+            <div class="forecast-strip-fade forecast-strip-fade-end" aria-hidden="true"></div>
+            <button type="button" class="forecast-scroll-btn forecast-scroll-next" aria-label="Next hours" hidden>
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
           </div>
           {{ else }}
           <p class="section-subtitle">No hourly forecast predictions available for this station yet.</p>
@@ -351,6 +366,17 @@
       const pad = (num) => String(num).padStart(2, "0");
       const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const now = new Date();
+      const todayUtcDay = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+      const getShortTimeZone = (date) => {
+        try {
+          const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(date);
+          const tzPart = parts.find((part) => part.type === "timeZoneName");
+          return tzPart ? tzPart.value : "";
+        } catch {
+          return "";
+        }
+      };
 
       document.querySelectorAll("time[datetime][data-time-format]").forEach((element) => {
         const date = new Date(element.getAttribute("datetime") || "");
@@ -360,15 +386,77 @@
         const timePart = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
         if (format === "datetime-sec") {
-          element.textContent = `${datePart} ${timePart}:${pad(date.getSeconds())}`;
+          const tz = getShortTimeZone(date);
+          const tzSuffix = tz ? ` ${tz}` : "";
+          element.textContent = `${datePart} ${timePart}:${pad(date.getSeconds())}${tzSuffix}`;
         } else if (format === "datetime") {
-          element.textContent = `${datePart} ${timePart}`;
+          const tz = getShortTimeZone(date);
+          const tzSuffix = tz ? ` ${tz}` : "";
+          element.textContent = `${datePart} ${timePart}${tzSuffix}`;
         } else if (format === "time") {
           element.textContent = timePart;
         } else if (format === "date") {
-          element.textContent = `${dayNames[date.getUTCDay()]} ${pad(date.getUTCDate())} ${monthNames[date.getUTCMonth()]}`;
+          element.textContent = `${dayNames[date.getDay()]} ${pad(date.getDate())} ${monthNames[date.getMonth()]}`;
+          const card = element.closest(".daily-card");
+          const horizonEl = card ? card.querySelector(".forecast-horizon-label") : null;
+          if (horizonEl) {
+            const targetUtcDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+            const diffDays = Math.round((targetUtcDay - todayUtcDay) / 86400000);
+            const labelText = diffDays === 0 ? "Today" : (diffDays > 0 ? `+${diffDays}d` : `${diffDays}d`);
+            const valueEl = horizonEl.querySelector(".forecast-horizon-value");
+            if (valueEl) {
+              valueEl.textContent = labelText;
+            }
+            horizonEl.classList.toggle("is-today", diffDays === 0);
+          }
         }
       });
+
+      const stripWrap = document.querySelector(".forecast-strip-wrap");
+      if (stripWrap) {
+        const strip = stripWrap.querySelector(".forecast-strip");
+        const prevBtn = stripWrap.querySelector(".forecast-scroll-prev");
+        const nextBtn = stripWrap.querySelector(".forecast-scroll-next");
+        if (strip && prevBtn && nextBtn) {
+          const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          const updateStripControls = () => {
+            const style = getComputedStyle(strip);
+            const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+            const contentWidth = strip.scrollWidth - padX;
+            const hasOverflow = contentWidth - strip.clientWidth > 2;
+            stripWrap.classList.toggle("has-overflow", hasOverflow);
+            prevBtn.hidden = !hasOverflow;
+            nextBtn.hidden = !hasOverflow;
+            if (!hasOverflow) {
+              stripWrap.classList.remove("can-scroll-start", "can-scroll-end");
+              return;
+            }
+            const canScrollStart = strip.scrollLeft > 2;
+            const canScrollEnd = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2;
+            prevBtn.disabled = !canScrollStart;
+            nextBtn.disabled = !canScrollEnd;
+            stripWrap.classList.toggle("can-scroll-start", canScrollStart);
+            stripWrap.classList.toggle("can-scroll-end", canScrollEnd);
+          };
+
+          const scrollStrip = (direction) => {
+            const step = Math.max(220, Math.floor(strip.clientWidth * 0.6));
+            strip.scrollBy({
+              left: direction * step,
+              behavior: reducedMotion ? "auto" : "smooth",
+            });
+          };
+
+          prevBtn.addEventListener("click", () => scrollStrip(-1));
+          nextBtn.addEventListener("click", () => scrollStrip(1));
+          strip.addEventListener("scroll", updateStripControls, { passive: true });
+          window.addEventListener("resize", updateStripControls, { passive: true });
+          if (typeof ResizeObserver === "function") {
+            new ResizeObserver(updateStripControls).observe(strip);
+          }
+          updateStripControls();
+        }
+      }
     })();
   </script>
 </body>
