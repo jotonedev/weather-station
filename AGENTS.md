@@ -40,7 +40,7 @@
 - Do not leave unintended edits in `system/go.work.sum`
 - `system/go/database` requires `CGO_ENABLED=1` for DuckDB
 - On Windows hosts lacking `gcc`, run `database` builds and tests in WSL using `/snap/bin/go`
-- Verify changes with `gofmt`, `go vet ./...`, and `go test -race ./...`
+- Verify changes with `golangci-lint fmt --diff ./...`, `golangci-lint run ./...`, `go generate ./...`, `go vet ./...`, and `go test -race ./...`
 
 ## Python inference server
 

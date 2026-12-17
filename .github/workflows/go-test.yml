@@ -67,5 +67,8 @@ jobs:
           working-directory: system
           args: ${{ env.GO_PACKAGES }}
 
+      - name: Check Go formatting
+        run: golangci-lint fmt --diff ${{ env.GO_PACKAGES }}
+
       - name: Run Go tests
         run: go test -race -v -cover ${{ env.GO_PACKAGES }}
