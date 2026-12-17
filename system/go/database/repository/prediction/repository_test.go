@@ -7,74 +7,8 @@ import (
 	"testing"
 	"time"
 
-	duckdb "weather-station/database/client"
-
 	"go.uber.org/zap"
 )
-
-func TestExtractHourlyValues(t *testing.T) {
-	timestamp := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
-	rainfall := float32(1.5)
-	tests := []struct {
-		name       string
-		prediction HourlyPrediction
-		wantLen    int
-		wantNode   string
-	}{
-		{
-			name:       "present metrics",
-			prediction: HourlyPrediction{NodeID: "n1", Ts: timestamp, HorizonHours: 6, RainfallMm: &rainfall},
-			wantLen:    15,
-			wantNode:   "n1",
-		},
-		{
-			name:       "absent metrics are nil",
-			prediction: HourlyPrediction{NodeID: "n2", Ts: timestamp, HorizonHours: 24},
-			wantLen:    15,
-			wantNode:   "n2",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			values := extractHourlyValues(tt.prediction)
-			if len(values) != tt.wantLen {
-				t.Fatalf("len(values) = %d, want %d", len(values), tt.wantLen)
-			}
-			if values[0] != tt.wantNode {
-				t.Errorf("node_id = %v, want %q", values[0], tt.wantNode)
-			}
-			if values[2] != tt.prediction.HorizonHours {
-				t.Errorf("horizon = %v, want %d", values[2], tt.prediction.HorizonHours)
-			}
-		})
-	}
-}
-
-func TestExtractDailyValues(t *testing.T) {
-	timestamp := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
-	rainfall := float32(3.2)
-	prediction := DailyPrediction{NodeID: "n1", Ts: timestamp, HorizonDays: 2, RainfallMm: &rainfall}
-	values := extractDailyValues(prediction)
-
-	if len(values) != 15 {
-		t.Fatalf("len(values) = %d, want 15", len(values))
-	}
-	if values[0] != "n1" {
-		t.Errorf("node_id = %v, want %q", values[0], "n1")
-	}
-	if values[2] != prediction.HorizonDays {
-		t.Errorf("horizon = %v, want %d", values[2], prediction.HorizonDays)
-	}
-	if value, ok := values[7].(float32); !ok || value != rainfall {
-		t.Errorf("rainfall = %v, want %v", values[7], rainfall)
-	}
-	for _, columnIndex := range []int{3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14} {
-		if values[columnIndex] != nil {
-			t.Errorf("index %d should be nil, got %v", columnIndex, values[columnIndex])
-		}
-	}
-}
 
 func TestStoreHourlyPredictionsEmpty(t *testing.T) {
 	repo := &Repository{log: zap.NewNop()}
@@ -100,13 +34,8 @@ func TestStoreDailyPredictionsEmpty(t *testing.T) {
 
 func TestStoreAndGetHourlyPredictions(testingT *testing.T) {
 	ctx := context.Background()
-	dbClient, clientErr := duckdb.NewTestClient(ctx)
-	if clientErr != nil {
-		testingT.Fatalf("failed to create test database client: %v", clientErr)
-	}
-	defer func() { _ = dbClient.DB().Close() }()
 
-	repo := New(dbClient, zap.NewNop())
+	repo := New(zap.NewNop())
 	issueTime := time.Date(2026, 10, 22, 13, 0, 0, 0, time.UTC)
 	temperatureFirst := float32(18.5)
 	temperatureSecond := float32(19.0)
@@ -169,13 +98,8 @@ func TestStoreAndGetHourlyPredictions(testingT *testing.T) {
 
 func TestStoreAndGetDailyPredictions(testingT *testing.T) {
 	ctx := context.Background()
-	dbClient, clientErr := duckdb.NewTestClient(ctx)
-	if clientErr != nil {
-		testingT.Fatalf("failed to create test database client: %v", clientErr)
-	}
-	defer func() { _ = dbClient.DB().Close() }()
 
-	repo := New(dbClient, zap.NewNop())
+	repo := New(zap.NewNop())
 	issueTime := time.Date(2026, 10, 22, 13, 0, 0, 0, time.UTC)
 	temperatureMin := float32(12.0)
 	temperatureMax := float32(22.5)
@@ -207,7 +131,7 @@ func TestStoreAndGetDailyPredictions(testingT *testing.T) {
 
 func TestInMemoryPredictions_OrderingAndMultiNode(t *testing.T) {
 	ctx := context.Background()
-	repo := New(nil, zap.NewNop())
+	repo := New(zap.NewNop())
 
 	ts := time.Date(2026, 10, 22, 14, 0, 0, 0, time.UTC)
 	tAlpha := float32(20.0)
@@ -284,7 +208,7 @@ func TestInMemoryPredictions_OrderingAndMultiNode(t *testing.T) {
 
 func TestInMemoryPredictions_LatestBatchRetention(t *testing.T) {
 	ctx := context.Background()
-	repo := New(nil, zap.NewNop())
+	repo := New(zap.NewNop())
 
 	t1 := time.Date(2026, 10, 22, 10, 0, 0, 0, time.UTC)
 	t2 := time.Date(2026, 10, 22, 11, 0, 0, 0, time.UTC)
@@ -361,7 +285,7 @@ func TestInMemoryPredictions_LatestBatchRetention(t *testing.T) {
 
 func TestInMemoryPredictions_SliceIsolation(t *testing.T) {
 	ctx := context.Background()
-	repo := New(nil, zap.NewNop())
+	repo := New(zap.NewNop())
 	ts := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	temp := float32(20.0)
 
@@ -391,7 +315,7 @@ func TestInMemoryPredictions_SliceIsolation(t *testing.T) {
 
 func TestInMemoryPredictions_Concurrency(t *testing.T) {
 	ctx := context.Background()
-	repo := New(nil, zap.NewNop())
+	repo := New(zap.NewNop())
 	baseTs := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 
 	const workers = 12
@@ -449,7 +373,7 @@ func TestInMemoryPredictions_Concurrency(t *testing.T) {
 
 func TestInMemoryPredictions_DeleteNode(t *testing.T) {
 	ctx := context.Background()
-	repo := New(nil, zap.NewNop())
+	repo := New(zap.NewNop())
 	ts := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	temp := float32(21.5)
 

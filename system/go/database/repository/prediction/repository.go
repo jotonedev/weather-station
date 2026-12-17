@@ -7,8 +7,6 @@ import (
 	"sync"
 	"time"
 
-	duckdb "weather-station/database/client"
-
 	"go.uber.org/zap"
 )
 
@@ -30,7 +28,7 @@ type Repository struct {
 	daily  map[string]dailyBatch
 }
 
-func New(_ *duckdb.Client, log *zap.Logger) *Repository {
+func New(log *zap.Logger) *Repository {
 	return &Repository{
 		log:    log,
 		hourly: make(map[string]hourlyBatch),
