@@ -37,7 +37,7 @@ func TestDeleteNode_WithoutPredictionTables(t *testing.T) {
 	}
 	defer func() { _ = dbClient.DB().Close() }()
 
-	predRepo := prediction.New(dbClient, zap.NewNop())
+	predRepo := prediction.New(zap.NewNop())
 	repo := New(dbClient, predRepo, zap.NewNop())
 	_, err = repo.UpsertNodeCoordinates(ctx, []NodeCoordinates{
 		{NodeID: "station-alpha", Latitude: 50.1, Longitude: 8.6, ElevationM: 112.0, LocationName: "Alpha"},
@@ -129,7 +129,7 @@ func TestDeleteNode_NonExistentNode(t *testing.T) {
 	}
 	defer func() { _ = dbClient.DB().Close() }()
 
-	predRepo := prediction.New(dbClient, zap.NewNop())
+	predRepo := prediction.New(zap.NewNop())
 	repo := New(dbClient, predRepo, zap.NewNop())
 	if err := repo.DeleteNode(ctx, "missing-node"); err != nil {
 		t.Fatalf("DeleteNode(missing-node): %v", err)
