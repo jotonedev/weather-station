@@ -24,11 +24,11 @@ func TestListReadingNodeIDs(t *testing.T) {
 	defer func() { _ = client.DB().Close() }()
 
 	repo := timestorage.New(client, zap.NewNop())
-	con, err := controller.New(controller.ControllerParams{Logger: zap.NewNop(), Repo: repo})
+	con, err := controller.New(controller.ControllerParams{Repo: repo})
 	if err != nil {
 		t.Fatalf("controller.New: %v", err)
 	}
-	handler := New(HandlerParams{Logger: zap.NewNop(), Controller: con})
+	handler := New(HandlerParams{Controller: con})
 
 	resp, err := handler.ListReadingNodeIDs(ctx, &protodatabasev1.ListReadingNodeIDsRequest{})
 	if err != nil {

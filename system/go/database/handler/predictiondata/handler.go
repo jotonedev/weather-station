@@ -8,14 +8,12 @@ import (
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
 	controller "weather-station/database/controller/predictiondata"
 )
 
 type Handler struct {
-	log *zap.Logger
 	con *controller.Controller
 	protodatabasev1.UnimplementedPredictionDatabaseServiceServer
 }
@@ -23,14 +21,12 @@ type Handler struct {
 type HandlerParams struct {
 	fx.In
 
-	Logger     *zap.Logger
 	Controller *controller.Controller
 }
 
 // New returns a handler for the PredictionDatabaseService.
 func New(params HandlerParams) *Handler {
 	return &Handler{
-		log: params.Logger,
 		con: params.Controller,
 	}
 }

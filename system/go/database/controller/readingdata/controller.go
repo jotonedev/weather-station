@@ -7,25 +7,21 @@ import (
 	"weather-station/database/repository/timestorage"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 )
 
 // Controller holds reading business logic and reads and writes raw weather data.
 type Controller struct {
-	log  *zap.Logger
 	repo *timestorage.Repository
 }
 
 type ControllerParams struct {
 	fx.In
 
-	Logger *zap.Logger
-	Repo   *timestorage.Repository
+	Repo *timestorage.Repository
 }
 
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log:  params.Logger,
 		repo: params.Repo,
 	}, nil
 }

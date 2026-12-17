@@ -7,25 +7,21 @@ import (
 	"weather-station/database/repository/aggregate"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 )
 
 // Controller holds aggregate query business logic over raw weather data.
 type Controller struct {
-	log  *zap.Logger
 	repo *aggregate.Repository
 }
 
 type ControllerParams struct {
 	fx.In
 
-	Logger *zap.Logger
-	Repo   *aggregate.Repository
+	Repo *aggregate.Repository
 }
 
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log:  params.Logger,
 		repo: params.Repo,
 	}, nil
 }

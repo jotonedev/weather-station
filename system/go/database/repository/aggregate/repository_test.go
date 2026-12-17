@@ -7,8 +7,6 @@ import (
 	"time"
 
 	duckdb "weather-station/database/client"
-
-	"go.uber.org/zap"
 )
 
 func insertWeatherSample(t *testing.T, client *duckdb.Client, nodeID string, ts time.Time, temp float64, rain1h, rainRate *float64) {
@@ -36,7 +34,7 @@ func TestGetClimateAggregates_HourlyLateRainAndNullHandling(t *testing.T) {
 	}
 	defer func() { _ = client.DB().Close() }()
 
-	repo := New(client, zap.NewNop())
+	repo := New(client)
 	base := time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC)
 
 	// Hour 10:00-11:00: rain falls late in the hour; arg_max should pick 4.2, not average 1.4.
@@ -78,7 +76,7 @@ func TestGetClimateAggregates_DailyMultiHourStorm(t *testing.T) {
 	}
 	defer func() { _ = client.DB().Close() }()
 
-	repo := New(client, zap.NewNop())
+	repo := New(client)
 	dayStart := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
 
 	// Hour 01:00: 0.5 -> 2.5 mm
@@ -117,7 +115,7 @@ func TestGetClimateAggregates_SubHourlyFallback(t *testing.T) {
 	}
 	defer func() { _ = client.DB().Close() }()
 
-	repo := New(client, zap.NewNop())
+	repo := New(client)
 	base := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
 
 	// Bucket 0 (08:00-08:15): rain_rate = 4.0 mm/h -> 4.0 * (900/3600) = 1.0 mm

@@ -6,18 +6,15 @@ import (
 	"time"
 
 	duckdb "weather-station/database/client"
-
-	"go.uber.org/zap"
 )
 
 // Repository computes time-bucketed aggregates over the embedded DuckDB weather table.
 type Repository struct {
 	client *duckdb.Client
-	log    *zap.Logger
 }
 
-func New(client *duckdb.Client, log *zap.Logger) *Repository {
-	return &Repository{client: client, log: log}
+func New(client *duckdb.Client) *Repository {
+	return &Repository{client: client}
 }
 
 // GetClimateAggregates returns temperature, humidity, pressure, rainfall and wind aggregates per time bucket for a node.

@@ -6,25 +6,21 @@ import (
 	"weather-station/database/repository/nodecoords"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 )
 
 // Controller holds node coordinate business logic.
 type Controller struct {
-	log  *zap.Logger
 	repo *nodecoords.Repository
 }
 
 type ControllerParams struct {
 	fx.In
 
-	Logger *zap.Logger
-	Repo   *nodecoords.Repository
+	Repo *nodecoords.Repository
 }
 
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log:  params.Logger,
 		repo: params.Repo,
 	}, nil
 }
