@@ -4,7 +4,8 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 
 ## Build and test boundaries
 
-- Verify changes in `mcu/` with `pio test -e native` and `pio run -e control-node -e base-station -e as5600-test`
+- Verify `mcu/` changes with `pio test -e native` and `pio run -e <target>` for `control-node`, `base-station`, and `as5600-test`
+- Optionally install `ccache` locally to accelerate rebuilds automatically through `mcu/ccache.py` and `-DCCACHE_ENABLE=1`
 - All PlatformIO environments compile with `-std=gnu++23`
 - Never upload firmware (`-t upload`) or open a serial monitor unless the user explicitly asks
 
