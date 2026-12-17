@@ -73,7 +73,11 @@ type DashboardData struct {
 	HourlyIssuedAtISO    string
 	DailyIssuedAt        string
 	DailyIssuedAtISO     string
-	ErrorMessage         string
+	NodesError           string
+	ReadingsError        string
+	ForecastError        string
+	TrendsError          string
+	RetryURL             string
 
 	// Sunrise, sunset, and day or night state from the node coordinates.
 	Sunrise        string

@@ -16,6 +16,8 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
+const defaultRPCTimeout = 5 * time.Second
+
 // Gateway provides access to the database gRPC services for the frontend.
 type Gateway struct {
 	log              *zap.Logger
@@ -24,6 +26,7 @@ type Gateway struct {
 	nodeClient       protodatabasev1.NodeDatabaseServiceClient
 	aggregateClient  protodatabasev1.ReadingAggregateServiceClient
 	health           grpc_health_v1.HealthClient
+	rpcTimeout       time.Duration
 }
 
 // HealthClient returns the health client used by the readiness checker.
@@ -37,6 +40,7 @@ type GatewayParams struct {
 
 	Logger           *zap.Logger
 	Config           commonDB.Config
+	RPCTimeout       time.Duration                                   `optional:"true"`
 	ClientFactory    *grpcclient.ClientFactory                       `optional:"true"`
 	ReadingClient    protodatabasev1.ReadingDatabaseServiceClient    `optional:"true"`
 	PredictionClient protodatabasev1.PredictionDatabaseServiceClient `optional:"true"`
@@ -47,6 +51,11 @@ type GatewayParams struct {
 
 // New creates a new database Gateway instance for the frontend.
 func New(params GatewayParams) (*Gateway, error) {
+	rpcTimeout := params.RPCTimeout
+	if rpcTimeout <= 0 {
+		rpcTimeout = defaultRPCTimeout
+	}
+
 	if params.ReadingClient != nil || params.NodeClient != nil || params.PredictionClient != nil || params.AggregateClient != nil {
 		return &Gateway{
 			log:              params.Logger,
@@ -55,6 +64,7 @@ func New(params GatewayParams) (*Gateway, error) {
 			nodeClient:       params.NodeClient,
 			aggregateClient:  params.AggregateClient,
 			health:           params.HealthClient,
+			rpcTimeout:       rpcTimeout,
 		}, nil
 	}
 
@@ -70,7 +80,16 @@ func New(params GatewayParams) (*Gateway, error) {
 		nodeClient:       protodatabasev1.NewNodeDatabaseServiceClient(conn),
 		aggregateClient:  protodatabasev1.NewReadingAggregateServiceClient(conn),
 		health:           grpc_health_v1.NewHealthClient(conn),
+		rpcTimeout:       rpcTimeout,
 	}, nil
+}
+
+func (g *Gateway) rpcContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	timeout := g.rpcTimeout
+	if timeout <= 0 {
+		timeout = defaultRPCTimeout
+	}
+	return context.WithTimeout(ctx, timeout)
 }
 
 // GetLatestReadings retrieves the most recent raw readings for a given node.
@@ -78,7 +97,9 @@ func (g *Gateway) GetLatestReadings(ctx context.Context, nodeID string, limit ui
 	if g.readingClient == nil {
 		return nil, nil
 	}
-	resp, err := g.readingClient.GetLatestReadings(ctx, &protodatabasev1.GetLatestReadingsRequest{
+	rpcCtx, cancel := g.rpcContext(ctx)
+	defer cancel()
+	resp, err := g.readingClient.GetLatestReadings(rpcCtx, &protodatabasev1.GetLatestReadingsRequest{
 		NodeId: nodeID,
 		Limit:  limit,
 	})
@@ -93,7 +114,9 @@ func (g *Gateway) ListReadingNodeIDs(ctx context.Context) ([]string, error) {
 	if g.readingClient == nil {
 		return nil, nil
 	}
-	resp, err := g.readingClient.ListReadingNodeIDs(ctx, &protodatabasev1.ListReadingNodeIDsRequest{})
+	rpcCtx, cancel := g.rpcContext(ctx)
+	defer cancel()
+	resp, err := g.readingClient.ListReadingNodeIDs(rpcCtx, &protodatabasev1.ListReadingNodeIDsRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("list reading node ids: %w", err)
 	}
@@ -105,7 +128,9 @@ func (g *Gateway) GetForecast(ctx context.Context, nodeID string) (*protodatabas
 	if g.predictionClient == nil {
 		return nil, nil
 	}
-	resp, err := g.predictionClient.GetForecast(ctx, &protodatabasev1.GetForecastRequest{
+	rpcCtx, cancel := g.rpcContext(ctx)
+	defer cancel()
+	resp, err := g.predictionClient.GetForecast(rpcCtx, &protodatabasev1.GetForecastRequest{
 		NodeId: nodeID,
 	})
 	if err != nil {
@@ -119,7 +144,9 @@ func (g *Gateway) GetClimateAggregates(ctx context.Context, nodeID string, start
 	if g.aggregateClient == nil {
 		return nil, nil
 	}
-	resp, err := g.aggregateClient.GetClimateAggregates(ctx, &protodatabasev1.GetClimateAggregatesRequest{
+	rpcCtx, cancel := g.rpcContext(ctx)
+	defer cancel()
+	resp, err := g.aggregateClient.GetClimateAggregates(rpcCtx, &protodatabasev1.GetClimateAggregatesRequest{
 		NodeId:        nodeID,
 		StartTime:     timestamppb.New(start),
 		EndTime:       timestamppb.New(end),
@@ -136,7 +163,9 @@ func (g *Gateway) ListNodeCoordinates(ctx context.Context) ([]*protodatabasev1.N
 	if g.nodeClient == nil {
 		return nil, nil
 	}
-	resp, err := g.nodeClient.ListNodeCoordinates(ctx, &protodatabasev1.ListNodeCoordinatesRequest{})
+	rpcCtx, cancel := g.rpcContext(ctx)
+	defer cancel()
+	resp, err := g.nodeClient.ListNodeCoordinates(rpcCtx, &protodatabasev1.ListNodeCoordinatesRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("list node coordinates: %w", err)
 	}
@@ -148,7 +177,9 @@ func (g *Gateway) CreateNode(ctx context.Context, node *protodatabasev1.NodeCoor
 	if g.nodeClient == nil {
 		return commonDB.ErrNoClient
 	}
-	_, err := g.nodeClient.CreateNode(ctx, &protodatabasev1.CreateNodeRequest{
+	rpcCtx, cancel := g.rpcContext(ctx)
+	defer cancel()
+	_, err := g.nodeClient.CreateNode(rpcCtx, &protodatabasev1.CreateNodeRequest{
 		Node: node,
 	})
 	if err != nil {
@@ -162,7 +193,9 @@ func (g *Gateway) DeleteNode(ctx context.Context, nodeID string) error {
 	if g.nodeClient == nil {
 		return commonDB.ErrNoClient
 	}
-	_, err := g.nodeClient.DeleteNode(ctx, &protodatabasev1.DeleteNodeRequest{
+	rpcCtx, cancel := g.rpcContext(ctx)
+	defer cancel()
+	_, err := g.nodeClient.DeleteNode(rpcCtx, &protodatabasev1.DeleteNodeRequest{
 		NodeId: nodeID,
 	})
 	if err != nil {

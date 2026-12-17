@@ -15,10 +15,16 @@ import (
 const NET_PROTOCOL = "tcp"
 
 func NewHTTPServer(lc fx.Lifecycle, mux *http.ServeMux, log *zap.Logger, cfg Config) *http.Server {
+	writeTimeout := cfg.WriteTimeout
+	if writeTimeout <= 0 {
+		writeTimeout = defaultWriteTimeout
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Address,
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
+		WriteTimeout:      writeTimeout,
 	}
 
 	lc.Append(fx.Hook{

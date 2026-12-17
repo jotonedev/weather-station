@@ -10,6 +10,8 @@ import (
 
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	commonDB "weather-station/common/database"
 	"weather-station/common/mocks"
@@ -171,12 +173,15 @@ func TestGetDashboardData(t *testing.T) {
 			},
 		},
 		{
-			name:          "sets error message when database fails",
+			name:          "sets readings error and preserves forecasts when readings fail",
 			requestedNode: "station-1",
 			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				now := time.Now().UTC()
 				nodeClient.EXPECT().
 					ListNodeCoordinates(gomock.Any(), gomock.Any()).
-					Return(&protodatabasev1.ListNodeCoordinatesResponse{}, nil)
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "station-1"}},
+					}, nil)
 
 				readingClient.EXPECT().
 					GetLatestReadings(gomock.Any(), gomock.Any()).
@@ -184,11 +189,43 @@ func TestGetDashboardData(t *testing.T) {
 
 				predictionClient.EXPECT().
 					GetForecast(gomock.Any(), gomock.Any()).
-					Return(&protodatabasev1.GetForecastResponse{}, nil)
+					Return(&protodatabasev1.GetForecastResponse{
+						HourlyPredictions: []*protodatabasev1.HourlyPrediction{
+							{
+								NodeId:       "station-1",
+								IssueTime:    pb.Time(issueTime),
+								HorizonHours: 1,
+								TemperatureC: &forecastTemp,
+							},
+						},
+					}, nil)
+
+				tempStart := float32(18.0)
+				tempEnd := float32(21.0)
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetClimateAggregatesResponse{
+						Aggregates: []*protodatabasev1.ClimateAggregate{
+							{BucketStart: pb.Time(now.Add(-2 * time.Hour)), AvgTemperatureC: &tempStart},
+							{BucketStart: pb.Time(now.Add(-time.Hour)), AvgTemperatureC: &tempEnd},
+						},
+					}, nil)
 			},
 			check: func(t *testing.T, data DashboardData) {
-				if data.ErrorMessage == "" {
-					t.Fatal("expected ErrorMessage to be populated")
+				if data.ReadingsError == "" {
+					t.Fatal("expected ReadingsError to be populated")
+				}
+				if data.ForecastError != "" || data.TrendsError != "" || data.NodesError != "" {
+					t.Fatalf("unexpected other section errors: nodes=%q forecast=%q trends=%q", data.NodesError, data.ForecastError, data.TrendsError)
+				}
+				if len(data.HourlyForecast) != 1 {
+					t.Fatalf("HourlyForecast length = %d, want 1 preserved forecast", len(data.HourlyForecast))
+				}
+				if !data.HasTempSpark {
+					t.Fatal("expected temperature sparkline to be preserved when readings fail")
+				}
+				if data.RetryURL != "/?node_id=station-1" {
+					t.Fatalf("RetryURL = %q, want /?node_id=station-1", data.RetryURL)
 				}
 			},
 		},
@@ -628,8 +665,14 @@ func TestGetDashboardData(t *testing.T) {
 					}, nil)
 			},
 			check: func(t *testing.T, data DashboardData) {
-				if data.ErrorMessage != "" {
-					t.Fatalf("ErrorMessage = %q, want empty for a forecast-only failure", data.ErrorMessage)
+				if data.ForecastError == "" {
+					t.Fatal("expected ForecastError to be populated on forecast failure")
+				}
+				if strings.Contains(data.ForecastError, "prediction service down") {
+					t.Fatalf("ForecastError = %q, must not expose raw internal error text", data.ForecastError)
+				}
+				if data.ReadingsError != "" || data.TrendsError != "" || data.NodesError != "" {
+					t.Fatalf("unexpected other section errors: nodes=%q readings=%q trends=%q", data.NodesError, data.ReadingsError, data.TrendsError)
 				}
 				if len(data.HourlyForecast) != 0 || len(data.DailyForecast) != 0 {
 					t.Fatalf("forecasts = %+v %+v, want empty on forecast failure", data.HourlyForecast, data.DailyForecast)
@@ -737,6 +780,109 @@ func TestGetDashboardData(t *testing.T) {
 			check: func(t *testing.T, data DashboardData) {
 				if data.TodayHigh != "" || data.TodayLow != "" {
 					t.Fatalf("TodayHigh/TodayLow = %q %q, want empty strings", data.TodayHigh, data.TodayLow)
+				}
+			},
+		},
+		{
+			name:          "sets nodes error and keeps NoNodes false when ListNodeCoordinates fails",
+			requestedNode: "",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(nil, errors.New("rpc error: code = Unavailable desc = ws-database:8090 unreachable"))
+			},
+			check: func(t *testing.T, data DashboardData) {
+				if data.NodesError == "" {
+					t.Fatal("expected NodesError to be populated")
+				}
+				if strings.Contains(data.NodesError, "ws-database") || strings.Contains(data.NodesError, "rpc error") {
+					t.Fatalf("NodesError = %q, must not expose internal hostname or gRPC status", data.NodesError)
+				}
+				if data.NoNodes {
+					t.Fatal("NoNodes = true, want false when ListNodeCoordinates errors")
+				}
+				if data.RetryURL != "/" {
+					t.Fatalf("RetryURL = %q, want /", data.RetryURL)
+				}
+			},
+		},
+		{
+			name:          "sets trends error while keeping readings and forecasts when aggregates fail",
+			requestedNode: "station-beta",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				now := time.Now().UTC()
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "station-beta"}},
+					}, nil)
+
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{NodeId: "station-beta", Timestamp: pb.Time(now.Add(-time.Minute)), Temperature: &temp},
+						},
+					}, nil)
+
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetForecastResponse{
+						HourlyPredictions: []*protodatabasev1.HourlyPrediction{
+							{NodeId: "station-beta", IssueTime: pb.Time(issueTime), HorizonHours: 1, TemperatureC: &forecastTemp},
+						},
+					}, nil)
+
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(nil, errors.New("aggregate query failed"))
+			},
+			check: func(t *testing.T, data DashboardData) {
+				if data.TrendsError == "" {
+					t.Fatal("expected TrendsError to be populated")
+				}
+				if data.LatestReading == nil {
+					t.Fatal("expected LatestReading to remain populated")
+				}
+				if len(data.HourlyForecast) != 1 {
+					t.Fatalf("HourlyForecast length = %d, want 1", len(data.HourlyForecast))
+				}
+			},
+		},
+		{
+			name:          "uses timeout copy for deadline exceeded errors without leaking gRPC status",
+			requestedNode: "station-beta",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "station-beta"}},
+					}, nil)
+
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(nil, context.DeadlineExceeded)
+
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					Return(nil, status.Error(codes.DeadlineExceeded, "context deadline exceeded"))
+
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(nil, context.DeadlineExceeded)
+			},
+			check: func(t *testing.T, data DashboardData) {
+				if !strings.Contains(data.ReadingsError, "timed out") {
+					t.Fatalf("ReadingsError = %q, want timeout wording", data.ReadingsError)
+				}
+				if !strings.Contains(data.ForecastError, "timed out") {
+					t.Fatalf("ForecastError = %q, want timeout wording", data.ForecastError)
+				}
+				if !strings.Contains(data.TrendsError, "timed out") {
+					t.Fatalf("TrendsError = %q, want timeout wording", data.TrendsError)
+				}
+				if strings.Contains(data.ForecastError, "DeadlineExceeded") {
+					t.Fatalf("ForecastError = %q, must not expose raw gRPC code", data.ForecastError)
 				}
 			},
 		},
