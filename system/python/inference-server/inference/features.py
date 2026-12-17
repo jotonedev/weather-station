@@ -183,12 +183,6 @@ def generate_hourly_future_timestamps(issue_time: datetime, horizon_hours: int) 
     return [floored + timedelta(hours=step) for step in range(horizon_hours)]
 
 
-def generate_daily_future_timestamps(issue_time: datetime, horizon_days: int) -> list[datetime]:
-    """generate_daily_future_timestamps builds future daily bucket start timestamps from 00:00 UTC."""
-    floored = floor_to_day(issue_time)
-    return [floored + timedelta(days=step) for step in range(horizon_days)]
-
-
 def generate_step_future_timestamps(
     issue_time: datetime,
     prediction_length: int,

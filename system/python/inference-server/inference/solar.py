@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 import numpy as np
 
 SOLAR_CONSTANT_WM2 = 1367.0
-FAO56_SOLAR_CONSTANT_MJ_MIN = 0.0820
 
 
 def _day_of_year_fraction(timestamps: Sequence[datetime], offset: timedelta) -> tuple[np.ndarray, np.ndarray]:
@@ -84,41 +83,4 @@ def hourly_known_covariates(
         "doy_sin": np.sin(doy_angle).astype(np.float32),
         "doy_cos": np.cos(doy_angle).astype(np.float32),
         "daylight_hours": daylight_hours.astype(np.float32),
-    }
-
-
-def daily_known_covariates(
-    timestamps: Sequence[datetime],
-    latitude: float | None = None,
-    elevation_m: float | None = None,
-) -> dict[str, np.ndarray]:
-    """daily_known_covariates computes daily clear-sky radiation, daylight duration, and seasonal angles."""
-    if not timestamps:
-        return {}
-
-    lat_deg = 0.0 if latitude is None or not np.isfinite(latitude) else float(latitude)
-    elev = 0.0 if elevation_m is None or not np.isfinite(elevation_m) else max(0.0, float(elevation_m))
-
-    doy, _ = _day_of_year_fraction(timestamps, timedelta(hours=12))
-    doy_angle, inv_dist_sq, declination, omega_s, lat_rad = _solar_angles(doy, lat_deg)
-
-    # FAO-56 daily extraterrestrial radiation R_a in MJ m^-2 day^-1
-    ra_mj = (
-        ((24.0 * 60.0) / np.pi)
-        * FAO56_SOLAR_CONSTANT_MJ_MIN
-        * inv_dist_sq
-        * (
-            (omega_s * np.sin(lat_rad) * np.sin(declination))
-            + (np.cos(lat_rad) * np.cos(declination) * np.sin(omega_s))
-        )
-    )
-    ra_mj = np.maximum(0.0, ra_mj)
-    clear_sky_mj = (0.75 + (2.0e-5 * elev)) * ra_mj
-    daylight_hours = (24.0 / np.pi) * omega_s
-
-    return {
-        "clear_sky_radiation_mj": clear_sky_mj.astype(np.float32),
-        "daylight_hours": daylight_hours.astype(np.float32),
-        "doy_sin": np.sin(doy_angle).astype(np.float32),
-        "doy_cos": np.cos(doy_angle).astype(np.float32),
     }
