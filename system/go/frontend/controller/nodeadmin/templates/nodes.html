@@ -95,6 +95,9 @@
         </div>
 
         {{ if .Nodes }}
+        <noscript>
+          <p class="section-subtitle">JavaScript is required to confirm node deletion.</p>
+        </noscript>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Registered nodes table">
           <table class="nodes-table">
             <caption class="visually-hidden">Registered weather station nodes list</caption>
@@ -145,7 +148,7 @@
     </footer>
   </div>
   <dialog id="delete-node-dialog" class="confirm-dialog" aria-labelledby="delete-node-dialog-title" aria-describedby="delete-node-confirm-text">
-    <h1 id="delete-node-dialog-title">Delete node?</h1>
+    <h2 id="delete-node-dialog-title">Delete node?</h2>
     <p id="delete-node-confirm-text"></p>
     <div class="dialog-actions">
       <button type="button" id="delete-node-cancel" class="btn-secondary" autofocus>Cancel</button>

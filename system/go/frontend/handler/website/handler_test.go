@@ -28,6 +28,7 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 		setup           func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient)
 		wantStatusCode  int
 		wantContains    string
+		wantContainsAll []string
 		wantNotContains string
 	}{
 		{
@@ -134,6 +135,37 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 			wantContains:   "status-badge status-offline",
 		},
 		{
+			name:   "renders visually-hidden sunrise and sunset labels when sun times exist",
+			method: http.MethodGet,
+			url:    "/",
+			setup: func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient) {
+				temp := float32(20.0)
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{
+							{NodeId: "station-omega", Latitude: 45.0703, Longitude: 7.6869},
+						},
+					}, nil)
+				client.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{
+								NodeId:      "station-omega",
+								Timestamp:   pb.Time(time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)),
+								Temperature: &temp,
+							},
+						},
+					}, nil)
+			},
+			wantStatusCode: http.StatusOK,
+			wantContainsAll: []string{
+				`<span class="visually-hidden">Sunrise: </span>`,
+				`<span class="visually-hidden">Sunset: </span>`,
+			},
+		},
+		{
 			name:   "method not allowed for POST",
 			method: http.MethodPost,
 			url:    "/",
@@ -200,6 +232,11 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 			body := recorder.Body.String()
 			if testCase.wantContains != "" && !strings.Contains(body, testCase.wantContains) {
 				t.Fatalf("body does not contain %q", testCase.wantContains)
+			}
+			for _, want := range testCase.wantContainsAll {
+				if !strings.Contains(body, want) {
+					t.Fatalf("body does not contain %q", want)
+				}
 			}
 			if testCase.wantNotContains != "" && strings.Contains(body, testCase.wantNotContains) {
 				t.Fatalf("body unexpectedly contains %q", testCase.wantNotContains)
