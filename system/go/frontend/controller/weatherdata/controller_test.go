@@ -707,7 +707,6 @@ func TestGetDashboardData(t *testing.T) {
 				AnyTimes()
 
 			dbGateway, err := database.New(database.GatewayParams{
-				Logger:           zap.NewNop(),
 				Config:           commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient:    readingClient,
 				PredictionClient: predictionClient,
@@ -787,7 +786,6 @@ func TestGetDashboardDataDefaultNodeEnv(t *testing.T) {
 				Return(&protodatabasev1.GetClimateAggregatesResponse{}, nil)
 
 			dbGateway, err := database.New(database.GatewayParams{
-				Logger:           zap.NewNop(),
 				Config:           commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient:    readingClient,
 				PredictionClient: predictionClient,

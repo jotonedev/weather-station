@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonDB "weather-station/common/database"
@@ -60,7 +59,6 @@ func TestGatewayGetLatestReadings(t *testing.T) {
 			testCase.setup(client)
 
 			gateway, err := New(GatewayParams{
-				Logger:        zap.NewNop(),
 				Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient: client,
 			})
@@ -99,7 +97,6 @@ func TestGatewayListNodeCoordinates(t *testing.T) {
 		}, nil)
 
 	gateway, err := New(GatewayParams{
-		Logger:        zap.NewNop(),
 		Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 		ReadingClient: readingClient,
 		NodeClient:    nodeClient,
@@ -168,7 +165,6 @@ func TestGatewayListReadingNodeIDs(t *testing.T) {
 			}
 
 			gateway, err := New(GatewayParams{
-				Logger:        zap.NewNop(),
 				Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient: readingClient,
 				NodeClient:    nodeClient,
@@ -259,7 +255,6 @@ func TestGatewayCreateAndDeleteNode(t *testing.T) {
 			tc.setup(nodeClient)
 
 			gateway, err := New(GatewayParams{
-				Logger:     zap.NewNop(),
 				Config:     commonDB.Config{Address: "127.0.0.1:8090"},
 				NodeClient: nodeClient,
 			})
@@ -344,7 +339,6 @@ func TestGatewayGetForecast(t *testing.T) {
 			}
 
 			gateway, err := New(GatewayParams{
-				Logger:           zap.NewNop(),
 				Config:           commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient:    readingClient,
 				PredictionClient: predictionClient,
@@ -430,7 +424,6 @@ func TestGatewayGetClimateAggregates(t *testing.T) {
 			}
 
 			gateway, err := New(GatewayParams{
-				Logger:          zap.NewNop(),
 				Config:          commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient:   readingClient,
 				AggregateClient: aggregateClient,
@@ -458,7 +451,6 @@ func TestGatewayGetClimateAggregates(t *testing.T) {
 
 func TestNewGatewayValidation(t *testing.T) {
 	_, err := New(GatewayParams{
-		Logger: zap.NewNop(),
 		Config: commonDB.Config{Address: "127.0.0.1:8090"},
 	})
 	if !errors.Is(err, commonDB.ErrNoClient) {

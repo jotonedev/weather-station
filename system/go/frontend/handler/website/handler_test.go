@@ -155,7 +155,6 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 				AnyTimes()
 
 			dbGateway, err := database.New(database.GatewayParams{
-				Logger:        zap.NewNop(),
 				Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 				ReadingClient: mockClient,
 				NodeClient:    nodeClient,
@@ -173,7 +172,6 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 			}
 
 			templateCtrl, err := homepage.New(homepage.ControllerParams{
-				Logger:      zap.NewNop(),
 				WeatherData: dataCtrl,
 			})
 			if err != nil {

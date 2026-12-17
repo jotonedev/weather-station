@@ -16,9 +16,7 @@ import (
 
 func newTestHandler(t *testing.T) *Handler {
 	t.Helper()
-	ctrl, err := staticctrl.New(staticctrl.ControllerParams{
-		Logger: zap.NewNop(),
-	})
+	ctrl, err := staticctrl.New(staticctrl.ControllerParams{})
 	if err != nil {
 		t.Fatalf("failed to create static controller: %v", err)
 	}

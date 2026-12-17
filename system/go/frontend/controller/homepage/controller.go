@@ -6,14 +6,12 @@ import (
 	"fmt"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 
 	"weather-station/frontend/controller/weatherdata"
 )
 
 // Controller handles HTML template rendering for the homepage.
 type Controller struct {
-	log         *zap.Logger
 	weatherData *weatherdata.Controller
 }
 
@@ -21,14 +19,12 @@ type Controller struct {
 type ControllerParams struct {
 	fx.In
 
-	Logger      *zap.Logger
 	WeatherData *weatherdata.Controller
 }
 
 // New creates a new homepage template Controller instance.
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log:         params.Logger,
 		weatherData: params.WeatherData,
 	}, nil
 }

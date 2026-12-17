@@ -35,7 +35,6 @@ func TestRenderUnregisteredStations(t *testing.T) {
 		}, nil)
 
 	gateway, err := database.New(database.GatewayParams{
-		Logger:        zap.NewNop(),
 		Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 		ReadingClient: readingClient,
 		NodeClient:    nodeClient,
@@ -80,7 +79,6 @@ func TestRenderWithoutUnregisteredStations(t *testing.T) {
 		Return(&protodatabasev1.ListReadingNodeIDsResponse{}, nil)
 
 	gateway, err := database.New(database.GatewayParams{
-		Logger:        zap.NewNop(),
 		Config:        commonDB.Config{Address: "127.0.0.1:8090"},
 		ReadingClient: readingClient,
 		NodeClient:    nodeClient,

@@ -13,7 +13,6 @@ import (
 	"weather-station/common/errs"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 )
 
 //go:embed assets
@@ -37,19 +36,16 @@ type Asset struct {
 
 // Controller serves embedded static assets with path traversal protection.
 type Controller struct {
-	log    *zap.Logger
 	assets map[string]Asset
 }
 
 // ControllerParams defines dependencies for Controller.
 type ControllerParams struct {
 	fx.In
-
-	Logger *zap.Logger
 }
 
 // New creates a new static asset Controller instance.
-func New(params ControllerParams) (*Controller, error) {
+func New(_ ControllerParams) (*Controller, error) {
 	subFS, err := fs.Sub(embeddedAssets, "assets")
 	if err != nil {
 		return nil, err
@@ -98,7 +94,6 @@ func New(params ControllerParams) (*Controller, error) {
 	}
 
 	return &Controller{
-		log:    params.Logger,
 		assets: assets,
 	}, nil
 }

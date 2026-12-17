@@ -51,7 +51,6 @@ func fetchCSRF(t *testing.T, handler *Handler) (string, string) {
 func newTestHandler(t *testing.T, nodeClient *mocks.MockNodeDatabaseServiceClient) *Handler {
 	t.Helper()
 	gw, err := database.New(database.GatewayParams{
-		Logger:     zap.NewNop(),
 		Config:     commonDB.Config{Address: "127.0.0.1:8090"},
 		NodeClient: nodeClient,
 	})
