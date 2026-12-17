@@ -833,8 +833,7 @@
   }
 
   .wx-icon.wi-day-sunny,
-  .wx-icon.wi-day-cloudy,
-  .wx-icon.wi-night-clear {
+  .wx-icon.wi-day-cloudy {
     color: var(--sun);
   }
 

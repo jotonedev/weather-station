@@ -559,11 +559,11 @@ func TestGetDashboardData(t *testing.T) {
 				if data.LatestReading == nil {
 					t.Fatal("expected LatestReading to not be nil")
 				}
-				if data.LatestReading.ConditionIcon != "wi-night-clear" {
-					t.Fatalf("ConditionIcon = %q, want wi-night-clear", data.LatestReading.ConditionIcon)
+				if data.LatestReading.ConditionIcon != "wi-night-alt-cloudy" {
+					t.Fatalf("ConditionIcon = %q, want wi-night-alt-cloudy", data.LatestReading.ConditionIcon)
 				}
-				if data.LatestReading.ConditionLabel != "Dry" {
-					t.Fatalf("ConditionLabel = %q, want Dry", data.LatestReading.ConditionLabel)
+				if data.LatestReading.ConditionLabel != "Clear Sky" {
+					t.Fatalf("ConditionLabel = %q, want Clear Sky", data.LatestReading.ConditionLabel)
 				}
 				if data.HeroBackdrop != "night-clear" {
 					t.Fatalf("HeroBackdrop = %q, want night-clear", data.HeroBackdrop)
@@ -622,8 +622,8 @@ func TestGetDashboardData(t *testing.T) {
 				if !data.IsNight {
 					t.Fatal("expected night for the 22:00 UTC summer reading in Turin")
 				}
-				if data.LatestReading == nil || data.LatestReading.ConditionIcon != "wi-night-clear" {
-					t.Fatalf("ConditionIcon = %+v, want wi-night-clear", data.LatestReading)
+				if data.LatestReading == nil || data.LatestReading.ConditionIcon != "wi-night-alt-cloudy" {
+					t.Fatalf("ConditionIcon = %+v, want wi-night-alt-cloudy", data.LatestReading)
 				}
 			},
 		},

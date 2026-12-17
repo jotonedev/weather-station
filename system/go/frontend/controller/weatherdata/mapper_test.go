@@ -104,11 +104,11 @@ func TestPbDailyToView(t *testing.T) {
 	if view.MinTemperature != "18.4 °C" || view.MaxTemperature != "18.4 °C" {
 		t.Fatalf("Min/Max = %q / %q, want 18.4 °C / 18.4 °C", view.MinTemperature, view.MaxTemperature)
 	}
-	if view.ConditionIcon != "wi-day-sunny" {
-		t.Fatalf("ConditionIcon = %q, want wi-day-sunny", view.ConditionIcon)
+	if view.ConditionIcon != "wi-day-cloudy" {
+		t.Fatalf("ConditionIcon = %q, want wi-day-cloudy", view.ConditionIcon)
 	}
-	if view.ConditionLabel != "Dry" {
-		t.Fatalf("ConditionLabel = %q, want Dry", view.ConditionLabel)
+	if view.ConditionLabel != "Clear Sky" {
+		t.Fatalf("ConditionLabel = %q, want Clear Sky", view.ConditionLabel)
 	}
 
 	todayView := pbDailyToView(&protodatabasev1.DailyPrediction{
@@ -249,11 +249,10 @@ func TestNightIcon(t *testing.T) {
 		class string
 		want  string
 	}{
-		{"wi-day-sunny", "wi-night-clear"},
 		{"wi-day-cloudy", "wi-night-alt-cloudy"},
 		{"wi-showers", "wi-night-alt-showers"},
 		{"wi-rain", "wi-night-alt-rain"},
-		{"wi-cloudy", "wi-cloudy"},
+		{"wi-day-sunny", "wi-day-sunny"},
 	}
 
 	for _, tt := range testCases {
@@ -271,8 +270,8 @@ func TestHeroBackdropVariant(t *testing.T) {
 		isNight bool
 		want    string
 	}{
-		{"Dry", false, "day-clear"},
-		{"Dry", true, "night-clear"},
+		{"Clear Sky", false, "day-clear"},
+		{"Clear Sky", true, "night-clear"},
 		{"Light Rain", true, "night-rain"},
 		{"Heavy Rain", false, "day-rain"},
 		{"Something Else", false, "day-cloudy"},
@@ -296,8 +295,8 @@ func TestClassifyWeatherCondition(t *testing.T) {
 		wantIcon  string
 		wantLabel string
 	}{
-		{"nil rainfall is dry", nil, "wi-day-sunny", "Dry"},
-		{"zero rainfall is dry", f32(0.0), "wi-day-sunny", "Dry"},
+		{"nil rainfall is clear sky", nil, "wi-day-cloudy", "Clear Sky"},
+		{"zero rainfall is clear sky", f32(0.0), "wi-day-cloudy", "Clear Sky"},
 		{"light rain", f32(0.5), "wi-showers", "Light Rain"},
 		{"heavy rain", f32(4.0), "wi-rain", "Heavy Rain"},
 	}
@@ -360,12 +359,12 @@ func TestClassifyForecastCondition(t *testing.T) {
 		wantIcon  string
 		wantLabel string
 	}{
-		{"hourly dry low prob", false, f32(0.0), f32(0.25), "wi-day-sunny", "Dry"},
+		{"hourly dry low prob", false, f32(0.0), f32(0.25), "wi-day-cloudy", "Clear Sky"},
 		{"hourly moderate prob triggers showers", false, f32(0.0), f32(0.45), "wi-showers", "Light Rain"},
 		{"hourly rainfall >= 0.2 triggers showers even with low prob", false, f32(0.3), f32(0.2), "wi-showers", "Light Rain"},
 		{"hourly heavy rain", false, f32(4.5), f32(0.9), "wi-rain", "Heavy Rain"},
 		{"hourly nil prob uses rainfall", false, f32(0.2), nil, "wi-showers", "Light Rain"},
-		{"daily sub-1mm drizzle with low prob stays dry", true, f32(0.4), f32(0.36), "wi-day-sunny", "Dry"},
+		{"daily sub-1mm drizzle with low prob stays clear sky", true, f32(0.4), f32(0.36), "wi-day-cloudy", "Clear Sky"},
 		{"daily rainfall >= 1.0 triggers light rain", true, f32(2.5), f32(0.35), "wi-showers", "Light Rain"},
 		{"daily rainfall >= 10.0 triggers heavy rain", true, f32(12.0), f32(0.90), "wi-rain", "Heavy Rain"},
 		{"daily moderate rain >= 4.0 stays light rain below 10.0", true, f32(5.0), f32(0.80), "wi-showers", "Light Rain"},
