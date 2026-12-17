@@ -96,7 +96,7 @@ func matchETag(clientHeader, serverETag string) bool {
 		return true
 	}
 	serverClean := strings.TrimPrefix(serverETag, "W/")
-	for _, rawTag := range strings.Split(clientHeader, ",") {
+	for rawTag := range strings.SplitSeq(clientHeader, ",") {
 		tag := strings.TrimSpace(rawTag)
 		tag = strings.TrimPrefix(tag, "W/")
 		if tag == serverClean {
@@ -110,7 +110,7 @@ func acceptsGzip(header string) bool {
 	if header == "" {
 		return false
 	}
-	for _, rawEnc := range strings.Split(header, ",") {
+	for rawEnc := range strings.SplitSeq(header, ",") {
 		enc := strings.TrimSpace(rawEnc)
 		if enc == "*" || strings.HasPrefix(enc, "gzip") {
 			if strings.Contains(enc, ";") {

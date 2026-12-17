@@ -261,9 +261,9 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 				Timestamp:     testTime,
 				Temperature:   float32Value(21.5),
 				Humidity:      float32Value(55),
-				AckLQI:        int32Ptr(255),
-				BootCount:     int32Ptr(-3),
-				BufferDropped: int32Ptr(65535),
+				AckLQI:        new(int32(255)),
+				BootCount:     new(int32(-3)),
+				BufferDropped: new(int32(65535)),
 			},
 			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
 				if got.GetStatus() != protodatabasev1.ReadingStatus_READING_STATUS_OKAY {
@@ -276,9 +276,9 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 			reading: Reading{
 				NodeID:           "station-degraded-magnet",
 				Timestamp:        testTime,
-				AnemoAGCVariance: int32Ptr(65535),
-				VaneAGCVariance:  int32Ptr(300),
-				RainAGCVariance:  int32Ptr(65535),
+				AnemoAGCVariance: new(int32(65535)),
+				VaneAGCVariance:  new(int32(300)),
+				RainAGCVariance:  new(int32(65535)),
 			},
 			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
 				if got.GetStatus() != protodatabasev1.ReadingStatus_READING_STATUS_OKAY {
@@ -291,7 +291,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 			reading: Reading{
 				NodeID:           "station-bad-variance",
 				Timestamp:        testTime,
-				AnemoAGCVariance: int32Ptr(65536),
+				AnemoAGCVariance: new(int32(65536)),
 			},
 			wantErr:     true,
 			expectedErr: errs.ErrReadingOutOfRange,
@@ -341,7 +341,7 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 			reading: Reading{
 				NodeID:    "station-negpm",
 				Timestamp: testTime,
-				PM1_0:     int32Ptr(-1),
+				PM1_0:     new(int32(-1)),
 			},
 			wantErr:     true,
 			expectedErr: errs.ErrReadingOutOfRange,

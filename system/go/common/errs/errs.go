@@ -77,8 +77,7 @@ var (
 
 // CodeOf returns the code of the first coded error in the chain, defaulting to CodeInternal.
 func CodeOf(err error) Code {
-	var target *Error
-	if errors.As(err, &target) {
+	if target, ok := errors.AsType[*Error](err); ok {
 		return target.Code
 	}
 	return CodeInternal
@@ -119,8 +118,7 @@ func ToHTTP(err error) (int, string) {
 	if errors.Is(err, context.Canceled) {
 		return 499, "request canceled"
 	}
-	var target *Error
-	if errors.As(err, &target) {
+	if target, ok := errors.AsType[*Error](err); ok {
 		if target.Code == CodeInternal {
 			return http.StatusInternalServerError, "internal server error"
 		}
@@ -140,8 +138,7 @@ func ToGRPC(err error) error {
 	if errors.Is(err, context.Canceled) {
 		return status.Error(codes.Canceled, "request canceled")
 	}
-	var target *Error
-	if errors.As(err, &target) {
+	if target, ok := errors.AsType[*Error](err); ok {
 		if target.Code == CodeInternal {
 			return status.Error(codes.Internal, "internal error")
 		}

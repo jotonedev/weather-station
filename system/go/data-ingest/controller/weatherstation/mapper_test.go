@@ -8,14 +8,6 @@ import (
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
-func float32Ptr(value float32) *float32 {
-	return &value
-}
-
-func int32Ptr(value int32) *int32 {
-	return &value
-}
-
 func assertPBFloat32Ptr(t *testing.T, fieldName string, got *float32, want float32) {
 	t.Helper()
 	if got == nil {
@@ -63,37 +55,37 @@ func TestReadingToPB(t *testing.T) {
 			input: Reading{
 				NodeID:           "node-1",
 				Timestamp:        testTime,
-				WindSpeed:        float32Ptr(3.2),
-				WindGust:         float32Ptr(6.4),
-				WindAngle:        float32Ptr(180.5),
-				RawWindSpeed:     float32Ptr(3.4),
-				RawWindAngle:     float32Ptr(181.0),
-				Temperature:      float32Ptr(23.4),
-				Humidity:         float32Ptr(56.7),
-				Pressure:         float32Ptr(1012.8),
-				Rain1h:           float32Ptr(0.4),
-				Rain24h:          float32Ptr(4.2),
-				RainRate:         float32Ptr(1.1),
-				PM1_0:            int32Ptr(8),
-				PM2_5:            int32Ptr(15),
-				PM10_0:           int32Ptr(24),
-				AnemoStatus:      int32Ptr(1),
-				AnemoAGC:         int32Ptr(110),
-				AnemoAGCVariance: int32Ptr(5),
-				VaneStatus:       int32Ptr(2),
-				VaneAGC:          int32Ptr(120),
-				VaneAGCVariance:  int32Ptr(6),
-				RainStatus:       int32Ptr(3),
-				RainAGC:          int32Ptr(130),
-				RainAGCVariance:  int32Ptr(7),
-				HealthFlags:      int32Ptr(4),
-				ResetReason:      int32Ptr(5),
-				BootCount:        int32Ptr(6),
-				AckRSSI:          int32Ptr(-60),
-				AckLQI:           int32Ptr(220),
-				RxRSSI:           int32Ptr(-65),
-				RxLQI:            int32Ptr(210),
-				BufferDropped:    int32Ptr(8),
+				WindSpeed:        new(float32(3.2)),
+				WindGust:         new(float32(6.4)),
+				WindAngle:        new(float32(180.5)),
+				RawWindSpeed:     new(float32(3.4)),
+				RawWindAngle:     new(float32(181.0)),
+				Temperature:      new(float32(23.4)),
+				Humidity:         new(float32(56.7)),
+				Pressure:         new(float32(1012.8)),
+				Rain1h:           new(float32(0.4)),
+				Rain24h:          new(float32(4.2)),
+				RainRate:         new(float32(1.1)),
+				PM1_0:            new(int32(8)),
+				PM2_5:            new(int32(15)),
+				PM10_0:           new(int32(24)),
+				AnemoStatus:      new(int32(1)),
+				AnemoAGC:         new(int32(110)),
+				AnemoAGCVariance: new(int32(5)),
+				VaneStatus:       new(int32(2)),
+				VaneAGC:          new(int32(120)),
+				VaneAGCVariance:  new(int32(6)),
+				RainStatus:       new(int32(3)),
+				RainAGC:          new(int32(130)),
+				RainAGCVariance:  new(int32(7)),
+				HealthFlags:      new(int32(4)),
+				ResetReason:      new(int32(5)),
+				BootCount:        new(int32(6)),
+				AckRSSI:          new(int32(-60)),
+				AckLQI:           new(int32(220)),
+				RxRSSI:           new(int32(-65)),
+				RxLQI:            new(int32(210)),
+				BufferDropped:    new(int32(8)),
 			},
 			check: func(t *testing.T, pbReading *protodatabasev1.Reading) {
 				if pbReading.NodeId != "node-1" {
@@ -157,10 +149,10 @@ func TestReadingToPB(t *testing.T) {
 			input: Reading{
 				NodeID:      "node-3",
 				Timestamp:   testTime,
-				Temperature: float32Ptr(0),
-				Rain1h:      float32Ptr(0),
-				PM1_0:       int32Ptr(0),
-				HealthFlags: int32Ptr(7),
+				Temperature: new(float32(0)),
+				Rain1h:      new(float32(0)),
+				PM1_0:       new(int32(0)),
+				HealthFlags: new(int32(7)),
 			},
 			check: func(t *testing.T, pbReading *protodatabasev1.Reading) {
 				assertPBFloat32Ptr(t, "Temperature", pbReading.Temperature, 0)

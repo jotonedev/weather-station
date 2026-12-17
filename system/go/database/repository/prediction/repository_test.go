@@ -322,12 +322,12 @@ func TestInMemoryPredictions_Concurrency(t *testing.T) {
 	const iterations = 50
 
 	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
+	for w := range workers {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
 			nodeID := fmt.Sprintf("station-%d", workerID%4)
-			for i := 0; i < iterations; i++ {
+			for i := range iterations {
 				ts := baseTs.Add(time.Duration(i) * time.Minute)
 				temp := float32(15.0 + float32(i)*0.1)
 

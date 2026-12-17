@@ -11,7 +11,7 @@ import (
 
 // ForecastRunner abstracts running forecasts for weather predictions.
 //
-//go:generate go run go.uber.org/mock/mockgen -destination ../internal/mocks/runner.go -package mocks -self_package weather-station/inference-job/internal/mocks weather-station/inference-job/controller ForecastRunner
+//go:generate go tool mockgen -destination ../internal/mocks/runner.go -package mocks -self_package weather-station/inference-job/internal/mocks weather-station/inference-job/controller ForecastRunner
 type ForecastRunner interface {
 	RunHourlyForecast(ctx context.Context, horizonHours int32) error
 	RunDailyForecast(ctx context.Context, horizonDays int32) error

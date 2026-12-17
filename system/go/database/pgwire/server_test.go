@@ -3,6 +3,7 @@ package pgwire
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -33,9 +34,9 @@ func (l *testLifecycle) start(ctx context.Context) error {
 }
 
 func (l *testLifecycle) stop(ctx context.Context) error {
-	for i := len(l.hooks) - 1; i >= 0; i-- {
-		if l.hooks[i].OnStop != nil {
-			if err := l.hooks[i].OnStop(ctx); err != nil {
+	for _, v := range slices.Backward(l.hooks) {
+		if v.OnStop != nil {
+			if err := v.OnStop(ctx); err != nil {
 				return err
 			}
 		}
