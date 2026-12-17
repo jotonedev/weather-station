@@ -198,7 +198,6 @@ func TestBatchHandlerServeHTTP(t *testing.T) {
 			testCase.setup(mockClient)
 
 			dbGateway, err := database.New(database.GatewayParams{
-				Logger: zap.NewNop(),
 				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: mockClient,
 			})
@@ -207,7 +206,6 @@ func TestBatchHandlerServeHTTP(t *testing.T) {
 			}
 
 			controller, err := weatherstation.New(weatherstation.ControllerParams{
-				Logger:   zap.NewNop(),
 				Database: dbGateway,
 			})
 			if err != nil {

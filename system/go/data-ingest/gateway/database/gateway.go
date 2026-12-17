@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 
 	grpcclient "weather-station/common/client/grpc"
 	commonDB "weather-station/common/database"
@@ -22,7 +21,6 @@ var (
 
 // Gateway provides access to the database gRPC service.
 type Gateway struct {
-	log    *zap.Logger
 	client protodatabasev1.ReadingDatabaseServiceClient
 	health grpc_health_v1.HealthClient
 }
@@ -36,7 +34,6 @@ func (g *Gateway) HealthClient() grpc_health_v1.HealthClient {
 type GatewayParams struct {
 	fx.In
 
-	Logger        *zap.Logger
 	Config        commonDB.Config
 	ClientFactory *grpcclient.ClientFactory                    `optional:"true"`
 	Client        protodatabasev1.ReadingDatabaseServiceClient `optional:"true"`
@@ -47,7 +44,6 @@ type GatewayParams struct {
 func New(params GatewayParams) (*Gateway, error) {
 	if params.Client != nil {
 		return &Gateway{
-			log:    params.Logger,
 			client: params.Client,
 			health: params.HealthClient,
 		}, nil
@@ -59,7 +55,6 @@ func New(params GatewayParams) (*Gateway, error) {
 	}
 
 	return &Gateway{
-		log:    params.Logger,
 		client: protodatabasev1.NewReadingDatabaseServiceClient(conn),
 		health: grpc_health_v1.NewHealthClient(conn),
 	}, nil

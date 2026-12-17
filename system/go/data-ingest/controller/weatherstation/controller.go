@@ -8,7 +8,6 @@ import (
 	"weather-station/common/errs"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 
 	"weather-station/data-ingest/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
@@ -16,7 +15,6 @@ import (
 
 // Controller handles business logic for incoming weather station readings.
 type Controller struct {
-	log       *zap.Logger
 	db        *database.Gateway
 	telemetry *TelemetryStore
 }
@@ -25,7 +23,6 @@ type Controller struct {
 type ControllerParams struct {
 	fx.In
 
-	Logger    *zap.Logger
 	Database  *database.Gateway
 	Telemetry *TelemetryStore
 }
@@ -33,7 +30,6 @@ type ControllerParams struct {
 // New creates a new weatherstation Controller instance.
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log:       params.Logger,
 		db:        params.Database,
 		telemetry: params.Telemetry,
 	}, nil

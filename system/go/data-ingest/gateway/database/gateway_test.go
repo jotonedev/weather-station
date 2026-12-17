@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
 	commonDB "weather-station/common/database"
@@ -72,7 +71,6 @@ func TestGatewayStoreReading(t *testing.T) {
 			testCase.setup(client)
 
 			gateway, err := New(GatewayParams{
-				Logger: zap.NewNop(),
 				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: client,
 			})
@@ -99,7 +97,6 @@ func TestGatewayStoreReading(t *testing.T) {
 
 func TestNewGatewayValidation(t *testing.T) {
 	_, err := New(GatewayParams{
-		Logger: zap.NewNop(),
 		Config: commonDB.Config{Address: "127.0.0.1:8090"},
 	})
 	if !errors.Is(err, commonDB.ErrNoClient) {

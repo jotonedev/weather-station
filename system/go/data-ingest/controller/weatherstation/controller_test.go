@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
 	commonDB "weather-station/common/database"
@@ -107,7 +106,6 @@ func TestControllerStoreReading(t *testing.T) {
 			testCase.setup(mockClient)
 
 			dbGateway, err := database.New(database.GatewayParams{
-				Logger: zap.NewNop(),
 				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: mockClient,
 			})
@@ -116,7 +114,6 @@ func TestControllerStoreReading(t *testing.T) {
 			}
 
 			controller, err := New(ControllerParams{
-				Logger:   zap.NewNop(),
 				Database: dbGateway,
 			})
 			if err != nil {
@@ -210,7 +207,6 @@ func TestControllerStoreReadings(t *testing.T) {
 			testCase.setup(mockClient)
 
 			dbGateway, err := database.New(database.GatewayParams{
-				Logger: zap.NewNop(),
 				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: mockClient,
 			})
@@ -219,7 +215,6 @@ func TestControllerStoreReadings(t *testing.T) {
 			}
 
 			controller, err := New(ControllerParams{
-				Logger:   zap.NewNop(),
 				Database: dbGateway,
 			})
 			if err != nil {
@@ -362,7 +357,6 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 			}
 
 			dbGateway, err := database.New(database.GatewayParams{
-				Logger: zap.NewNop(),
 				Config: commonDB.Config{Address: "127.0.0.1:8090"},
 				Client: mockClient,
 			})
@@ -371,7 +365,6 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 			}
 
 			controller, err := New(ControllerParams{
-				Logger:   zap.NewNop(),
 				Database: dbGateway,
 			})
 			if err != nil {
@@ -400,7 +393,6 @@ func TestControllerStoreReadingsRejectsOutOfRange(t *testing.T) {
 	mockClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
 
 	dbGateway, err := database.New(database.GatewayParams{
-		Logger: zap.NewNop(),
 		Config: commonDB.Config{Address: "127.0.0.1:8090"},
 		Client: mockClient,
 	})
@@ -409,7 +401,6 @@ func TestControllerStoreReadingsRejectsOutOfRange(t *testing.T) {
 	}
 
 	controller, err := New(ControllerParams{
-		Logger:   zap.NewNop(),
 		Database: dbGateway,
 	})
 	if err != nil {
@@ -438,7 +429,6 @@ func TestControllerTelemetryUpdatedOnlyOnDBSuccess(t *testing.T) {
 		Return(nil, errors.New("db down"))
 
 	dbGateway, err := database.New(database.GatewayParams{
-		Logger: zap.NewNop(),
 		Config: commonDB.Config{Address: "127.0.0.1:8090"},
 		Client: mockClient,
 	})
@@ -448,7 +438,6 @@ func TestControllerTelemetryUpdatedOnlyOnDBSuccess(t *testing.T) {
 
 	telemetryStore := NewTelemetryStore()
 	controller, err := New(ControllerParams{
-		Logger:    zap.NewNop(),
 		Database:  dbGateway,
 		Telemetry: telemetryStore,
 	})
