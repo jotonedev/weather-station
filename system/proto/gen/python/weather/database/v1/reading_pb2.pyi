@@ -5,7 +5,7 @@ from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from collections.abc import Mapping as _Mapping
-from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
+from typing import Any as _Any, ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
@@ -56,4 +56,4 @@ class Reading(_message.Message):
     pm10: int
     status: ReadingStatus
     wind_gust: float
-    def __init__(self, node_id: _Optional[str] = ..., timestamp: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., wind_speed: _Optional[float] = ..., wind_angle: _Optional[float] = ..., raw_wind_speed: _Optional[float] = ..., raw_wind_angle: _Optional[float] = ..., temperature: _Optional[float] = ..., humidity: _Optional[float] = ..., pressure: _Optional[float] = ..., rain1h: _Optional[float] = ..., rain24h: _Optional[float] = ..., rain_rate: _Optional[float] = ..., pm1: _Optional[int] = ..., pm25: _Optional[int] = ..., pm10: _Optional[int] = ..., status: _Optional[_Union[ReadingStatus, str]] = ..., wind_gust: _Optional[float] = ...) -> None: ...
+    def __init__(self, node_id: _Optional[str] = ..., timestamp: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping[_Any, _Any]]] = ..., wind_speed: _Optional[float] = ..., wind_angle: _Optional[float] = ..., raw_wind_speed: _Optional[float] = ..., raw_wind_angle: _Optional[float] = ..., temperature: _Optional[float] = ..., humidity: _Optional[float] = ..., pressure: _Optional[float] = ..., rain1h: _Optional[float] = ..., rain24h: _Optional[float] = ..., rain_rate: _Optional[float] = ..., pm1: _Optional[int] = ..., pm25: _Optional[int] = ..., pm10: _Optional[int] = ..., status: _Optional[_Union[ReadingStatus, str]] = ..., wind_gust: _Optional[float] = ...) -> None: ...

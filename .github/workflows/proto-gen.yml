@@ -29,6 +29,8 @@ jobs:
     timeout-minutes: 15
     env:
       BUF_VERSION: v1.73.0
+      PROTOC_GEN_GO_VERSION: v1.36.12
+      PROTOC_GEN_GO_GRPC_VERSION: v1.6.2
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -39,15 +41,29 @@ jobs:
           version: ${{ env.BUF_VERSION }}
 
       - name: Setup Go
+        id: setup-go
         uses: actions/setup-go@v7
         with:
           go-version-file: 'system/go.work'
+          cache: false
+
+      - name: Cache Go protoc plugins
+        id: protoc-plugins-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin
+          key: ${{ runner.os }}-protoc-plugins-go-${{ steps.setup-go.outputs.go-version }}-protobuf-${{ env.PROTOC_GEN_GO_VERSION }}-grpc-${{ env.PROTOC_GEN_GO_GRPC_VERSION }}
 
       - name: Install Go protoc plugins
+        if: steps.protoc-plugins-cache.outputs.cache-hit != 'true'
         run: |
-          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
-          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          export GOBIN="$HOME/go/bin"
+          mkdir -p "$GOBIN"
+          go install "google.golang.org/protobuf/cmd/protoc-gen-go@${PROTOC_GEN_GO_VERSION}"
+          go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@${PROTOC_GEN_GO_GRPC_VERSION}"
+
+      - name: Add Go protoc plugins to PATH
+        run: echo "$HOME/go/bin" >> "$GITHUB_PATH"
 
       - name: Lint
         working-directory: system/proto
