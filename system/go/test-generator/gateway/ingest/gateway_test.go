@@ -8,8 +8,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"go.uber.org/zap"
 )
 
 func TestNewConfig(t *testing.T) {
@@ -132,7 +130,6 @@ func TestGatewaySendReadings(t *testing.T) {
 			defer srv.Close()
 
 			gw, err := New(GatewayParams{
-				Logger: zap.NewNop(),
 				Client: srv.Client(),
 				Config: Config{
 					URL:      srv.URL,

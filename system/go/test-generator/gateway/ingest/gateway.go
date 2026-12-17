@@ -12,7 +12,6 @@ import (
 	"weather-station/common/errs"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 )
 
 var (
@@ -65,7 +64,6 @@ type batchRequest struct {
 
 // Gateway sends generated weather readings to the data-ingest HTTP service.
 type Gateway struct {
-	log    *zap.Logger
 	client *http.Client
 	cfg    Config
 }
@@ -74,7 +72,6 @@ type Gateway struct {
 type GatewayParams struct {
 	fx.In
 
-	Logger *zap.Logger
 	Client *http.Client
 	Config Config
 }
@@ -85,7 +82,6 @@ func New(params GatewayParams) (*Gateway, error) {
 		return nil, ErrNilHTTPClient
 	}
 	return &Gateway{
-		log:    params.Logger,
 		client: params.Client,
 		cfg:    params.Config,
 	}, nil
