@@ -32,7 +32,7 @@ func NewConfig() (Config, error) {
 
 	var nodeIDs []string
 	if rawNodes := strings.TrimSpace(os.Getenv("GENERATOR_NODE_IDS")); rawNodes != "" {
-		for _, part := range strings.Split(rawNodes, ",") {
+		for part := range strings.SplitSeq(rawNodes, ",") {
 			trimmed := strings.TrimSpace(part)
 			if trimmed != "" {
 				nodeIDs = append(nodeIDs, trimmed)

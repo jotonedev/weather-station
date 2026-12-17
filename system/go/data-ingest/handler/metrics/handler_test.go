@@ -414,19 +414,18 @@ func TestHandlerServeHTTPTransitionsFreshToStale(t *testing.T) {
 }
 
 func TestNormalizeMagnetStatus(t *testing.T) {
-	int32Ptr := func(v int32) *int32 { return &v }
 	tests := []struct {
 		name string
 		raw  *int32
 		want *int32
 	}{
 		{name: "nil stays nil", raw: nil, want: nil},
-		{name: "no magnet", raw: int32Ptr(0), want: int32Ptr(magnetStatusNoMagnet)},
-		{name: "ok 32", raw: int32Ptr(32), want: int32Ptr(magnetStatusOK)},
-		{name: "ok with reserved bits 103", raw: int32Ptr(103), want: int32Ptr(magnetStatusOK)},
-		{name: "too strong 40", raw: int32Ptr(40), want: int32Ptr(magnetStatusTooStrong)},
-		{name: "too weak 48", raw: int32Ptr(48), want: int32Ptr(magnetStatusTooWeak)},
-		{name: "i2c error 255", raw: int32Ptr(255), want: int32Ptr(magnetStatusI2CError)},
+		{name: "no magnet", raw: new(int32(0)), want: new(magnetStatusNoMagnet)},
+		{name: "ok 32", raw: new(int32(32)), want: new(magnetStatusOK)},
+		{name: "ok with reserved bits 103", raw: new(int32(103)), want: new(magnetStatusOK)},
+		{name: "too strong 40", raw: new(int32(40)), want: new(magnetStatusTooStrong)},
+		{name: "too weak 48", raw: new(int32(48)), want: new(magnetStatusTooWeak)},
+		{name: "i2c error 255", raw: new(int32(255)), want: new(magnetStatusI2CError)},
 	}
 
 	for _, tt := range tests {

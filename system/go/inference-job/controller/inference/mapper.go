@@ -127,10 +127,6 @@ func filterRemainingHourly(hourlyPreds []*protodatabasev1.HourlyPrediction, hour
 	return rem
 }
 
-func float32PtrOf(val float32) *float32 {
-	return &val
-}
-
 func blendTodayTemps(
 	today *protodatabasev1.DailyPrediction,
 	todayActual []*protodatabasev1.ClimateAggregate,
@@ -188,10 +184,10 @@ func blendTodayTemps(
 	newP10 = min(newP10, newMin)
 	newP90 = max(newP90, newMax)
 
-	today.MinTemperatureC = float32PtrOf(newMin)
-	today.MaxTemperatureC = float32PtrOf(newMax)
-	today.MinTemperatureCP10 = float32PtrOf(newP10)
-	today.MaxTemperatureCP90 = float32PtrOf(newP90)
+	today.MinTemperatureC = new(newMin)
+	today.MaxTemperatureC = new(newMax)
+	today.MinTemperatureCP10 = new(newP10)
+	today.MaxTemperatureCP90 = new(newP90)
 }
 
 func observedTempBounds(aggs []*protodatabasev1.ClimateAggregate) (minVal, maxVal float32, ok bool) {
@@ -294,8 +290,8 @@ func blendTodayHumidity(
 	if newMin > newMax {
 		newMin, newMax = newMax, newMin
 	}
-	today.MinHumidityPct = float32PtrOf(newMin)
-	today.MaxHumidityPct = float32PtrOf(newMax)
+	today.MinHumidityPct = new(newMin)
+	today.MaxHumidityPct = new(newMax)
 }
 
 func observedHumidityBounds(aggs []*protodatabasev1.ClimateAggregate) (minVal, maxVal float32, ok bool) {
@@ -388,8 +384,8 @@ func blendTodayRain(
 		totalRain = max(obsRainMm, float64(*today.RainfallMm))
 	}
 	p90 := max(totalRain, obsRainMm+remRainP90)
-	today.RainfallMm = float32PtrOf(float32(totalRain))
-	today.RainfallMmP90 = float32PtrOf(float32(p90))
+	today.RainfallMm = new(float32(totalRain))
+	today.RainfallMmP90 = new(float32(p90))
 
 	prob := float64(today.GetRainProbability())
 	if obsRainMm >= dailyRainThresholdMm {
@@ -409,5 +405,5 @@ func blendTodayRain(
 	}
 
 	prob = max(0.0, min(1.0, prob))
-	today.RainProbability = float32PtrOf(float32(prob))
+	today.RainProbability = new(float32(prob))
 }

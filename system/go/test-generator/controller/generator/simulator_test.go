@@ -135,7 +135,7 @@ func TestSimulatorIntervalIndependence(t *testing.T) {
 		sim := NewSimulator()
 		n := int(span / step)
 		var sumTemp, sumHumidity float64
-		for i := 0; i < n; i++ {
+		for i := range n {
 			reading := sim.NextReading("station-alpha", start.Add(time.Duration(i)*step))
 			sumTemp += float64(reading.Temperature)
 			sumHumidity += float64(reading.Humidity)
@@ -214,7 +214,7 @@ func TestSimulatorRestartKeepsRainTotals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			running := NewSimulator()
 			var last time.Time
-			for i := 0; i < 2*24*6; i++ {
+			for i := range 2 * 24 * 6 {
 				last = tc.start.Add(time.Duration(i) * 10 * time.Minute)
 				running.NextReading("station-alpha", last)
 			}

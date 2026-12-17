@@ -9,10 +9,6 @@ import (
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
-func float32Ptr(value float32) *float32 {
-	return &value
-}
-
 func TestToTimeSeriesObservations(t *testing.T) {
 	now := timestamppb.Now()
 
@@ -37,16 +33,16 @@ func TestToTimeSeriesObservations(t *testing.T) {
 				nil,
 				{
 					BucketStart:         now,
-					AvgTemperatureC:     float32Ptr(21.5),
-					AvgHumidityPct:      float32Ptr(55.0),
-					AvgPressureHpa:      float32Ptr(1013.2),
-					TotalRainfallMm:     float32Ptr(1.8),
-					AvgWindSpeedMps:     float32Ptr(4.5),
-					AvgWindDirectionDeg: float32Ptr(225.0),
-					MaxWindSpeedMps:     float32Ptr(9.0),
-					AvgWindUMps:         float32Ptr(3.2),
-					AvgWindVMps:         float32Ptr(3.2),
-					MaxRainRateMmh:      float32Ptr(4.0),
+					AvgTemperatureC:     new(float32(21.5)),
+					AvgHumidityPct:      new(float32(55.0)),
+					AvgPressureHpa:      new(float32(1013.2)),
+					TotalRainfallMm:     new(float32(1.8)),
+					AvgWindSpeedMps:     new(float32(4.5)),
+					AvgWindDirectionDeg: new(float32(225.0)),
+					MaxWindSpeedMps:     new(float32(9.0)),
+					AvgWindUMps:         new(float32(3.2)),
+					AvgWindVMps:         new(float32(3.2)),
+					MaxRainRateMmh:      new(float32(4.0)),
 				},
 				nil,
 			},
@@ -99,12 +95,12 @@ func TestToTimeSeriesObservationsSanitizesOutOfBoundsValues(t *testing.T) {
 	observations := ToTimeSeriesObservations([]*protodatabasev1.ClimateAggregate{
 		{
 			BucketStart:         now,
-			AvgTemperatureC:     float32Ptr(21.5),
-			AvgHumidityPct:      float32Ptr(120.0),
-			MaxRainRateMmh:      float32Ptr(2411.9),
-			AvgWindSpeedMps:     float32Ptr(200.0),
-			AvgWindDirectionDeg: float32Ptr(-5.0),
-			TotalRainfallMm:     float32Ptr(-1.0),
+			AvgTemperatureC:     new(float32(21.5)),
+			AvgHumidityPct:      new(float32(120.0)),
+			MaxRainRateMmh:      new(float32(2411.9)),
+			AvgWindSpeedMps:     new(float32(200.0)),
+			AvgWindDirectionDeg: new(float32(-5.0)),
+			TotalRainfallMm:     new(float32(-1.0)),
 		},
 	})
 	if len(observations) != 1 {
@@ -150,13 +146,13 @@ func TestBlendTodayPrediction(t *testing.T) {
 			todayActual: []*protodatabasev1.ClimateAggregate{
 				{
 					BucketStart:     timestamppb.New(time.Date(2026, 11, 24, 6, 0, 0, 0, time.UTC)),
-					MinTemperatureC: float32Ptr(5.0),
-					MaxTemperatureC: float32Ptr(8.0),
-					TotalRainfallMm: float32Ptr(1.4),
+					MinTemperatureC: new(float32(5.0)),
+					MaxTemperatureC: new(float32(8.0)),
+					TotalRainfallMm: new(float32(1.4)),
 				},
 			},
 			hourlyPreds: []*protodatabasev1.HourlyPrediction{
-				{HorizonHours: 1, TemperatureC: float32Ptr(12.5), RainfallMm: float32Ptr(0.1), RainProbability: float32Ptr(0.2)},
+				{HorizonHours: 1, TemperatureC: new(float32(12.5)), RainfallMm: new(float32(0.1)), RainProbability: new(float32(0.2))},
 			},
 			initialProb: 0.49,
 			wantProbMin: 1.0,
@@ -171,13 +167,13 @@ func TestBlendTodayPrediction(t *testing.T) {
 			todayActual: []*protodatabasev1.ClimateAggregate{
 				{
 					BucketStart:     timestamppb.New(time.Date(2026, 11, 24, 3, 0, 0, 0, time.UTC)),
-					MinTemperatureC: float32Ptr(4.0),
-					MaxTemperatureC: float32Ptr(9.0),
-					TotalRainfallMm: float32Ptr(0.0),
+					MinTemperatureC: new(float32(4.0)),
+					MaxTemperatureC: new(float32(9.0)),
+					TotalRainfallMm: new(float32(0.0)),
 				},
 			},
 			hourlyPreds: []*protodatabasev1.HourlyPrediction{
-				{HorizonHours: 5, TemperatureC: float32Ptr(14.0), RainfallMm: float32Ptr(2.2), RainProbability: float32Ptr(0.85)},
+				{HorizonHours: 5, TemperatureC: new(float32(14.0)), RainfallMm: new(float32(2.2)), RainProbability: new(float32(0.85))},
 			},
 			initialProb: 0.35,
 			wantProbMin: 0.84,
@@ -192,15 +188,15 @@ func TestBlendTodayPrediction(t *testing.T) {
 			todayActual: []*protodatabasev1.ClimateAggregate{
 				{
 					BucketStart:     timestamppb.New(time.Date(2026, 11, 24, 14, 0, 0, 0, time.UTC)),
-					MinTemperatureC: float32Ptr(3.0),
-					MaxTemperatureC: float32Ptr(11.0),
-					TotalRainfallMm: float32Ptr(0.0),
+					MinTemperatureC: new(float32(3.0)),
+					MaxTemperatureC: new(float32(11.0)),
+					TotalRainfallMm: new(float32(0.0)),
 				},
 			},
 			hourlyPreds: []*protodatabasev1.HourlyPrediction{
-				{HorizonHours: 1, TemperatureC: float32Ptr(5.0), RainfallMm: float32Ptr(0.0), RainProbability: float32Ptr(0.05)},
-				{HorizonHours: 2, TemperatureC: float32Ptr(4.5), RainfallMm: float32Ptr(0.0), RainProbability: float32Ptr(0.05)},
-				{HorizonHours: 10, TemperatureC: float32Ptr(12.0), RainfallMm: float32Ptr(3.0), RainProbability: float32Ptr(0.90)},
+				{HorizonHours: 1, TemperatureC: new(float32(5.0)), RainfallMm: new(float32(0.0)), RainProbability: new(float32(0.05))},
+				{HorizonHours: 2, TemperatureC: new(float32(4.5)), RainfallMm: new(float32(0.0)), RainProbability: new(float32(0.05))},
+				{HorizonHours: 10, TemperatureC: new(float32(12.0)), RainfallMm: new(float32(3.0)), RainProbability: new(float32(0.90))},
 			},
 			initialProb: 0.45,
 			wantProbMin: 0.0,
@@ -217,10 +213,10 @@ func TestBlendTodayPrediction(t *testing.T) {
 				{
 					NodeId:          "station-alpha",
 					HorizonDays:     0,
-					MinTemperatureC: float32Ptr(7.0),
-					MaxTemperatureC: float32Ptr(10.0),
-					RainfallMm:      float32Ptr(0.5),
-					RainProbability: float32Ptr(tt.initialProb),
+					MinTemperatureC: new(float32(7.0)),
+					MaxTemperatureC: new(float32(10.0)),
+					RainfallMm:      new(float32(0.5)),
+					RainProbability: new(tt.initialProb),
 				},
 			}
 			BlendTodayPrediction(preds, tt.issueTime, tt.todayActual, tt.hourlyPreds)

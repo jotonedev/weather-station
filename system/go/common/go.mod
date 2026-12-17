@@ -26,3 +26,5 @@ require (
 )
 
 replace weather-station/gen/go => ../../proto/gen/go
+
+tool go.uber.org/mock/mockgen

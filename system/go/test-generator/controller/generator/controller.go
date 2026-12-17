@@ -19,7 +19,7 @@ var (
 
 // IngestGateway abstracts sending generated readings to data-ingest.
 //
-//go:generate go run go.uber.org/mock/mockgen -source controller.go -destination ../../internal/mocks/gateways.go -package mocks
+//go:generate go tool mockgen -source controller.go -destination ../../internal/mocks/gateways.go -package mocks
 type IngestGateway interface {
 	SendReadings(ctx context.Context, readings []ingest.ReadingPayload) error
 }

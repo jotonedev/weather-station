@@ -24,10 +24,6 @@ func insertWeatherSample(t *testing.T, client *duckdb.Client, nodeID string, ts 
 	}
 }
 
-func ptrFloat64(v float64) *float64 {
-	return &v
-}
-
 func TestGetClimateAggregates_HourlyLateRainAndNullHandling(t *testing.T) {
 	ctx := context.Background()
 	client, err := duckdb.NewTestClient(ctx)
@@ -40,12 +36,12 @@ func TestGetClimateAggregates_HourlyLateRainAndNullHandling(t *testing.T) {
 	base := time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC)
 
 	// Hour 10:00-11:00: rain falls late in the hour; arg_max should pick 4.2, not average 1.4.
-	insertWeatherSample(t, client, "node-1", base.Add(10*time.Minute), 15.0, ptrFloat64(0.0), nil)
-	insertWeatherSample(t, client, "node-1", base.Add(30*time.Minute), 15.0, ptrFloat64(0.0), nil)
-	insertWeatherSample(t, client, "node-1", base.Add(55*time.Minute), 14.5, ptrFloat64(4.2), nil)
+	insertWeatherSample(t, client, "node-1", base.Add(10*time.Minute), 15.0, new(0.0), nil)
+	insertWeatherSample(t, client, "node-1", base.Add(30*time.Minute), 15.0, new(0.0), nil)
+	insertWeatherSample(t, client, "node-1", base.Add(55*time.Minute), 14.5, new(4.2), nil)
 
 	// Hour 11:00-12:00: latest sample has NULL rain_1h; earlier sample has 1.8.
-	insertWeatherSample(t, client, "node-1", base.Add(70*time.Minute), 14.0, ptrFloat64(1.8), nil)
+	insertWeatherSample(t, client, "node-1", base.Add(70*time.Minute), 14.0, new(1.8), nil)
 	insertWeatherSample(t, client, "node-1", base.Add(110*time.Minute), 14.0, nil, nil)
 
 	// Hour 12:00-13:00: all samples have NULL rain_1h; TotalRainfallMm should be nil.
@@ -82,12 +78,12 @@ func TestGetClimateAggregates_DailyMultiHourStorm(t *testing.T) {
 	dayStart := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
 
 	// Hour 01:00: 0.5 -> 2.5 mm
-	insertWeatherSample(t, client, "node-1", dayStart.Add(1*time.Hour+15*time.Minute), 12.0, ptrFloat64(0.5), nil)
-	insertWeatherSample(t, client, "node-1", dayStart.Add(1*time.Hour+50*time.Minute), 12.0, ptrFloat64(2.5), nil)
+	insertWeatherSample(t, client, "node-1", dayStart.Add(1*time.Hour+15*time.Minute), 12.0, new(0.5), nil)
+	insertWeatherSample(t, client, "node-1", dayStart.Add(1*time.Hour+50*time.Minute), 12.0, new(2.5), nil)
 
 	// Hour 02:00: 3.0 -> 1.0 mm (end-of-hour is 1.0)
-	insertWeatherSample(t, client, "node-1", dayStart.Add(2*time.Hour+10*time.Minute), 11.5, ptrFloat64(3.0), nil)
-	insertWeatherSample(t, client, "node-1", dayStart.Add(2*time.Hour+55*time.Minute), 11.5, ptrFloat64(1.0), nil)
+	insertWeatherSample(t, client, "node-1", dayStart.Add(2*time.Hour+10*time.Minute), 11.5, new(3.0), nil)
+	insertWeatherSample(t, client, "node-1", dayStart.Add(2*time.Hour+55*time.Minute), 11.5, new(1.0), nil)
 
 	// Hour 14:00: NULL rain_1h
 	insertWeatherSample(t, client, "node-1", dayStart.Add(14*time.Hour), 15.0, nil, nil)
@@ -121,10 +117,10 @@ func TestGetClimateAggregates_SubHourlyFallback(t *testing.T) {
 	base := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
 
 	// Bucket 0 (08:00-08:15): rain_rate = 4.0 mm/h -> 4.0 * (900/3600) = 1.0 mm
-	insertWeatherSample(t, client, "node-1", base.Add(5*time.Minute), 10.0, ptrFloat64(2.0), ptrFloat64(4.0))
+	insertWeatherSample(t, client, "node-1", base.Add(5*time.Minute), 10.0, new(2.0), new(4.0))
 
 	// Bucket 1 (08:15-08:30): rain_rate is NULL, rain_1h = 8.0 -> 8.0 * (900/3600) = 2.0 mm
-	insertWeatherSample(t, client, "node-1", base.Add(20*time.Minute), 10.0, ptrFloat64(8.0), nil)
+	insertWeatherSample(t, client, "node-1", base.Add(20*time.Minute), 10.0, new(8.0), nil)
 
 	aggs, err := repo.GetClimateAggregates(ctx, "node-1", base, base.Add(30*time.Minute), 900)
 	if err != nil {
