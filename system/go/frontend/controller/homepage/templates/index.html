@@ -85,8 +85,26 @@
     </header>
 
     <main id="main-content" tabindex="-1">
-      {{ if .ErrorMessage }}
-      <div class="alert-error" role="alert">{{ .ErrorMessage }}</div>
+      {{ if .NodesError }}
+      <div class="section-error" role="alert">
+        <div class="section-error-content">
+          <svg class="section-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <div class="section-error-body">
+            <p class="section-error-title">Unable to load weather stations</p>
+            <p class="section-error-detail">{{ .NodesError }}</p>
+          </div>
+        </div>
+        <div class="section-error-actions">
+          {{ if not .SelectedNodeID }}
+          <a href="/nodes" class="retry-button">Manage Nodes</a>
+          {{ end }}
+          <a href="{{ .RetryURL }}" class="retry-button">Retry</a>
+        </div>
+      </div>
       {{ end }}
 
       {{ if .UnregisteredStations }}
@@ -104,7 +122,8 @@
       </section>
       {{ end }}
 
-      {{ if or .LatestReading .HourlyForecast .DailyForecast }}
+      {{ if .SelectedNodeID }}
+      {{ if or .LatestReading .ReadingsError .HourlyForecast .DailyForecast .ForecastError .HasTempSpark .HasPressureSpark .HasPressureTrend .TrendsError }}
         {{ $pm := .LatestPM }}
         {{ if not $pm }}{{ $pm = .LatestReading }}{{ end }}
         {{ if .LatestReading }}
@@ -185,6 +204,28 @@
             {{ end }}
           </div>
         </section>
+        {{ else if .ReadingsError }}
+        <section class="page-section">
+          <div class="section-header">
+            <h2 class="section-title">Current Conditions</h2>
+          </div>
+          <div class="section-error" role="alert">
+            <div class="section-error-content">
+              <svg class="section-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <div class="section-error-body">
+                <p class="section-error-title">Current conditions unavailable</p>
+                <p class="section-error-detail">{{ .ReadingsError }}</p>
+              </div>
+            </div>
+            <div class="section-error-actions">
+              <a href="{{ .RetryURL }}" class="retry-button">Retry</a>
+            </div>
+          </div>
+        </section>
         {{ end }}
 
         <section class="page-section">
@@ -195,7 +236,24 @@
             {{ end }}
           </div>
 
-          {{ if .HourlyForecast }}
+          {{ if .ForecastError }}
+          <div class="section-error" role="alert">
+            <div class="section-error-content">
+              <svg class="section-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <div class="section-error-body">
+                <p class="section-error-title">Forecast service unavailable</p>
+                <p class="section-error-detail">{{ .ForecastError }}</p>
+              </div>
+            </div>
+            <div class="section-error-actions">
+              <a href="{{ .RetryURL }}" class="retry-button">Retry</a>
+            </div>
+          </div>
+          {{ else if .HourlyForecast }}
           <div class="forecast-strip" tabindex="0" role="region" aria-label="Hourly forecast list">
             {{ range .HourlyForecast }}
             {{ template "hourly-forecast-card" . }}
@@ -214,7 +272,24 @@
             {{ end }}
           </div>
 
-          {{ if .DailyForecast }}
+          {{ if .ForecastError }}
+          <div class="section-error" role="alert">
+            <div class="section-error-content">
+              <svg class="section-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <div class="section-error-body">
+                <p class="section-error-title">Daily forecast unavailable</p>
+                <p class="section-error-detail">{{ .ForecastError }}</p>
+              </div>
+            </div>
+            <div class="section-error-actions">
+              <a href="{{ .RetryURL }}" class="retry-button">Retry</a>
+            </div>
+          </div>
+          {{ else if .DailyForecast }}
           <div class="forecast-grid-daily">
             {{ range .DailyForecast }}
             {{ template "daily-forecast-card" . }}
@@ -225,12 +300,29 @@
           {{ end }}
         </section>
 
-        {{ if .LatestReading }}
-        {{ if or $.HasTempSpark $.HasPressureSpark $.HasPressureTrend }}
+        {{ if or .TrendsError .HasTempSpark .HasPressureSpark .HasPressureTrend }}
         <section class="page-section">
           <div class="section-header">
             <h2 class="section-title">Trends</h2>
           </div>
+          {{ if .TrendsError }}
+          <div class="section-error" role="alert">
+            <div class="section-error-content">
+              <svg class="section-error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <div class="section-error-body">
+                <p class="section-error-title">Trends unavailable</p>
+                <p class="section-error-detail">{{ .TrendsError }}</p>
+              </div>
+            </div>
+            <div class="section-error-actions">
+              <a href="{{ .RetryURL }}" class="retry-button">Retry</a>
+            </div>
+          </div>
+          {{ else }}
           <div class="trends-grid">
             {{ if $.HasTempSpark }}
             <div class="trend">
@@ -286,9 +378,11 @@
             </div>
             {{ end }}
           </div>
+          {{ end }}
         </section>
         {{ end }}
 
+        {{ if .LatestReading }}
         <section class="page-section secondary-metrics">
           <div class="metric-group">
             <h2 class="section-title">Rainfall</h2>
@@ -324,15 +418,19 @@
         </section>
         {{ end }}
 
-      {{ else if .NoNodes }}
-      <div class="empty-state">
-        <h3>No Weather Stations Available</h3>
-        <p>No station has been registered yet. Readings will appear once a station reports data.</p>
-      </div>
       {{ else }}
       <div class="empty-state">
         <h3>No Readings Recorded Yet</h3>
         <p>Station <strong>{{ .SelectedNodeID }}</strong> has not reported any readings yet.</p>
+      </div>
+      {{ end }}
+      {{ else if .NoNodes }}
+      <div class="empty-state">
+        <h3>No Weather Stations Available</h3>
+        <p>No station has been registered yet. Readings will appear once a station reports data.</p>
+        <div class="empty-state-actions">
+          <a href="/nodes" class="nav-button">Manage Nodes</a>
+        </div>
       </div>
       {{ end }}
     </main>

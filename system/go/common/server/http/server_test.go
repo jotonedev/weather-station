@@ -230,3 +230,33 @@ func TestBodyLimitedRouteAndErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestNewHTTPServerWriteTimeout(t *testing.T) {
+	testCases := []struct {
+		name        string
+		cfg         Config
+		wantTimeout time.Duration
+	}{
+		{
+			name:        "uses default write timeout when omitted",
+			cfg:         Config{Address: "127.0.0.1:0"},
+			wantTimeout: defaultWriteTimeout,
+		},
+		{
+			name:        "uses configured write timeout",
+			cfg:         Config{Address: "127.0.0.1:0", WriteTimeout: 25 * time.Second},
+			wantTimeout: 25 * time.Second,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			lifecycle := fxtest.NewLifecycle(t)
+			mux := NewHTTPMux(nil)
+			srv := NewHTTPServer(lifecycle, mux, zap.NewNop(), testCase.cfg)
+			if srv.WriteTimeout != testCase.wantTimeout {
+				t.Fatalf("WriteTimeout = %v, want %v", srv.WriteTimeout, testCase.wantTimeout)
+			}
+		})
+	}
+}

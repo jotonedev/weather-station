@@ -465,3 +465,128 @@ func TestNewGatewayValidation(t *testing.T) {
 		t.Fatalf("New() error = %v, want %v", err, commonDB.ErrNoClient)
 	}
 }
+
+func TestGatewayRPCTimeout(t *testing.T) {
+	testCases := []struct {
+		name string
+		call func(t *testing.T, gateway *Gateway) error
+		mock func(ctrl *gomock.Controller) GatewayParams
+	}{
+		{
+			name: "cancels stalled ListNodeCoordinates RPC",
+			mock: func(ctrl *gomock.Controller) GatewayParams {
+				nodeClient := mocks.NewMockNodeDatabaseServiceClient(ctrl)
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					DoAndReturn(func(ctx context.Context, _ *protodatabasev1.ListNodeCoordinatesRequest, _ ...any) (*protodatabasev1.ListNodeCoordinatesResponse, error) {
+						if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+							t.Fatal("ListNodeCoordinates context missing deadline")
+						}
+						<-ctx.Done()
+						return nil, ctx.Err()
+					})
+				return GatewayParams{
+					Logger:     zap.NewNop(),
+					Config:     commonDB.Config{Address: "127.0.0.1:8090"},
+					RPCTimeout: 25 * time.Millisecond,
+					NodeClient: nodeClient,
+				}
+			},
+			call: func(_ *testing.T, gateway *Gateway) error {
+				_, err := gateway.ListNodeCoordinates(context.Background())
+				return err
+			},
+		},
+		{
+			name: "cancels stalled GetLatestReadings RPC",
+			mock: func(ctrl *gomock.Controller) GatewayParams {
+				readingClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					DoAndReturn(func(ctx context.Context, _ *protodatabasev1.GetLatestReadingsRequest, _ ...any) (*protodatabasev1.GetLatestReadingsResponse, error) {
+						if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+							t.Fatal("GetLatestReadings context missing deadline")
+						}
+						<-ctx.Done()
+						return nil, ctx.Err()
+					})
+				return GatewayParams{
+					Logger:        zap.NewNop(),
+					Config:        commonDB.Config{Address: "127.0.0.1:8090"},
+					RPCTimeout:    25 * time.Millisecond,
+					ReadingClient: readingClient,
+				}
+			},
+			call: func(_ *testing.T, gateway *Gateway) error {
+				_, err := gateway.GetLatestReadings(context.Background(), "station-alpha", 5)
+				return err
+			},
+		},
+		{
+			name: "cancels stalled GetForecast RPC",
+			mock: func(ctrl *gomock.Controller) GatewayParams {
+				predictionClient := mocks.NewMockPredictionDatabaseServiceClient(ctrl)
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					DoAndReturn(func(ctx context.Context, _ *protodatabasev1.GetForecastRequest, _ ...any) (*protodatabasev1.GetForecastResponse, error) {
+						if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+							t.Fatal("GetForecast context missing deadline")
+						}
+						<-ctx.Done()
+						return nil, ctx.Err()
+					})
+				return GatewayParams{
+					Logger:           zap.NewNop(),
+					Config:           commonDB.Config{Address: "127.0.0.1:8090"},
+					RPCTimeout:       25 * time.Millisecond,
+					PredictionClient: predictionClient,
+				}
+			},
+			call: func(_ *testing.T, gateway *Gateway) error {
+				_, err := gateway.GetForecast(context.Background(), "station-alpha")
+				return err
+			},
+		},
+		{
+			name: "cancels stalled GetClimateAggregates RPC",
+			mock: func(ctrl *gomock.Controller) GatewayParams {
+				aggregateClient := mocks.NewMockReadingAggregateServiceClient(ctrl)
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					DoAndReturn(func(ctx context.Context, _ *protodatabasev1.GetClimateAggregatesRequest, _ ...any) (*protodatabasev1.GetClimateAggregatesResponse, error) {
+						if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+							t.Fatal("GetClimateAggregates context missing deadline")
+						}
+						<-ctx.Done()
+						return nil, ctx.Err()
+					})
+				return GatewayParams{
+					Logger:          zap.NewNop(),
+					Config:          commonDB.Config{Address: "127.0.0.1:8090"},
+					RPCTimeout:      25 * time.Millisecond,
+					AggregateClient: aggregateClient,
+				}
+			},
+			call: func(_ *testing.T, gateway *Gateway) error {
+				now := time.Now().UTC()
+				_, err := gateway.GetClimateAggregates(context.Background(), "station-alpha", now.Add(-time.Hour), now, 3600)
+				return err
+			},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			gateway, err := New(testCase.mock(ctrl))
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			err = testCase.call(t, gateway)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("error = %v, want context.DeadlineExceeded", err)
+			}
+		})
+	}
+}

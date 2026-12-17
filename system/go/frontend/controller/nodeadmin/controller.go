@@ -3,6 +3,7 @@ package nodeadmin
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"weather-station/frontend/gateway/database"
 )
@@ -75,6 +78,14 @@ func (c *Controller) DeleteNode(ctx context.Context, nodeID string) error {
 	return nil
 }
 
+func isTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var grpcErr interface{ GRPCStatus() *status.Status }
+	return errors.As(err, &grpcErr) && grpcErr.GRPCStatus().Code() == codes.DeadlineExceeded
+}
+
 // Render queries registered nodes and renders the node management HTML page.
 func (c *Controller) Render(ctx context.Context, statusMessage, errorMessage, csrfToken string) ([]byte, error) {
 	data := PageData{
@@ -84,11 +95,13 @@ func (c *Controller) Render(ctx context.Context, statusMessage, errorMessage, cs
 		CSRFToken:     csrfToken,
 	}
 
-	nodes, err := c.db.ListNodeCoordinates(ctx)
-	if err != nil {
-		c.log.Warn("Failed to list nodes for admin view", zap.Error(err))
-		if data.ErrorMessage == "" {
-			data.ErrorMessage = "Unable to load registered nodes from database."
+	nodes, nodesErr := c.db.ListNodeCoordinates(ctx)
+	if nodesErr != nil {
+		c.log.Warn("Failed to list nodes for admin view", zap.Error(nodesErr))
+		if isTimeoutError(nodesErr) {
+			data.NodesLoadError = "Registered stations could not be loaded before the request timed out."
+		} else {
+			data.NodesLoadError = "Unable to connect to the weather database to load registered nodes."
 		}
 	}
 
@@ -101,24 +114,26 @@ func (c *Controller) Render(ctx context.Context, statusMessage, errorMessage, cs
 	}
 	data.Nodes = views
 
-	nodeIDs, err := c.db.ListReadingNodeIDs(ctx)
-	if err != nil {
-		c.log.Warn("Failed to list reading node ids for admin view", zap.Error(err))
-	}
+	if nodesErr == nil {
+		nodeIDs, err := c.db.ListReadingNodeIDs(ctx)
+		if err != nil {
+			c.log.Warn("Failed to list reading node ids for admin view", zap.Error(err))
+		}
 
-	registered := make(map[string]struct{}, len(views))
-	for _, view := range views {
-		registered[view.NodeID] = struct{}{}
-	}
-	for _, nodeID := range nodeIDs {
-		if nodeID == "" {
-			continue
+		registered := make(map[string]struct{}, len(views))
+		for _, view := range views {
+			registered[view.NodeID] = struct{}{}
 		}
-		if _, ok := registered[nodeID]; !ok {
-			data.UnregisteredStations = append(data.UnregisteredStations, nodeID)
+		for _, nodeID := range nodeIDs {
+			if nodeID == "" {
+				continue
+			}
+			if _, ok := registered[nodeID]; !ok {
+				data.UnregisteredStations = append(data.UnregisteredStations, nodeID)
+			}
 		}
+		sort.Strings(data.UnregisteredStations)
 	}
-	sort.Strings(data.UnregisteredStations)
 
 	var buffer bytes.Buffer
 	if err := nodesTmpl.Execute(&buffer, data); err != nil {

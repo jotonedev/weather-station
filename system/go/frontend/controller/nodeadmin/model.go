@@ -25,5 +25,6 @@ type PageData struct {
 	UnregisteredStations []string
 	StatusMessage        string
 	ErrorMessage         string
+	NodesLoadError       string
 	CSRFToken            string
 }

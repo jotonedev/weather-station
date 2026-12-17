@@ -2,7 +2,9 @@ package weatherdata
 
 import (
 	"context"
+	"errors"
 	"math"
+	"net/url"
 	"os"
 	"slices"
 	"sort"
@@ -12,6 +14,8 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"weather-station/frontend/gateway/database"
@@ -51,12 +55,35 @@ func formatIssueTime(ts *timestamppb.Timestamp) (string, string) {
 	return utcIssue.Format("2006-01-02 15:04 UTC"), utcIssue.Format(time.RFC3339)
 }
 
+func isTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var grpcErr interface{ GRPCStatus() *status.Status }
+	return errors.As(err, &grpcErr) && grpcErr.GRPCStatus().Code() == codes.DeadlineExceeded
+}
+
+func sectionErrorMessage(err error, timeoutMessage, unavailableMessage string) string {
+	if isTimeoutError(err) {
+		return timeoutMessage
+	}
+	return unavailableMessage
+}
+
+func buildRetryURL(nodeID string) string {
+	if nodeID == "" {
+		return "/"
+	}
+	return "/?node_id=" + url.QueryEscape(nodeID)
+}
+
 // GetDashboardData queries the database gateway and prepares weather data for the dashboard.
 func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID string) DashboardData {
 	now := time.Now().UTC()
 	data := DashboardData{
-		Title:  "Weather Station Dashboard",
-		SunArc: semicirclePath(100, 90, 90),
+		Title:    "Weather Station Dashboard",
+		SunArc:   semicirclePath(100, 90, 90),
+		RetryURL: buildRetryURL(requestedNodeID),
 	}
 
 	selectedNodeID := requestedNodeID
@@ -106,6 +133,11 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 
 	if nodesErr != nil {
 		c.log.Warn("Failed to list nodes from database", zap.Error(nodesErr))
+		data.NodesError = sectionErrorMessage(
+			nodesErr,
+			"The station list could not be loaded before the request timed out.",
+			"Unable to connect to the weather database to load registered stations.",
+		)
 	}
 
 	if readingNodesErr != nil {
@@ -143,25 +175,28 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 		break
 	}
 
-	registered := make(map[string]struct{}, len(availableNodeIDs))
-	for _, nodeID := range availableNodeIDs {
-		registered[nodeID] = struct{}{}
-	}
-	for _, nodeID := range readingNodeIDs {
-		if nodeID == "" {
-			continue
+	if nodesErr == nil {
+		registered := make(map[string]struct{}, len(availableNodeIDs))
+		for _, nodeID := range availableNodeIDs {
+			registered[nodeID] = struct{}{}
 		}
-		if _, ok := registered[nodeID]; !ok {
-			data.UnregisteredStations = append(data.UnregisteredStations, nodeID)
+		for _, nodeID := range readingNodeIDs {
+			if nodeID == "" {
+				continue
+			}
+			if _, ok := registered[nodeID]; !ok {
+				data.UnregisteredStations = append(data.UnregisteredStations, nodeID)
+			}
 		}
+		sort.Strings(data.UnregisteredStations)
 	}
-	sort.Strings(data.UnregisteredStations)
 
-	data.NoNodes = len(availableNodeIDs) == 0
+	data.NoNodes = nodesErr == nil && len(availableNodeIDs) == 0
 	if selectedNodeID == "" {
 		return data
 	}
 	data.SelectedNodeID = selectedNodeID
+	data.RetryURL = buildRetryURL(selectedNodeID)
 
 	if !hasRequestedNode {
 		group = new(errgroup.Group)
@@ -182,11 +217,12 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 
 	if readingsErr != nil {
 		c.log.Warn("Failed to fetch latest readings", zap.String("node_id", selectedNodeID), zap.Error(readingsErr))
-		data.ErrorMessage = "Unable to connect to database service to retrieve latest readings."
-		return data
-	}
-
-	if len(readings) > 0 {
+		data.ReadingsError = sectionErrorMessage(
+			readingsErr,
+			"Latest sensor readings could not be loaded before the request timed out.",
+			"Unable to load the latest readings for this station.",
+		)
+	} else if len(readings) > 0 {
 		latest := pbReadingToView(readings[0])
 		latest.StatusLabel, latest.StatusClass = classifyStationStatus(readingTime(readings[0]), now, readings[0].GetStatus())
 		data.LatestReading = &latest
@@ -225,6 +261,11 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 
 	if forecastErr != nil {
 		c.log.Warn("Failed to fetch forecast predictions", zap.String("node_id", selectedNodeID), zap.Error(forecastErr))
+		data.ForecastError = sectionErrorMessage(
+			forecastErr,
+			"Forecast predictions could not be loaded before the request timed out.",
+			"Unable to load forecast predictions for this station.",
+		)
 	} else if prediction != nil {
 		hourlyPreds := prediction.GetHourlyPredictions()
 		hourly := make([]ForecastItemView, 0, len(hourlyPreds))
@@ -263,6 +304,11 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 
 	if aggregatesErr != nil {
 		c.log.Warn("Failed to fetch climate aggregates", zap.String("node_id", selectedNodeID), zap.Error(aggregatesErr))
+		data.TrendsError = sectionErrorMessage(
+			aggregatesErr,
+			"24-hour temperature and pressure trends could not be loaded before the request timed out.",
+			"Unable to load 24-hour trends for this station.",
+		)
 	} else if len(aggregates) > 0 {
 		ordered := make([]*protodatabasev1.ClimateAggregate, 0, len(aggregates))
 		for _, aggregate := range aggregates {

@@ -2,6 +2,7 @@ package website
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -203,6 +204,195 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 			}
 			if testCase.wantNotContains != "" && strings.Contains(body, testCase.wantNotContains) {
 				t.Fatalf("body unexpectedly contains %q", testCase.wantNotContains)
+			}
+		})
+	}
+}
+
+func TestWebsiteHandlerErrorAndEmptyStates(t *testing.T) {
+	temp := float32(6.0)
+	forecastTemp := float32(7.5)
+	issueTime := time.Date(2026, 12, 16, 18, 0, 0, 0, time.UTC)
+
+	testCases := []struct {
+		name           string
+		url            string
+		setup          func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient)
+		wantContains   []string
+		wantNotContain []string
+	}{
+		{
+			name: "nodes outage shows connection error with retry and manage nodes link without empty state",
+			url:  "/",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(nil, errors.New("database unreachable"))
+			},
+			wantContains: []string{
+				"Unable to load weather stations",
+				`href="/" class="retry-button">Retry</a>`,
+				`href="/nodes" class="retry-button">Manage Nodes</a>`,
+			},
+			wantNotContain: []string{
+				"No Weather Stations Available",
+				"No Readings Recorded Yet",
+			},
+		},
+		{
+			name: "readings outage renders inline error with retry and preserves forecasts",
+			url:  "/?node_id=weather-mast",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "weather-mast"}},
+					}, nil)
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(nil, errors.New("readings failed"))
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetForecastResponse{
+						HourlyPredictions: []*protodatabasev1.HourlyPrediction{
+							{NodeId: "weather-mast", IssueTime: pb.Time(issueTime), HorizonHours: 1, TemperatureC: &forecastTemp},
+						},
+					}, nil)
+			},
+			wantContains: []string{
+				"Current conditions unavailable",
+				`href="/?node_id=weather-mast" class="retry-button">Retry</a>`,
+				"7.5 °C",
+			},
+			wantNotContain: []string{
+				"No Readings Recorded Yet",
+			},
+		},
+		{
+			name: "forecast and trends outages render inline errors while keeping current conditions",
+			url:  "/?node_id=weather-mast",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "weather-mast"}},
+					}, nil)
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{NodeId: "weather-mast", Temperature: &temp},
+						},
+					}, nil)
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					Return(nil, context.DeadlineExceeded)
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(nil, errors.New("aggregates failed"))
+			},
+			wantContains: []string{
+				"6.0 °C",
+				"Forecast service unavailable",
+				"Daily forecast unavailable",
+				"Trends unavailable",
+				`href="/?node_id=weather-mast" class="retry-button">Retry</a>`,
+			},
+			wantNotContain: []string{
+				"No hourly forecast predictions available",
+				"No daily forecast predictions available",
+			},
+		},
+		{
+			name: "truly empty workspace shows No Weather Stations Available with Manage Nodes link",
+			url:  "/",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{}, nil)
+			},
+			wantContains: []string{
+				"No Weather Stations Available",
+				`<div class="empty-state-actions">`,
+				`href="/nodes" class="nav-button">Manage Nodes</a>`,
+			},
+			wantNotContain: []string{
+				"Unable to load weather stations",
+			},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			readingClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+			predictionClient := mocks.NewMockPredictionDatabaseServiceClient(ctrl)
+			nodeClient := mocks.NewMockNodeDatabaseServiceClient(ctrl)
+			aggregateClient := mocks.NewMockReadingAggregateServiceClient(ctrl)
+			testCase.setup(readingClient, predictionClient, nodeClient, aggregateClient)
+
+			readingClient.EXPECT().
+				ListReadingNodeIDs(gomock.Any(), gomock.Any()).
+				Return(&protodatabasev1.ListReadingNodeIDsResponse{}, nil).
+				AnyTimes()
+			aggregateClient.EXPECT().
+				GetClimateAggregates(gomock.Any(), gomock.Any()).
+				Return(&protodatabasev1.GetClimateAggregatesResponse{}, nil).
+				AnyTimes()
+
+			dbGateway, err := database.New(database.GatewayParams{
+				Logger:           zap.NewNop(),
+				Config:           commonDB.Config{Address: "127.0.0.1:8090"},
+				ReadingClient:    readingClient,
+				PredictionClient: predictionClient,
+				NodeClient:       nodeClient,
+				AggregateClient:  aggregateClient,
+			})
+			if err != nil {
+				t.Fatalf("database.New() unexpected error = %v", err)
+			}
+
+			dataCtrl, err := weatherdata.New(weatherdata.ControllerParams{
+				Logger:   zap.NewNop(),
+				Database: dbGateway,
+			})
+			if err != nil {
+				t.Fatalf("weatherdata.New() unexpected error = %v", err)
+			}
+
+			templateCtrl, err := homepage.New(homepage.ControllerParams{
+				Logger:      zap.NewNop(),
+				WeatherData: dataCtrl,
+			})
+			if err != nil {
+				t.Fatalf("homepage.New() unexpected error = %v", err)
+			}
+
+			handler, err := New(HandlerParams{
+				Logger:             zap.NewNop(),
+				HomepageController: templateCtrl,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			request := httptest.NewRequest(http.MethodGet, testCase.url, nil)
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, request)
+
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("ServeHTTP() status = %d, want 200", recorder.Code)
+			}
+			body := recorder.Body.String()
+			for _, want := range testCase.wantContains {
+				if !strings.Contains(body, want) {
+					t.Errorf("body missing %q", want)
+				}
+			}
+			for _, unwanted := range testCase.wantNotContain {
+				if strings.Contains(body, unwanted) {
+					t.Errorf("body unexpectedly contains %q", unwanted)
+				}
 			}
 		})
 	}
