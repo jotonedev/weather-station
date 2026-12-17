@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 
 	protoinferencev1 "weather-station/gen/go/weather/inference/v1"
 	"weather-station/inference-job/internal/mocks"
@@ -57,7 +56,6 @@ func TestConfig(t *testing.T) {
 }
 
 func TestGatewayPredictHourlyWeather(t *testing.T) {
-	logger := zap.NewNop()
 	errCall := errors.New("rpc failed")
 
 	tests := []struct {
@@ -107,7 +105,6 @@ func TestGatewayPredictHourlyWeather(t *testing.T) {
 			tt.setup(client, tt.req)
 
 			gw, err := New(GatewayParams{
-				Logger: logger,
 				Client: client,
 			})
 			if err != nil {
@@ -123,7 +120,6 @@ func TestGatewayPredictHourlyWeather(t *testing.T) {
 }
 
 func TestGatewayPredictDailyWeather(t *testing.T) {
-	logger := zap.NewNop()
 	errCall := errors.New("rpc failed")
 
 	tests := []struct {
@@ -173,7 +169,6 @@ func TestGatewayPredictDailyWeather(t *testing.T) {
 			tt.setup(client, tt.req)
 
 			gw, err := New(GatewayParams{
-				Logger: logger,
 				Client: client,
 			})
 			if err != nil {
@@ -189,7 +184,6 @@ func TestGatewayPredictDailyWeather(t *testing.T) {
 }
 
 func TestGatewayGetModelInfo(t *testing.T) {
-	logger := zap.NewNop()
 	errCall := errors.New("info failed")
 
 	tests := []struct {
@@ -228,7 +222,6 @@ func TestGatewayGetModelInfo(t *testing.T) {
 			tt.setup(client)
 
 			gw, err := New(GatewayParams{
-				Logger: logger,
 				Client: client,
 			})
 			if err != nil {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"weather-station/common/mocks"
@@ -15,7 +14,6 @@ import (
 )
 
 func TestGatewayListNodeCoordinates(t *testing.T) {
-	logger := zap.NewNop()
 	errCall := errors.New("list nodes failed")
 
 	tests := []struct {
@@ -57,7 +55,6 @@ func TestGatewayListNodeCoordinates(t *testing.T) {
 			tt.setup(nodeClient)
 
 			gw, err := New(GatewayParams{
-				Logger:           logger,
 				AggregateClient:  mocks.NewMockReadingAggregateServiceClient(ctrl),
 				PredictionClient: mocks.NewMockPredictionDatabaseServiceClient(ctrl),
 				NodeClient:       nodeClient,
@@ -78,7 +75,6 @@ func TestGatewayListNodeCoordinates(t *testing.T) {
 }
 
 func TestGatewayGetClimateAggregates(t *testing.T) {
-	logger := zap.NewNop()
 	errCall := errors.New("query aggregates failed")
 	start := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
 	end := start.Add(24 * time.Hour)
@@ -136,7 +132,6 @@ func TestGatewayGetClimateAggregates(t *testing.T) {
 			tt.setup(aggClient)
 
 			gw, err := New(GatewayParams{
-				Logger:           logger,
 				AggregateClient:  aggClient,
 				PredictionClient: mocks.NewMockPredictionDatabaseServiceClient(ctrl),
 				NodeClient:       mocks.NewMockNodeDatabaseServiceClient(ctrl),
@@ -157,7 +152,6 @@ func TestGatewayGetClimateAggregates(t *testing.T) {
 }
 
 func TestGatewayStoreHourlyPredictions(t *testing.T) {
-	logger := zap.NewNop()
 	errCall := errors.New("store failed")
 	wantReq := &protodatabasev1.StoreHourlyPredictionsRequest{
 		Predictions: []*protodatabasev1.HourlyPrediction{
@@ -210,7 +204,6 @@ func TestGatewayStoreHourlyPredictions(t *testing.T) {
 			tt.setup(predClient)
 
 			gw, err := New(GatewayParams{
-				Logger:           logger,
 				AggregateClient:  mocks.NewMockReadingAggregateServiceClient(ctrl),
 				PredictionClient: predClient,
 				NodeClient:       mocks.NewMockNodeDatabaseServiceClient(ctrl),
@@ -228,7 +221,6 @@ func TestGatewayStoreHourlyPredictions(t *testing.T) {
 }
 
 func TestGatewayStoreDailyPredictions(t *testing.T) {
-	logger := zap.NewNop()
 	errCall := errors.New("store failed")
 	wantReq := &protodatabasev1.StoreDailyPredictionsRequest{
 		Predictions: []*protodatabasev1.DailyPrediction{
@@ -281,7 +273,6 @@ func TestGatewayStoreDailyPredictions(t *testing.T) {
 			tt.setup(predClient)
 
 			gw, err := New(GatewayParams{
-				Logger:           logger,
 				AggregateClient:  mocks.NewMockReadingAggregateServiceClient(ctrl),
 				PredictionClient: predClient,
 				NodeClient:       mocks.NewMockNodeDatabaseServiceClient(ctrl),

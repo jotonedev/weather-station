@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	grpcclient "weather-station/common/client/grpc"
@@ -19,7 +18,6 @@ import (
 
 // Gateway provides access to the database gRPC services for aggregates, nodes, and predictions.
 type Gateway struct {
-	log              *zap.Logger
 	aggregateClient  protodatabasev1.ReadingAggregateServiceClient
 	predictionClient protodatabasev1.PredictionDatabaseServiceClient
 	nodeClient       protodatabasev1.NodeDatabaseServiceClient
@@ -35,7 +33,6 @@ func (g *Gateway) HealthClient() grpc_health_v1.HealthClient {
 type GatewayParams struct {
 	fx.In
 
-	Logger           *zap.Logger
 	Config           commonDB.Config
 	ClientFactory    *grpcclient.ClientFactory                       `optional:"true"`
 	AggregateClient  protodatabasev1.ReadingAggregateServiceClient   `optional:"true"`
@@ -48,7 +45,6 @@ type GatewayParams struct {
 func New(params GatewayParams) (*Gateway, error) {
 	if params.AggregateClient != nil && params.PredictionClient != nil && params.NodeClient != nil {
 		return &Gateway{
-			log:              params.Logger,
 			aggregateClient:  params.AggregateClient,
 			predictionClient: params.PredictionClient,
 			nodeClient:       params.NodeClient,
@@ -77,7 +73,6 @@ func New(params GatewayParams) (*Gateway, error) {
 	}
 
 	return &Gateway{
-		log:              params.Logger,
 		aggregateClient:  aggregateClient,
 		predictionClient: predictionClient,
 		nodeClient:       nodeClient,
