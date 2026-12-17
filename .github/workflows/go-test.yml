@@ -49,7 +49,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: 'system/go.work'
-          cache-dependency-path: 'system/go.work.sum'
+          cache-dependency-path: |
+            system/go.work.sum
+            system/**/go.sum
 
       - name: Run go vet
         run: go vet ${{ env.GO_PACKAGES }}
