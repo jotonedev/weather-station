@@ -56,6 +56,9 @@ jobs:
     name: Native tests and clang-tidy
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache/native
+      CCACHE_MAXSIZE: 250M
     defaults:
       run:
         working-directory: mcu
@@ -66,24 +69,44 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.15'
+          python-version: '3.13'
 
       - name: Install PlatformIO
         run: pip install -q "platformio>=6.1,<7"
 
-      - name: Cache PlatformIO packages
+      - name: Install ccache and clang-tidy
+        run: sudo apt-get update -q && sudo apt-get install -y -q ccache clang-tidy
+
+      - name: Cache PlatformIO packages and libraries
         uses: actions/cache@v6
         with:
-          path: ~/.platformio
-          key: ${{ runner.os }}-pio-native-${{ hashFiles('mcu/platformio.ini') }}
+          path: |
+            ~/.platformio
+            mcu/.pio/libdeps/native
+          key: ${{ runner.os }}-pio-native-${{ hashFiles('mcu/platformio.ini', 'mcu/dependencies.lock', 'mcu/sdkconfig.defaults.*') }}
           restore-keys: |
             ${{ runner.os }}-pio-native-
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-native-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-native-
+
+      - name: Zero ccache statistics
+        run: ccache --zero-stats
 
       - name: Run native unit tests
         run: pio test -e native
 
-      - name: Install clang-tidy
-        run: sudo apt-get update -q && sudo apt-get install -y -q clang-tidy
+      - name: Show ccache statistics
+        if: ${{ !cancelled() }}
+        run: |
+          if command -v ccache >/dev/null 2>&1; then
+            ccache --show-stats
+          fi
 
       - name: Run clang-tidy
         run: |
@@ -118,9 +141,19 @@ jobs:
             -I.pio/libdeps/native/googletest/googlemock/include
 
   build:
-    name: Build firmware
+    name: Build firmware (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - control-node
+          - base-station
+          - as5600-test
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache/${{ matrix.target }}
+      CCACHE_MAXSIZE: 500M
     defaults:
       run:
         working-directory: mcu
@@ -131,24 +164,55 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.15'
+          python-version: '3.13'
 
       - name: Install PlatformIO
         run: pip install -q "platformio>=6.1,<7"
 
-      - name: Cache PlatformIO packages
+      - name: Install ccache
+        run: sudo apt-get update -q && sudo apt-get install -y -q ccache
+
+      - name: Cache PlatformIO packages and libraries
         uses: actions/cache@v6
         with:
-          path: ~/.platformio
-          key: ${{ runner.os }}-pio-esp32-${{ hashFiles('mcu/platformio.ini') }}
+          path: |
+            ~/.platformio
+            mcu/.pio/libdeps/${{ matrix.target }}
+          key: ${{ runner.os }}-pio-${{ matrix.target }}-${{ hashFiles('mcu/platformio.ini', 'mcu/dependencies.lock', 'mcu/sdkconfig.defaults.*') }}
           restore-keys: |
-            ${{ runner.os }}-pio-esp32-
+            ${{ runner.os }}-pio-${{ matrix.target }}-
 
-      - name: Build control node (production)
-        run: pio run -e control-node
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-${{ matrix.target }}-
 
-      - name: Build base station
-        run: pio run -e base-station
+      - name: Zero ccache statistics
+        run: ccache --zero-stats
 
-      - name: Build AS5600 test
-        run: pio run -e as5600-test
+      - name: Build ${{ matrix.target }}
+        run: pio run -e ${{ matrix.target }}
+
+      - name: Show ccache statistics
+        if: ${{ !cancelled() }}
+        run: |
+          if command -v ccache >/dev/null 2>&1; then
+            ccache --show-stats
+          fi
+
+  build-summary:
+    name: Build firmware
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify firmware builds succeeded
+        run: |
+          if [ "${{ needs.build.result }}" != "success" ]; then
+            echo "Firmware build matrix result: ${{ needs.build.result }}"
+            exit 1
+          fi
