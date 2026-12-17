@@ -95,6 +95,8 @@
     --text-muted: var(--text-muted-light);
     --accent: var(--accent-light);
     --accent-dim: var(--accent-dim-light);
+    --on-accent: #ffffff;
+    --on-danger: #ffffff;
     --sun: var(--sun-light);
     --rain: var(--rain-light);
     --wind: var(--wind-light);
@@ -128,6 +130,8 @@
       --text-muted: var(--text-muted-dark);
       --accent: var(--accent-dark);
       --accent-dim: var(--accent-dim-dark);
+      --on-accent: #121110;
+      --on-danger: #121110;
       --sun: var(--sun-dark);
       --rain: var(--rain-dark);
       --wind: var(--wind-dark);
@@ -162,6 +166,8 @@
       --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
       --accent: light-dark(var(--accent-light), var(--accent-dark));
       --accent-dim: light-dark(var(--accent-dim-light), var(--accent-dim-dark));
+      --on-accent: light-dark(#ffffff, #121110);
+      --on-danger: light-dark(#ffffff, #121110);
       --sun: light-dark(var(--sun-light), var(--sun-dark));
       --rain: light-dark(var(--rain-light), var(--rain-dark));
       --wind: light-dark(var(--wind-light), var(--wind-dark));
@@ -357,7 +363,7 @@
 
   .station-selector button {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-accent);
     border: none;
     padding: 0.375rem 0.75rem;
     border-radius: 0.375rem;
@@ -1141,7 +1147,7 @@
 
   .btn-primary {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-accent);
     border: none;
     padding: 0.5rem 1rem;
     border-radius: 0.5rem;
@@ -1153,7 +1159,7 @@
 
   .btn-danger {
     background: var(--red);
-    color: #ffffff;
+    color: var(--on-danger);
     border: none;
     padding: 0.35rem 0.75rem;
     border-radius: 0.375rem;
@@ -1215,7 +1221,7 @@
     block-size: 1rem;
     border-radius: 50%;
     background: var(--red);
-    color: #ffffff;
+    color: var(--on-danger);
     font-size: 0.6875rem;
     line-height: 1;
     flex-shrink: 0;
@@ -1259,7 +1265,7 @@
     overscroll-behavior: contain;
   }
 
-  .confirm-dialog h1 {
+  .confirm-dialog h2 {
     font-size: 1.125rem;
     font-weight: 700;
     margin-block-end: 0.5rem;
