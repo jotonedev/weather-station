@@ -518,7 +518,11 @@ def test_grpc_predict_weather_maps_non_backend_failure_to_internal(
     """Test_grpc_predict_weather_maps_non_backend_failure_to_internal maps feature errors to INTERNAL."""
     import inference.server as server_module
 
-    monkeypatch.setattr(server_module, "sort_observations", lambda history: (_ for _ in ()).throw(RuntimeError("bug")))
+    monkeypatch.setattr(
+        server_module,
+        "extract_observation_dataframe",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("bug")),
+    )
 
     request = _build_hourly_request() if rpc == "hourly" else _build_daily_request()
     call = grpc_service.PredictHourlyWeather if rpc == "hourly" else grpc_service.PredictDailyWeather

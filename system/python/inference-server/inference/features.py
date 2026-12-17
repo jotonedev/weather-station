@@ -142,7 +142,7 @@ def _observation_to_record(ts: datetime, obs: TimeSeriesObservation | None) -> d
 
 
 def extract_observation_dataframe(
-    observations: list[TimeSeriesObservation],
+    observations: Sequence[TimeSeriesObservation],
     step: timedelta = timedelta(hours=1),
     issue_time: datetime | None = None,
 ) -> pd.DataFrame:
