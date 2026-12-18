@@ -67,9 +67,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python
+        id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.15'
+          python-version: '3.13'
 
       - name: Install PlatformIO
         run: pip install -q "platformio>=6.1,<7"
@@ -83,9 +84,9 @@ jobs:
           path: |
             ~/.platformio
             mcu/.pio/libdeps/native
-          key: ${{ runner.os }}-pio-native-${{ hashFiles('mcu/platformio.ini', 'mcu/dependencies.lock', 'mcu/sdkconfig.defaults.*') }}
+          key: ${{ runner.os }}-pio-native-py${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('mcu/platformio.ini', 'mcu/dependencies.lock', 'mcu/sdkconfig.defaults.*') }}
           restore-keys: |
-            ${{ runner.os }}-pio-native-
+            ${{ runner.os }}-pio-native-py${{ steps.setup-python.outputs.python-version }}-
 
       - name: Cache ccache
         uses: actions/cache@v6
@@ -162,9 +163,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python
+        id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.15'
+          python-version: '3.13'
 
       - name: Install PlatformIO
         run: pip install -q "platformio>=6.1,<7"
@@ -178,9 +180,9 @@ jobs:
           path: |
             ~/.platformio
             mcu/.pio/libdeps/${{ matrix.target }}
-          key: ${{ runner.os }}-pio-${{ matrix.target }}-${{ hashFiles('mcu/platformio.ini', 'mcu/dependencies.lock', 'mcu/sdkconfig.defaults.*') }}
+          key: ${{ runner.os }}-pio-${{ matrix.target }}-py${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('mcu/platformio.ini', 'mcu/dependencies.lock', 'mcu/sdkconfig.defaults.*') }}
           restore-keys: |
-            ${{ runner.os }}-pio-${{ matrix.target }}-
+            ${{ runner.os }}-pio-${{ matrix.target }}-py${{ steps.setup-python.outputs.python-version }}-
 
       - name: Cache ccache
         uses: actions/cache@v6

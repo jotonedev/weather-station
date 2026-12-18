@@ -16,6 +16,19 @@
         "weather-station/**"
       ],
       "enabled": false
+    },
+    {
+      "description": "Keep MCU CI on Python 3.13 for ESP-IDF 5.5 compatibility",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchFileNames": [
+        ".github/workflows/mcu.yml"
+      ],
+      "matchPackageNames": [
+        "python"
+      ],
+      "allowedVersions": "<3.14"
     }
   ]
 }
