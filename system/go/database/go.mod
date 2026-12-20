@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/duckdb/duckdb-go/v2 v2.20001.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/jeroenrinzema/psql-wire v0.20.0
+	github.com/jeroenrinzema/psql-wire v0.20.1
 	go.uber.org/fx v1.24.0
 	go.uber.org/zap v1.28.0
 	google.golang.org/grpc v1.86.0
