@@ -3,6 +3,7 @@ package weatherstation
 import (
 	commonmetrics "weather-station/common/metrics"
 	"weather-station/common/pb"
+	mqttctrl "weather-station/data-ingest/controller/mqtt"
 
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
@@ -66,5 +67,25 @@ func readingToTelemetry(reading Reading) NodeTelemetry {
 		RxRSSI:           reading.RxRSSI,
 		RxLQI:            reading.RxLQI,
 		BufferDropped:    reading.BufferDropped,
+	}
+}
+
+// readingToMQTT maps the weather fields of a controller Reading for asynchronous MQTT publishing.
+func readingToMQTT(reading Reading) mqttctrl.Reading {
+	return mqttctrl.Reading{
+		NodeID:      reading.NodeID,
+		Timestamp:   reading.Timestamp,
+		Temperature: reading.Temperature,
+		Humidity:    reading.Humidity,
+		Pressure:    reading.Pressure,
+		WindSpeed:   reading.WindSpeed,
+		WindGust:    reading.WindGust,
+		WindAngle:   reading.WindAngle,
+		Rain1h:      reading.Rain1h,
+		Rain24h:     reading.Rain24h,
+		RainRate:    reading.RainRate,
+		PM1_0:       reading.PM1_0,
+		PM2_5:       reading.PM2_5,
+		PM10_0:      reading.PM10_0,
 	}
 }

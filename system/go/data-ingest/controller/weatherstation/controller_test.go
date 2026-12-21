@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/fx/fxtest"
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -14,7 +15,10 @@ import (
 	commonDB "weather-station/common/database"
 	"weather-station/common/errs"
 	"weather-station/common/mocks"
+	mqttctrl "weather-station/data-ingest/controller/mqtt"
 	database "weather-station/data-ingest/gateway/database"
+	mqttgw "weather-station/data-ingest/gateway/mqtt"
+	ingestmocks "weather-station/data-ingest/mocks"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
 
@@ -466,5 +470,160 @@ func TestControllerTelemetryUpdatedOnlyOnDBSuccess(t *testing.T) {
 	}
 	if snap := telemetryStore.Snapshot(); len(snap) != 0 {
 		t.Fatalf("TelemetryStore.Snapshot() len = %d, want 0 after DB failure", len(snap))
+	}
+}
+
+func TestControllerMQTTChain(t *testing.T) {
+	testTime := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	temp := float32(21.5)
+	badTemp := float32(250.0)
+
+	mqttCfg := mqttgw.Config{
+		Enabled:          true,
+		BrokerURL:        "tcp://rpi4.internal:1883",
+		ClientID:         "test-chain",
+		TopicPrefix:      "weather-station",
+		DiscoveryEnabled: false,
+		QoS:              1,
+		PublishTimeout:   2 * time.Second,
+		KeepAlive:        30 * time.Second,
+	}
+
+	testCases := []struct {
+		name      string
+		call      func(c *Controller) error
+		setupDB   func(client *mocks.MockReadingDatabaseServiceClient)
+		wantErr   bool
+		wantTopic string
+	}{
+		{
+			name: "valid single reading publishes to MQTT after DB success",
+			call: func(c *Controller) error {
+				return c.StoreReading(context.Background(), Reading{
+					NodeID:      "station-1",
+					Timestamp:   testTime,
+					Temperature: &temp,
+				})
+			},
+			setupDB: func(client *mocks.MockReadingDatabaseServiceClient) {
+				client.EXPECT().
+					StoreReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.StoreReadingsResponse{Stored: 1}, nil)
+			},
+			wantTopic: "weather-station/station-1/state/temperature",
+		},
+		{
+			name: "valid batch publishes to MQTT after DB success",
+			call: func(c *Controller) error {
+				return c.StoreReadings(context.Background(), []Reading{
+					{NodeID: "station-1", Timestamp: testTime, Temperature: &temp},
+				})
+			},
+			setupDB: func(client *mocks.MockReadingDatabaseServiceClient) {
+				client.EXPECT().
+					StoreReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.StoreReadingsResponse{Stored: 1}, nil)
+			},
+			wantTopic: "weather-station/station-1/state/temperature",
+		},
+		{
+			name: "validation failure does not publish to MQTT",
+			call: func(c *Controller) error {
+				return c.StoreReading(context.Background(), Reading{
+					NodeID:      "station-1",
+					Timestamp:   testTime,
+					Temperature: &badTemp,
+				})
+			},
+			setupDB: func(_ *mocks.MockReadingDatabaseServiceClient) {},
+			wantErr: true,
+		},
+		{
+			name: "db failure does not publish to MQTT",
+			call: func(c *Controller) error {
+				return c.StoreReading(context.Background(), Reading{
+					NodeID:      "station-1",
+					Timestamp:   testTime,
+					Temperature: &temp,
+				})
+			},
+			setupDB: func(client *mocks.MockReadingDatabaseServiceClient) {
+				client.EXPECT().
+					StoreReadings(gomock.Any(), gomock.Any()).
+					Return(nil, errors.New("db down"))
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockDB := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+			tc.setupDB(mockDB)
+
+			mockMQTT := ingestmocks.NewMockClient(ctrl)
+			mockMQTT.EXPECT().SetOnReconnect(gomock.Any())
+
+			published := make(chan mqttgw.Message, 4)
+			if tc.wantTopic != "" {
+				mockMQTT.EXPECT().Publish(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, msg mqttgw.Message) error {
+					published <- msg
+					return nil
+				})
+			}
+
+			lc := fxtest.NewLifecycle(t)
+			mqttPublisher, err := mqttctrl.New(mqttctrl.ControllerParams{
+				Lifecycle: lc,
+				Logger:    zap.NewNop(),
+				Config:    mqttCfg,
+				Client:    mockMQTT,
+			})
+			if err != nil {
+				t.Fatalf("mqttctrl.New() unexpected error = %v", err)
+			}
+
+			dbGateway, err := database.New(database.GatewayParams{
+				Logger: zap.NewNop(),
+				Config: commonDB.Config{Address: "127.0.0.1:8090"},
+				Client: mockDB,
+			})
+			if err != nil {
+				t.Fatalf("database.New() unexpected error = %v", err)
+			}
+
+			controller, err := New(ControllerParams{
+				Logger:    zap.NewNop(),
+				Database:  dbGateway,
+				Publisher: mqttPublisher,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			lc.RequireStart()
+			defer lc.RequireStop()
+
+			err = tc.call(controller)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error = %v", err)
+			}
+
+			select {
+			case msg := <-published:
+				if msg.Topic != tc.wantTopic {
+					t.Fatalf("published topic = %q, want %q", msg.Topic, tc.wantTopic)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatalf("timed out waiting for MQTT publish to %q", tc.wantTopic)
+			}
+		})
 	}
 }

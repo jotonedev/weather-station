@@ -3,6 +3,7 @@ package controller
 import (
 	"go.uber.org/fx"
 
+	mqttctrl "weather-station/data-ingest/controller/mqtt"
 	"weather-station/data-ingest/controller/status"
 	weatherstation "weather-station/data-ingest/controller/weatherstation"
 )
@@ -13,6 +14,10 @@ var Module = fx.Module("controller",
 		status.NewStore,
 		status.New,
 		weatherstation.NewTelemetryStore,
+		fx.Annotate(
+			mqttctrl.New,
+			fx.As(new(weatherstation.ReadingPublisher)),
+		),
 		weatherstation.New,
 	),
 )

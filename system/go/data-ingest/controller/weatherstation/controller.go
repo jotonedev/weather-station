@@ -10,15 +10,22 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
+	mqttctrl "weather-station/data-ingest/controller/mqtt"
 	"weather-station/data-ingest/gateway/database"
 	protodatabasev1 "weather-station/gen/go/weather/database/v1"
 )
+
+// ReadingPublisher publishes persisted weather readings asynchronously.
+type ReadingPublisher interface {
+	PublishReadings(readings []mqttctrl.Reading)
+}
 
 // Controller handles business logic for incoming weather station readings.
 type Controller struct {
 	log       *zap.Logger
 	db        *database.Gateway
 	telemetry *TelemetryStore
+	publisher ReadingPublisher
 }
 
 // ControllerParams defines dependencies for Controller.
@@ -28,6 +35,7 @@ type ControllerParams struct {
 	Logger    *zap.Logger
 	Database  *database.Gateway
 	Telemetry *TelemetryStore
+	Publisher ReadingPublisher
 }
 
 // New creates a new weatherstation Controller instance.
@@ -36,6 +44,7 @@ func New(params ControllerParams) (*Controller, error) {
 		log:       params.Logger,
 		db:        params.Database,
 		telemetry: params.Telemetry,
+		publisher: params.Publisher,
 	}, nil
 }
 
@@ -57,6 +66,9 @@ func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 	}
 	if c.telemetry != nil {
 		c.telemetry.Update(readingToTelemetry(reading))
+	}
+	if c.publisher != nil {
+		c.publisher.PublishReadings([]mqttctrl.Reading{readingToMQTT(reading)})
 	}
 
 	return nil
@@ -90,6 +102,13 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 		for _, reading := range readings {
 			c.telemetry.Update(readingToTelemetry(reading))
 		}
+	}
+	if c.publisher != nil {
+		mqttReadings := make([]mqttctrl.Reading, 0, len(readings))
+		for _, reading := range readings {
+			mqttReadings = append(mqttReadings, readingToMQTT(reading))
+		}
+		c.publisher.PublishReadings(mqttReadings)
 	}
 
 	return nil

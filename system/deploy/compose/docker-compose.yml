@@ -24,6 +24,17 @@ services:
       DATABASE_ADDRESS: "database:8090"
       HTTP_AUTH_USERNAME: "${INGEST_AUTH_USERNAME:-node}"
       HTTP_AUTH_PASSWORD: "${INGEST_AUTH_PASSWORD:-changeme}"
+      MQTT_ENABLED: "${MQTT_ENABLED:-false}"
+      MQTT_BROKER_URL: "${MQTT_BROKER_URL:-}"
+      MQTT_USERNAME: "${MQTT_USERNAME:-}"
+      MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
+      MQTT_CLIENT_ID: "${MQTT_CLIENT_ID:-weather-station-data-ingest}"
+      MQTT_TOPIC_PREFIX: "${MQTT_TOPIC_PREFIX:-weather-station}"
+      MQTT_DISCOVERY_ENABLED: "${MQTT_DISCOVERY_ENABLED:-true}"
+      MQTT_DISCOVERY_PREFIX: "${MQTT_DISCOVERY_PREFIX:-homeassistant}"
+      MQTT_QOS: "${MQTT_QOS:-1}"
+      MQTT_PUBLISH_TIMEOUT: "${MQTT_PUBLISH_TIMEOUT:-5s}"
+      MQTT_KEEP_ALIVE: "${MQTT_KEEP_ALIVE:-30s}"
     ports:
       - "${INGEST_PORT:-8081}:8080"
     depends_on:

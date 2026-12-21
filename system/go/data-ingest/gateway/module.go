@@ -5,6 +5,7 @@ import (
 	commonDB "weather-station/common/database"
 	"weather-station/common/health"
 	"weather-station/data-ingest/gateway/database"
+	mqttgw "weather-station/data-ingest/gateway/mqtt"
 
 	"go.uber.org/fx"
 )
@@ -14,6 +15,11 @@ var Module = fx.Module("gateway",
 	fx.Provide(
 		commonDB.NewConfig,
 		database.New,
+		mqttgw.NewConfig,
+		fx.Annotate(
+			mqttgw.New,
+			fx.As(new(mqttgw.Client)),
+		),
 		health.AsChecker(newDatabaseChecker),
 	),
 )
