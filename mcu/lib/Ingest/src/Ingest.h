@@ -42,15 +42,19 @@ int formatIso8601(uint32_t epoch, char* out, size_t capacity);
 // false when nothing survives the filter or the buffer is too small.
 bool sanitizeNodeId(const char* raw, char* out, size_t capacity);
 
+// Apply a calibration offset in degrees to a wind angle and wrap into [0.0, 360.0).
+// Non-finite offsets are treated as 0.0.
+float applyWindAngleOffset(float degrees, float offsetDegrees);
+
 // Build a single reading JSON payload. Returns the bytes written or 0 on
 // failure. nodeId must already be sanitized.
-int buildSinglePayload(const IngestReading& reading, const char* nodeId, char* out,
-                       size_t capacity);
+int buildSinglePayload(const IngestReading& reading, const char* nodeId, char* out, size_t capacity,
+                       float windAngleOffsetDeg);
 
 // Build a JSON array payload for a batch of readings. Returns the bytes
 // written or 0 on failure or an empty batch.
 int buildBatchPayload(const IngestReading* readings, size_t count, const char* nodeId, char* out,
-                      size_t capacity);
+                      size_t capacity, float windAngleOffsetDeg);
 
 // Delay to wait before retry at the given retry index (0 is the first, wait
 // nothing).

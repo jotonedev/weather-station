@@ -97,7 +97,8 @@ void appendMagnetStatus(BufferWriter& writer, bool& first, const char* prefix,
 }
 
 // Append the full JSON object for one reading.
-bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const char* nodeId) {
+bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const char* nodeId,
+                       float windAngleOffsetDeg) {
     if (!writer.append("{")) {
         return false;
     }
@@ -120,7 +121,10 @@ bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const
         appendFloat(writer, first, "wind_gust", weather::decodeWindSpeed(wind.windGust));
     }
     if (wind.windAngle != weather::kInvalidUint16) {
-        appendFloat(writer, first, "wind_angle", weather::decodeWindAngle(wind.windAngle));
+        float const rawAngle = weather::decodeWindAngle(wind.windAngle);
+        float const calibratedAngle = applyWindAngleOffset(rawAngle, windAngleOffsetDeg);
+        appendFloat(writer, first, "wind_angle", calibratedAngle);
+        appendFloat(writer, first, "raw_wind_angle", rawAngle);
     }
     appendMagnetStatus(writer, first, "anemo", wind.anemometerMagnetStatus);
     appendMagnetStatus(writer, first, "vane", wind.windVaneMagnetStatus);
@@ -260,20 +264,32 @@ bool sanitizeNodeId(const char* raw, char* out, size_t capacity) {
     return true;
 }
 
-int buildSinglePayload(const IngestReading& reading, const char* nodeId, char* out,
-                       size_t capacity) {
+float applyWindAngleOffset(float degrees, float offsetDegrees) {
+    float const effectiveOffset = std::isfinite(offsetDegrees) ? offsetDegrees : 0.0f;
+    float adjusted = std::fmod(degrees + effectiveOffset, 360.0f);
+    if (adjusted < 0.0f) {
+        adjusted += 360.0f;
+    }
+    if (adjusted >= 360.0f) {
+        adjusted = 0.0f;
+    }
+    return adjusted;
+}
+
+int buildSinglePayload(const IngestReading& reading, const char* nodeId, char* out, size_t capacity,
+                       float windAngleOffsetDeg) {
     if (nodeId == nullptr || out == nullptr || capacity == 0) {
         return 0;
     }
     BufferWriter writer{.data = out, .capacity = capacity};
-    if (!appendJsonReading(writer, reading, nodeId)) {
+    if (!appendJsonReading(writer, reading, nodeId, windAngleOffsetDeg)) {
         return 0;
     }
     return static_cast<int>(writer.written);
 }
 
 int buildBatchPayload(const IngestReading* readings, size_t count, const char* nodeId, char* out,
-                      size_t capacity) {
+                      size_t capacity, float windAngleOffsetDeg) {
     if (readings == nullptr || count == 0 || nodeId == nullptr || out == nullptr || capacity == 0) {
         return 0;
     }
@@ -285,7 +301,7 @@ int buildBatchPayload(const IngestReading* readings, size_t count, const char* n
         if (i > 0 && !writer.append(",")) {
             return 0;
         }
-        if (!appendJsonReading(writer, readings[i], nodeId)) {
+        if (!appendJsonReading(writer, readings[i], nodeId, windAngleOffsetDeg)) {
             return 0;
         }
     }

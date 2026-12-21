@@ -143,8 +143,8 @@ void outboxSenderTask(void* param) {
             continue;
         }
 
-        int payloadLength =
-            buildBatchPayload(ingestBatch, batchCount, nodeId, payload, sizeof(payload));
+        int payloadLength = buildBatchPayload(ingestBatch, batchCount, nodeId, payload,
+                                              sizeof(payload), WIND_VANE_CALIBRATION_OFFSET);
         if (payloadLength <= 0) {
             // Payload builder should never fail with valid inputs, drop as a
             // safety net so the outbox drains.

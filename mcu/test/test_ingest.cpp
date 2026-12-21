@@ -158,13 +158,13 @@ TEST(Ingest, SinglePayloadFullFields) {
     IngestReading const reading = {.data = data, .epoch = 1700000000u, .rxRssi = -67, .rxLqi = 81};
 
     char payload[1024];
-    int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload));
+    int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload,
                  "{\"node_id\":\"weather-mast\",\"timestamp\":\"2023-11-14T22:13:20Z\","
-                 "\"wind_speed\":4.8,\"wind_gust\":8.4,\"wind_angle\":180,\"anemo_status\":32,"
-                 "\"anemo_agc\":128,\"anemo_agc_variance\":2,\"temperature\":21.5,"
-                 "\"humidity\":55.2,\"pressure\":1013.5,\"rain_1h\":0.25,"
+                 "\"wind_speed\":4.8,\"wind_gust\":8.4,\"wind_angle\":180,\"raw_wind_angle\":180,"
+                 "\"anemo_status\":32,\"anemo_agc\":128,\"anemo_agc_variance\":2,"
+                 "\"temperature\":21.5,\"humidity\":55.2,\"pressure\":1013.5,\"rain_1h\":0.25,"
                  "\"rain_24h\":3.21,\"rain_rate\":12,\"rain_status\":32,\"rain_agc\":130,"
                  "\"rain_agc_variance\":0,\"pm1_0\":8,\"pm2_5\":14,\"pm10_0\":22,"
                  "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
@@ -177,7 +177,7 @@ TEST(Ingest, SinglePayloadOmitsAbsentSensorFieldsAndTimestampWhenNoEpoch) {
     IngestReading const reading = {.data = sentinelReading(), .epoch = 0};
 
     char payload[512];
-    int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload));
+    int const len = buildSinglePayload(reading, "weather-mast", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"weather-mast\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
@@ -192,7 +192,7 @@ TEST(Ingest, SinglePayloadSerializesBufferDroppedAboveInt32Range) {
     IngestReading const reading = {.data = sentinelReading(), .bufferDropped = 3000000000u};
 
     char payload[512];
-    int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload));
+    int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
@@ -207,7 +207,7 @@ TEST(Ingest, SinglePayloadSerializesWindVaneMagnetStatus) {
     IngestReading const reading = {.data = data, .epoch = 0};
 
     char payload[512];
-    int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload));
+    int const len = buildSinglePayload(reading, "n1", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"vane_status\":32,\"vane_agc\":110,"
                           "\"vane_agc_variance\":5,"
@@ -224,7 +224,7 @@ TEST(Ingest, BatchPayload) {
     };
 
     char payload[512];
-    int const len = buildBatchPayload(readings, 2, "n1", payload, sizeof(payload));
+    int const len = buildBatchPayload(readings, 2, "n1", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "[{\"node_id\":\"n1\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
@@ -255,7 +255,7 @@ TEST(Ingest, BatchPayloadSerializesHealthAndLinkFields) {
     };
 
     char payload[1024];
-    int const len = buildBatchPayload(readings, 2, "weather-mast", payload, sizeof(payload));
+    int const len = buildBatchPayload(readings, 2, "weather-mast", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "[{\"node_id\":\"weather-mast\","
                           "\"timestamp\":\"2023-11-14T22:13:20Z\",\"temperature\":19,"
@@ -273,12 +273,12 @@ TEST(Ingest, BatchPayloadSerializesHealthAndLinkFields) {
 TEST(Ingest, BatchRejectsEmpty) {
     IngestReading const readings[1] = {{.data = sentinelReading(), .epoch = 0}};
     char payload[64];
-    EXPECT_EQ(buildBatchPayload(nullptr, 1, "n1", payload, sizeof(payload)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 0, "n1", payload, sizeof(payload)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 1, "n1", nullptr, sizeof(payload)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 1, "n1", payload, 0), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 1, nullptr, payload, sizeof(payload)), 0);
-    EXPECT_EQ(buildSinglePayload(readings[0], nullptr, payload, sizeof(payload)), 0);
+    EXPECT_EQ(buildBatchPayload(nullptr, 1, "n1", payload, sizeof(payload), 0.0f), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 0, "n1", payload, sizeof(payload), 0.0f), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 1, "n1", nullptr, sizeof(payload), 0.0f), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 1, "n1", payload, 0, 0.0f), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 1, nullptr, payload, sizeof(payload), 0.0f), 0);
+    EXPECT_EQ(buildSinglePayload(readings[0], nullptr, payload, sizeof(payload), 0.0f), 0);
 }
 
 TEST(Ingest, BatchRejectsMidBatchOverflow) {
@@ -294,10 +294,10 @@ TEST(Ingest, BatchRejectsMidBatchOverflow) {
     char tooSmall[kExactLen];
     char exactFit[kExactLen + 1];
 
-    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf20, sizeof(buf20)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf35, sizeof(buf35)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", tooSmall, sizeof(tooSmall)), 0);
-    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", exactFit, sizeof(exactFit)),
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf20, sizeof(buf20), 0.0f), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", buf35, sizeof(buf35), 0.0f), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", tooSmall, sizeof(tooSmall), 0.0f), 0);
+    EXPECT_EQ(buildBatchPayload(readings, 2, "n1", exactFit, sizeof(exactFit), 0.0f),
               static_cast<int>(kExactLen));
     EXPECT_STREQ(exactFit, kExpected);
 }
@@ -365,7 +365,7 @@ TEST(Ingest, SinglePayloadRejectsSmallBuffer) {
     data.airData.temperature = weather::encodeTemperature(18.4f);
     IngestReading const reading = {.data = data, .epoch = 1};
     char payload[16];
-    EXPECT_EQ(buildSinglePayload(reading, "n1", payload, sizeof(payload)), 0);
+    EXPECT_EQ(buildSinglePayload(reading, "n1", payload, sizeof(payload), 0.0f), 0);
 }
 
 TEST(Ingest, SinglePayloadMagnetStatusVariants) {
@@ -377,7 +377,7 @@ TEST(Ingest, SinglePayloadMagnetStatusVariants) {
     IngestReading const readingAll = {.data = data, .epoch = 0};
 
     char payload[512];
-    int len = buildSinglePayload(readingAll, "n1", payload, sizeof(payload));
+    int len = buildSinglePayload(readingAll, "n1", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":0,\"anemo_agc\":100,"
                           "\"anemo_agc_variance\":3,\"vane_status\":48,\"vane_agc\":110,"
@@ -403,7 +403,7 @@ TEST(Ingest, SinglePayloadMagnetStatusVariants) {
     };
     IngestReading const readingErr = {.data = errData, .epoch = 0};
 
-    len = buildSinglePayload(readingErr, "n1", payload, sizeof(payload));
+    len = buildSinglePayload(readingErr, "n1", payload, sizeof(payload), 0.0f);
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":128,"
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
@@ -427,4 +427,50 @@ TEST(Ingest, IsTransientHttpStatus) {
     EXPECT_FALSE(isTransientHttpStatus(401));
     EXPECT_FALSE(isTransientHttpStatus(404));
     EXPECT_FALSE(isTransientHttpStatus(422));
+}
+
+TEST(Ingest, ApplyWindAngleOffset) {
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(97.0f, 0.0f), 97.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(97.0f, 243.0f), 340.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(97.0f, -117.0f), 340.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(350.0f, 20.0f), 10.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(180.0f, 180.0f), 0.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(45.0f, 720.0f), 45.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(45.0f, -720.0f), 45.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(97.0f, std::numeric_limits<float>::quiet_NaN()), 97.0f);
+    EXPECT_FLOAT_EQ(applyWindAngleOffset(97.0f, std::numeric_limits<float>::infinity()), 97.0f);
+}
+
+TEST(Ingest, WindAngleOffsetInPayloads) {
+    WeatherData valid = sentinelReading();
+    valid.windData.windAngle = weather::encodeWindAngle(97.0f);
+
+    IngestReading const readings[2] = {
+        {.data = valid, .epoch = 0},
+        {.data = sentinelReading(), .epoch = 0},
+    };
+
+    char singlePayload[512];
+    int const singleLen =
+        buildSinglePayload(readings[0], "n1", singlePayload, sizeof(singlePayload), 243.0f);
+    ASSERT_GT(singleLen, 0);
+    EXPECT_STREQ(singlePayload, "{\"node_id\":\"n1\",\"wind_angle\":340,\"raw_wind_angle\":97,"
+                                "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                                "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                                "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
+                                "\"buffer_dropped\":0}");
+
+    char batchPayload[1024];
+    int const batchLen =
+        buildBatchPayload(readings, 2, "n1", batchPayload, sizeof(batchPayload), 243.0f);
+    ASSERT_GT(batchLen, 0);
+    EXPECT_STREQ(batchPayload, "[{\"node_id\":\"n1\",\"wind_angle\":340,\"raw_wind_angle\":97,"
+                               "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                               "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                               "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
+                               "\"buffer_dropped\":0},{\"node_id\":\"n1\","
+                               "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
+                               "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                               "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
+                               "\"buffer_dropped\":0}]");
 }
