@@ -19,6 +19,7 @@ type NodeTelemetry struct {
 	RainAGC          *int32
 	RainAGCVariance  *int32
 	HealthFlags      *int32
+	PmsErrorCode     *int32
 	ResetReason      *int32
 	BootCount        *int32
 	AckRSSI          *int32
@@ -142,6 +143,7 @@ func cloneNodeTelemetry(t NodeTelemetry) NodeTelemetry {
 		RainAGC:          cloneInt32Ptr(t.RainAGC),
 		RainAGCVariance:  cloneInt32Ptr(t.RainAGCVariance),
 		HealthFlags:      cloneInt32Ptr(t.HealthFlags),
+		PmsErrorCode:     cloneInt32Ptr(t.PmsErrorCode),
 		ResetReason:      cloneInt32Ptr(t.ResetReason),
 		BootCount:        cloneInt32Ptr(t.BootCount),
 		AckRSSI:          cloneInt32Ptr(t.AckRSSI),

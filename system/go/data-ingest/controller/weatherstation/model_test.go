@@ -78,6 +78,7 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 				"rain_agc": 103,
 				"rain_agc_variance": 13,
 				"health_flags": 4,
+				"pms_error_code": 2,
 				"reset_reason": 5,
 				"boot_count": 6,
 				"ack_rssi": -60,
@@ -116,6 +117,7 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 				assertReadingInt32Ptr(t, "RainAGC", reading.RainAGC, 103)
 				assertReadingInt32Ptr(t, "RainAGCVariance", reading.RainAGCVariance, 13)
 				assertReadingInt32Ptr(t, "HealthFlags", reading.HealthFlags, 4)
+				assertReadingInt32Ptr(t, "PmsErrorCode", reading.PmsErrorCode, 2)
 				assertReadingInt32Ptr(t, "ResetReason", reading.ResetReason, 5)
 				assertReadingInt32Ptr(t, "BootCount", reading.BootCount, 6)
 				assertReadingInt32Ptr(t, "AckRSSI", reading.AckRSSI, -60)

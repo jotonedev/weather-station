@@ -547,6 +547,12 @@
             "description": "Bit flags for station sensor, radio and reset health conditions. Bits 0-2 are positive-logic OK flags, so 7 means fully healthy",
             "example": 7
           },
+          "pms_error_code": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Last PMS7003 internal byte-29 error code bitmask reported by the sensor (0 when healthy)",
+            "example": 0
+          },
           "reset_reason": {
             "type": "integer",
             "format": "int32",

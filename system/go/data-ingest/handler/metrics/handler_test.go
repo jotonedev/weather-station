@@ -139,6 +139,7 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 	vaneStatus := int32(48)
 	rainStatus := int32(32)
 	healthFlags := int32(1 | 2 | 4 | 8) // AHT, BMP, rain cal OK; rain_jam active
+	pmsErrorCode := int32(2)
 	rxRSSI := int32(-72)
 
 	telemetryStore.Update(weatherstation.NodeTelemetry{
@@ -150,6 +151,7 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 		VaneStatus:       &vaneStatus,
 		RainStatus:       &rainStatus,
 		HealthFlags:      &healthFlags,
+		PmsErrorCode:     &pmsErrorCode,
 		RxRSSI:           &rxRSSI,
 	})
 
@@ -179,6 +181,7 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 		nodeMetricPrefix + "anemo_agc_variance": 4,
 		nodeMetricPrefix + "vane_status":        3,
 		nodeMetricPrefix + "rain_status":        1,
+		nodeMetricPrefix + "pms_error_code":     2,
 		nodeMetricPrefix + "rx_rssi":            -72,
 	} {
 		fam, ok := families[name]

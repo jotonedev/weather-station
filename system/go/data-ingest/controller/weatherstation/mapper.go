@@ -60,6 +60,7 @@ func readingToTelemetry(reading Reading) NodeTelemetry {
 		RainAGC:          reading.RainAGC,
 		RainAGCVariance:  reading.RainAGCVariance,
 		HealthFlags:      reading.HealthFlags,
+		PmsErrorCode:     reading.PmsErrorCode,
 		ResetReason:      reading.ResetReason,
 		BootCount:        reading.BootCount,
 		AckRSSI:          reading.AckRSSI,

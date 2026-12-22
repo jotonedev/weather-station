@@ -55,6 +55,7 @@ var heartbeatMetrics = []heartbeatMetric{
 // nodeMetrics lists the telemetry gauge fields exported per control node.
 var nodeMetrics = []nodeMetric{
 	{"reset_reason", "ESP32 reset reason code from the last boot.", func(t weatherstation.NodeTelemetry) *int32 { return t.ResetReason }},
+	{"pms_error_code", "Last PMS7003 internal byte-29 error code bitmask reported by the sensor (0 when healthy).", func(t weatherstation.NodeTelemetry) *int32 { return t.PmsErrorCode }},
 	{"boot_count", "Boot count since first provisioning.", func(t weatherstation.NodeTelemetry) *int32 { return t.BootCount }},
 	{"buffer_dropped", "Readings dropped because the outbox buffer was full.", func(t weatherstation.NodeTelemetry) *int32 { return t.BufferDropped }},
 	{"rx_rssi", "Radio receive signal strength in dBm.", func(t weatherstation.NodeTelemetry) *int32 { return t.RxRSSI }},

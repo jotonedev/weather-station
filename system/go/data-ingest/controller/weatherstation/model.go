@@ -33,6 +33,7 @@ type Reading struct {
 	RainAGC          *int32    `json:"rain_agc,omitempty"`
 	RainAGCVariance  *int32    `json:"rain_agc_variance,omitempty"`
 	HealthFlags      *int32    `json:"health_flags,omitempty"`
+	PmsErrorCode     *int32    `json:"pms_error_code,omitempty"`
 	ResetReason      *int32    `json:"reset_reason,omitempty"`
 	BootCount        *int32    `json:"boot_count,omitempty"`
 	AckRSSI          *int32    `json:"ack_rssi,omitempty"`
