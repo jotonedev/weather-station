@@ -43,10 +43,11 @@ func classifyStationStatus(readingTime, now time.Time, status protodatabasev1.Re
 }
 
 const (
-	// pmWithinWindow is how old a PM sample can be and still be displayed.
-	pmWithinWindow = 30 * time.Minute
-	// latestReadingsLimit covers the PM window at the control-node one-minute
-	// report rate with headroom for PMS7003 pauses.
+	// pmWithinWindow is how old a PM sample can be and still be displayed
+	// across the 30-minute PMS7003 duty cycle and a single skipped sample.
+	pmWithinWindow = 65 * time.Minute
+	// latestReadingsLimit covers the PM window at the 3-minute control-node
+	// report rate with headroom for retries.
 	latestReadingsLimit = 35
 )
 

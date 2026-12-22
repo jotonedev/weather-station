@@ -128,11 +128,14 @@ func TestPbDailyToView(t *testing.T) {
 func TestLatestPMIgnoresStaleSamples(t *testing.T) {
 	now := time.Now().UTC()
 	recentPM := int32(8)
+	withinWindowPM := int32(7)
 	stalePM := int32(9)
-	staleTime := now.Add(-45 * time.Minute)
+	withinWindowTime := now.Add(-45 * time.Minute)
+	staleTime := now.Add(-75 * time.Minute)
 
 	readings := []*protodatabasev1.Reading{
 		{NodeId: "station-1", Timestamp: pb.Time(staleTime), Pm25: &stalePM},
+		{NodeId: "station-1", Timestamp: pb.Time(withinWindowTime), Pm25: &withinWindowPM},
 		{NodeId: "station-1", Timestamp: pb.Time(now.Add(-3 * time.Minute)), Pm25: &recentPM},
 		{NodeId: "station-1", Timestamp: pb.Time(now.Add(-2 * time.Minute))},
 	}
@@ -141,8 +144,13 @@ func TestLatestPMIgnoresStaleSamples(t *testing.T) {
 	if view == nil {
 		t.Fatal("expected a recent PM sample")
 	}
-	if view.PM2_5 != "8 µg/m³" {
-		t.Fatalf("PM2_5 = %q, want 8 µg/m³", view.PM2_5)
+	if view.PM2_5 != "7 µg/m³" {
+		t.Fatalf("PM2_5 = %q, want 7 µg/m³", view.PM2_5)
+	}
+
+	recentView := pbLatestPM(now, readings[2:])
+	if recentView == nil || recentView.PM2_5 != "8 µg/m³" {
+		t.Fatalf("recentView = %+v, want PM2_5 8 µg/m³", recentView)
 	}
 
 	if pbLatestPM(now, readings[:1]) != nil {
