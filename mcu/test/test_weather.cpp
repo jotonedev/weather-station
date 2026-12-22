@@ -58,7 +58,7 @@ TEST(Weather, EncodeClampsToRange) {
 
 TEST(Weather, PackAndUnpackRoundTrip) {
     static_assert(sizeof(WeatherData) == weather::kMaxWirePayload,
-                  "WeatherData should use the full 42-byte wire payload");
+                  "WeatherData should use the full 43-byte wire payload");
 
     WeatherData data = {};
     data.windData.windSpeed = weather::encodeWindSpeed(3.25f);
@@ -73,6 +73,7 @@ TEST(Weather, PackAndUnpackRoundTrip) {
     data.health.bootCount = 42;
     data.health.lastAckRssi = -68;
     data.health.lastAckLqi = 45;
+    data.health.pmsErrorCode = 0x02u;
 
     uint8_t wire[weather::kMaxWirePayload];
     ASSERT_TRUE(weather::packWeatherData(data, wire, sizeof(wire)));
@@ -92,6 +93,7 @@ TEST(Weather, PackAndUnpackRoundTrip) {
     EXPECT_EQ(out.health.bootCount, data.health.bootCount);
     EXPECT_EQ(out.health.lastAckRssi, data.health.lastAckRssi);
     EXPECT_EQ(out.health.lastAckLqi, data.health.lastAckLqi);
+    EXPECT_EQ(out.health.pmsErrorCode, data.health.pmsErrorCode);
 }
 
 TEST(Weather, PackRejectsSmallBuffer) {

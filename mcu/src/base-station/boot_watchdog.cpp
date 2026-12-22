@@ -55,9 +55,10 @@ void logBaseDiagnostics(uint32_t nowMs, CountersNvs& counters, RtcOutbox& outbox
         static_cast<unsigned long>(snap.framesInvalid),
         static_cast<unsigned long>(snap.bufferDropped), static_cast<unsigned long>(missedFrames));
     if (diagHasHealth) {
-        Serial.printf("[Diag] node flags=0x%02X rst=%u boots=%u ackRssi=%d ackLqi=%u\n",
-                      diagHealth.flags, diagHealth.resetReason, diagHealth.bootCount,
-                      diagHealth.lastAckRssi, diagHealth.lastAckLqi);
+        Serial.printf(
+            "[Diag] node flags=0x%02X pmsErr=0x%02X rst=%u boots=%u ackRssi=%d ackLqi=%u\n",
+            diagHealth.flags, diagHealth.pmsErrorCode, diagHealth.resetReason, diagHealth.bootCount,
+            diagHealth.lastAckRssi, diagHealth.lastAckLqi);
     }
     dumpPowerLocksIfUsbConnected();
 }

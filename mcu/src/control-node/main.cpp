@@ -138,6 +138,9 @@ void setup() {
     Wire1.setTimeOut(I2C_TIMEOUT_MS);
     enableI2cSleepPullups(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN);
     Serial2.begin(PMS_BAUD_RATE, SERIAL_8N1, PMS_RX_PIN, PMS_TX_PIN);
+    // Keep UART2 TX pulled high across automatic light sleep so the PMS7003 RX
+    // line does not see spurious idle-low BREAK pulses while the MCU sleeps.
+    gpio_sleep_set_pull_mode(static_cast<gpio_num_t>(PMS_TX_PIN), GPIO_PULLUP_ONLY);
     softWireWindVane.beginSoftwareI2C();
 
     pms.begin(millis());

@@ -160,6 +160,7 @@ class PmsDutyCycle {
     uint32_t nextEventDelayMs(uint32_t nowMs) const;
     bool timedOut() const;
     bool hadError() const;
+    uint8_t lastErrorCode() const;
     const PmsStreamParser& parser() const;
 
   private:
@@ -179,6 +180,7 @@ class PmsDutyCycle {
     bool timedOut_ = false;
     uint8_t consecutiveTimeouts_ = 0;
     bool hadError_ = false;
+    uint8_t lastErrorCode_ = 0;
 };
 
 } // namespace pms7003

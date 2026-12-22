@@ -26,6 +26,11 @@ struct RtcOutboxState {
     uint32_t crc;
 };
 
+static_assert(sizeof(PendingReading) == sizeof(WeatherData) + sizeof(uint8_t) +
+                                            sizeof(uint32_t) * 2u + sizeof(uint16_t) +
+                                            sizeof(int8_t) + sizeof(uint8_t),
+              "PendingReading must be free of implicit padding");
+
 RTC_NOINIT_ATTR RtcOutboxState s_rtcOutbox;
 
 uint32_t computeOutboxRtcCrc(const RtcOutboxState& state) {

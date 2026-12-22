@@ -65,6 +65,7 @@ public:
   uint32_t nextEventDelayMs(uint32_t nowMs) const;
   bool timedOut() const;
   bool hadError() const;
+  uint8_t lastErrorCode() const;
 
 private:
   void sendCommand(const uint8_t cmd[7]);

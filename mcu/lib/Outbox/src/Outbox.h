@@ -10,6 +10,9 @@
 // service.
 struct PendingReading {
     WeatherData data;
+    // Explicit padding to keep RTC-persisted PendingReading free of implicit
+    // padding bytes before uint32_t receivedAt.
+    uint8_t reserved;
     // Unix epoch seconds stamped by the base station on receipt. Zero when the
     // clock is not synced yet.
     uint32_t receivedAt;

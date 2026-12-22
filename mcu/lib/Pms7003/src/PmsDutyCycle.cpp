@@ -16,6 +16,7 @@ void PmsDutyCycle::begin(uint32_t nowMs) {
     timedOut_ = false;
     consecutiveTimeouts_ = 0;
     hadError_ = false;
+    lastErrorCode_ = 0;
 }
 
 uint32_t PmsDutyCycle::currentWakeIntervalMs() const {
@@ -67,6 +68,7 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
                     timedOut_ = false;
                     consecutiveTimeouts_ = 0;
                     hadError_ = (parser_.sensorErrorCount() != readStartErrorCount_);
+                    lastErrorCode_ = hadError_ ? parser_.lastErrorCode() : 0u;
                     actions.sendSleep = true;
                     actions.flushRx = true;
                     parser_.reset();
@@ -84,6 +86,7 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
                 ++consecutiveTimeouts_;
             }
             hadError_ = (parser_.sensorErrorCount() != readStartErrorCount_);
+            lastErrorCode_ = hadError_ ? parser_.lastErrorCode() : 0u;
             actions.sendSleep = true;
             actions.flushRx = true;
             parser_.reset();
@@ -149,6 +152,10 @@ bool PmsDutyCycle::timedOut() const {
 
 bool PmsDutyCycle::hadError() const {
     return hadError_;
+}
+
+uint8_t PmsDutyCycle::lastErrorCode() const {
+    return lastErrorCode_;
 }
 
 const PmsStreamParser& PmsDutyCycle::parser() const {

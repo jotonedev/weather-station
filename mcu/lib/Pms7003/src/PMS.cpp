@@ -187,4 +187,9 @@ bool Pms7003Driver::hadError() const
   return _dutyCycle.hadError();
 }
 
+uint8_t Pms7003Driver::lastErrorCode() const
+{
+  return _dutyCycle.lastErrorCode();
+}
+
 #endif // ARDUINO

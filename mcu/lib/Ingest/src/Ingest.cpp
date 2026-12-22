@@ -171,6 +171,7 @@ bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const
     appendBool(writer, first, "rain_jammed", (health.flags & weather::kHealthFlagRainJammed) != 0);
     appendBool(writer, first, "pms_timeout", (health.flags & weather::kHealthFlagPmsTimeout) != 0);
     appendBool(writer, first, "pms_error", (health.flags & weather::kHealthFlagPmsError) != 0);
+    appendUint(writer, first, "pms_error_code", health.pmsErrorCode);
     appendBool(writer, first, "pm_fault", (health.flags & weather::kHealthFlagPmFault) != 0);
     appendUint(writer, first, "reset_reason", health.resetReason);
     appendUint(writer, first, "boot_count", health.bootCount);

@@ -148,6 +148,7 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     reading.health.bootCount = (boots > 0xFFFFuL) ? 0xFFFFu : static_cast<uint16_t>(boots);
     reading.health.lastAckRssi = hasAck ? arq.getLastRSSI() : 0;
     reading.health.lastAckLqi = hasAck ? arq.getLastLQI() : weather::kInvalidLqi;
+    reading.health.pmsErrorCode = pms.lastErrorCode();
 
     return reading;
 }

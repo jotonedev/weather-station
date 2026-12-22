@@ -212,7 +212,19 @@ TEST(PmsDutyCycleTest, ReadTimeoutAndByte29ErrorFlag) {
     EXPECT_TRUE(actions.flushRx);
     EXPECT_TRUE(dc.timedOut());
     EXPECT_TRUE(dc.hadError());
+    EXPECT_EQ(dc.lastErrorCode(), 0x03u);
     EXPECT_FALSE(dc.hasPendingReport(40000u));
+
+    // A subsequent clean cycle clears both hadError and lastErrorCode back to 0.
+    (void)dc.poll(1800000u, nullptr, 0u);
+    (void)dc.poll(1830000u, nullptr, 0u);
+    const auto okFrame = makePmsDataFrame(1u, 2u, 3u, 11u, 22u, 33u, 0x80u, 0u);
+    actions = dc.poll(1830500u, okFrame.data(), okFrame.size());
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(dc.timedOut());
+    EXPECT_FALSE(dc.hadError());
+    EXPECT_EQ(dc.lastErrorCode(), 0u);
+    EXPECT_TRUE(dc.hasPendingReport(1830500u));
 }
 
 TEST(PmsDutyCycleTest, StrayBytesDuringSleepRateLimitSleepRetry) {

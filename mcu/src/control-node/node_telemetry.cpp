@@ -27,10 +27,11 @@ void printDiagnostics(uint32_t nowMs, const NodeTelemetryRefs& refs) {
                   nowMs / 1000uL, nodeWatchdog().bootCount(), refs.txLink.sentOk(),
                   refs.txLink.sentDropped(), refs.txLink.radioResyncs(),
                   static_cast<int>(refs.arq.getState()), refs.arq.getLastRSSI());
-    Serial.printf("[Diag] anemo=%d vane=%d rain=%d aht=%d bmp=%d pmsState=%d\n",
+    Serial.printf("[Diag] anemo=%d vane=%d rain=%d aht=%d bmp=%d pmsState=%d pmsErr=0x%02X\n",
                   refs.anemometer.ready() ? 1 : 0, refs.windVane.ready() ? 1 : 0,
                   refs.rainMeter.ready() ? 1 : 0, refs.aht.isOk() ? 1 : 0,
-                  refs.bmpSensor.isOk() ? 1 : 0, static_cast<int>(refs.pms.state()));
+                  refs.bmpSensor.isOk() ? 1 : 0, static_cast<int>(refs.pms.state()),
+                  refs.pms.lastErrorCode());
 #if defined(ESP_PLATFORM) && defined(CONFIG_PM_PROFILING)
     esp_pm_dump_locks(stdout);
     fflush(stdout);
@@ -84,10 +85,10 @@ void pollCalibrationTelemetry(uint32_t nowMs, const NodeTelemetryRefs& refs) {
         bool bmpOk = refs.bmpSensor.isOk() && refs.bmpSensor.readPressurePa(pressurePa);
         const pms7003::PmsFrame& pmsFrame = refs.pms.latestFrame();
         Serial.printf("[CALIB] AHT ok=%d T=%.1f C RH=%.1f%% | BMP ok=%d P=%.1f hPa"
-                      " | PMS state=%d PM1.0=%u PM2.5=%u PM10=%u\n",
+                      " | PMS state=%d err=0x%02X PM1.0=%u PM2.5=%u PM10=%u\n",
                       ahtOk, temperatureC, humidityPct, bmpOk, pressurePa / 100.0f,
-                      static_cast<int>(refs.pms.state()), pmsFrame.pm1_0_sp, pmsFrame.pm2_5_sp,
-                      pmsFrame.pm10_0_sp);
+                      static_cast<int>(refs.pms.state()), refs.pms.lastErrorCode(),
+                      pmsFrame.pm1_0_sp, pmsFrame.pm2_5_sp, pmsFrame.pm10_0_sp);
     }
 }
 #endif
