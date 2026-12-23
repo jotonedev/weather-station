@@ -53,6 +53,7 @@
 #define BMP085_CHIPID_REG 0xD0      //!< Chip ID register
 #define BMP085_CHIPID_VAL 0x55      //!< Expected BMP085/BMP180 chip ID
 #define BMP085_CONTROL 0xF4         //!< Control register
+#define BMP085_SCO_BIT 0x20         //!< Start-of-conversion bit in ctrl_meas
 #define BMP085_TEMPDATA 0xF6        //!< Temperature data register
 #define BMP085_PRESSUREDATA 0xF6    //!< Pressure data register
 #define BMP085_READTEMPCMD 0x2E     //!< Read temperature control register value
@@ -78,15 +79,21 @@ public:
   bool readPressurePa(int32_t &pressurePaOut);
 
 private:
+  static constexpr uint8_t kMaxConsecutiveFailures = 3;
+  static constexpr uint8_t kAdvResSamples = 3;
+
   bool writeRegister(uint8_t reg, uint8_t value);
   bool readBytes(uint8_t reg, uint8_t *dst, size_t len);
+  bool waitConversionDone(uint32_t minWaitMs);
   bool readRawTemperature(int32_t &utOut);
   bool readRawPressure(int32_t &upOut);
+  bool noteReadFailure();
 
   TwoWire *_wire = nullptr;
   SemaphoreHandle_t _busMutex = nullptr;
   uint8_t oversampling = BMP085_ULTRAHIGHRES;
   bool _ok = false;
+  uint8_t _consecutiveFailures = 0;
   bmp180::Bmp180Calibration _cal = {};
 };
 

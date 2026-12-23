@@ -32,7 +32,7 @@ uint32_t computeRainRtcCrc(const RainRtcState& state) {
 } // namespace
 
 RainMeter::RainMeter(TwoWire& wire, float mmPerTip, uint32_t healthyDiagIntervalMs)
-    : device_(wire, sensors::RainMeterLogic::kAs5600ConfActive, false, healthyDiagIntervalMs),
+    : device_(wire, sensors::RainMeterLogic::kAs5600ConfActive, true, healthyDiagIntervalMs),
       logic_(mmPerTip) {}
 
 void RainMeter::initialize(uint8_t directionPin, uint8_t direction) {
