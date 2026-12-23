@@ -85,6 +85,13 @@ void Radio::setRegs() {
   /* ADC_RETENTION = 1 (bit 6, required for RX BW < 325 kHz) + 60 B RX FIFO threshold (0x0E) */
   writeReg(CC1101_REG_FIFOTHR, 0x4E);
 
+  /* SmartRF Studio tuning for GFSK/100 kHz RX BW (leave TEST0 at 0x0B so VCO auto-select stays
+     enabled for 433.5 MHz, and let FS_AUTOCAL populate FSCAL2/FSCAL1). */
+  writeReg(CC1101_REG_FSCTRL1, 0x06);  /* 152 kHz IF (SWRS061I Table 7 selectivity spec) */
+  writeReg(CC1101_REG_FOCCFG, 0x16);   /* FOC_BS_CS_GATE=0, 3K/K/2, limit +/- BW_CHAN/4 */
+  writeReg(CC1101_REG_FSCAL3, 0xE9);   /* SmartRF pre-cal config, CHP_CURR_CAL_EN=10b */
+  writeReg(CC1101_REG_FSCAL0, 0x1F);   /* SmartRF synth calibration control */
+
   /* GDO2 is unused; hold it constant low to avoid unnecessary pin toggling. */
   writeReg(CC1101_REG_IOCFG2, GDO_CFG_CONSTANT_LOW);
 
