@@ -9,8 +9,8 @@ const (
 	HealthFlagRainCalibrated int32 = 1 << 2
 	HealthFlagRainJammed     int32 = 1 << 3
 	HealthFlagPmsTimeout     int32 = 1 << 4
-	HealthFlagPmsError       int32 = 1 << 5
-	HealthFlagPmFault        int32 = 1 << 6
+	// Bit 5 is reserved (formerly undocumented pms_error flag).
+	HealthFlagPmFault int32 = 1 << 6
 )
 
 // SensorFault describes one sensor fault exported from the health_flags bitmask.

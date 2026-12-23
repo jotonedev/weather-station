@@ -168,7 +168,7 @@ TEST(Ingest, SinglePayloadFullFields) {
                  "\"rain_24h\":3.21,\"rain_rate\":12,\"rain_status\":32,\"rain_agc\":130,"
                  "\"rain_agc_variance\":0,\"pm1_0\":8,\"pm2_5\":14,\"pm10_0\":22,"
                  "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                 "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                 "\"rain_jammed\":false,\"pms_timeout\":false,"
                  "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                  "\"rx_rssi\":-67,\"rx_lqi\":81,\"buffer_dropped\":0}");
 }
@@ -181,7 +181,7 @@ TEST(Ingest, SinglePayloadOmitsAbsentSensorFieldsAndTimestampWhenNoEpoch) {
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"weather-mast\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 }
@@ -196,7 +196,7 @@ TEST(Ingest, SinglePayloadSerializesBufferDroppedAboveInt32Range) {
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":3000000000}");
 }
@@ -212,7 +212,7 @@ TEST(Ingest, SinglePayloadSerializesWindVaneMagnetStatus) {
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"vane_status\":32,\"vane_agc\":110,"
                           "\"vane_agc_variance\":5,"
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 }
@@ -228,12 +228,12 @@ TEST(Ingest, BatchPayload) {
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "[{\"node_id\":\"n1\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0},{\"node_id\":\"n1\","
                           "\"timestamp\":\"1970-01-01T00:00:01Z\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}]");
 }
@@ -241,7 +241,7 @@ TEST(Ingest, BatchPayload) {
 TEST(Ingest, BatchPayloadSerializesHealthAndLinkFields) {
     WeatherData data = sentinelReading();
     data.airData.temperature = weather::encodeTemperature(19.0f);
-    data.health.flags = 0x7F;
+    data.health.flags = 0x5F;
     data.health.resetReason = 5;
     data.health.bootCount = 12;
     data.health.lastAckRssi = -45;
@@ -260,12 +260,12 @@ TEST(Ingest, BatchPayloadSerializesHealthAndLinkFields) {
     EXPECT_STREQ(payload, "[{\"node_id\":\"weather-mast\","
                           "\"timestamp\":\"2023-11-14T22:13:20Z\",\"temperature\":19,"
                           "\"aht_ok\":true,\"bmp_ok\":true,\"rain_calibrated\":true,"
-                          "\"rain_jammed\":true,\"pms_timeout\":true,\"pms_error\":true,"
+                          "\"rain_jammed\":true,\"pms_timeout\":true,"
                           "\"pm_fault\":true,\"reset_reason\":5,\"boot_count\":12,"
                           "\"ack_rssi\":-45,\"ack_lqi\":200,\"rx_rssi\":-62,\"rx_lqi\":77,"
                           "\"buffer_dropped\":3},{\"node_id\":\"weather-mast\","
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"rx_rssi\":-61,\"rx_lqi\":78,\"buffer_dropped\":4}]");
 }
@@ -287,7 +287,7 @@ TEST(Ingest, BatchRejectsMidBatchOverflow) {
         {.data = sentinelReading(), .epoch = 0},
     };
     constexpr char kExpected[] =
-        R"([{"node_id":"n1","aht_ok":false,"bmp_ok":false,"rain_calibrated":false,"rain_jammed":false,"pms_timeout":false,"pms_error":false,"pm_fault":false,"reset_reason":0,"boot_count":0,"buffer_dropped":0},{"node_id":"n1","aht_ok":false,"bmp_ok":false,"rain_calibrated":false,"rain_jammed":false,"pms_timeout":false,"pms_error":false,"pm_fault":false,"reset_reason":0,"boot_count":0,"buffer_dropped":0}])";
+        R"([{"node_id":"n1","aht_ok":false,"bmp_ok":false,"rain_calibrated":false,"rain_jammed":false,"pms_timeout":false,"pm_fault":false,"reset_reason":0,"boot_count":0,"buffer_dropped":0},{"node_id":"n1","aht_ok":false,"bmp_ok":false,"rain_calibrated":false,"rain_jammed":false,"pms_timeout":false,"pm_fault":false,"reset_reason":0,"boot_count":0,"buffer_dropped":0}])";
     constexpr size_t kExactLen = sizeof(kExpected) - 1;
     char buf20[20];
     char buf35[35];
@@ -384,7 +384,7 @@ TEST(Ingest, SinglePayloadMagnetStatusVariants) {
                           "\"vane_agc_variance\":4,\"rain_status\":40,\"rain_agc\":120,"
                           "\"rain_agc_variance\":5,"
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 
@@ -407,7 +407,7 @@ TEST(Ingest, SinglePayloadMagnetStatusVariants) {
     ASSERT_GT(len, 0);
     EXPECT_STREQ(payload, "{\"node_id\":\"n1\",\"anemo_status\":128,"
                           "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                          "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                          "\"rain_jammed\":false,\"pms_timeout\":false,"
                           "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                           "\"buffer_dropped\":0}");
 }
@@ -456,7 +456,7 @@ TEST(Ingest, WindAngleOffsetInPayloads) {
     ASSERT_GT(singleLen, 0);
     EXPECT_STREQ(singlePayload, "{\"node_id\":\"n1\",\"wind_angle\":340,\"raw_wind_angle\":97,"
                                 "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                                "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                                "\"rain_jammed\":false,\"pms_timeout\":false,"
                                 "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                                 "\"buffer_dropped\":0}");
 
@@ -466,11 +466,11 @@ TEST(Ingest, WindAngleOffsetInPayloads) {
     ASSERT_GT(batchLen, 0);
     EXPECT_STREQ(batchPayload, "[{\"node_id\":\"n1\",\"wind_angle\":340,\"raw_wind_angle\":97,"
                                "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                               "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                               "\"rain_jammed\":false,\"pms_timeout\":false,"
                                "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                                "\"buffer_dropped\":0},{\"node_id\":\"n1\","
                                "\"aht_ok\":false,\"bmp_ok\":false,\"rain_calibrated\":false,"
-                               "\"rain_jammed\":false,\"pms_timeout\":false,\"pms_error\":false,"
+                               "\"rain_jammed\":false,\"pms_timeout\":false,"
                                "\"pm_fault\":false,\"reset_reason\":0,\"boot_count\":0,"
                                "\"buffer_dropped\":0}]");
 }

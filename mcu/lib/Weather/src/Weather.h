@@ -91,7 +91,7 @@ constexpr uint8_t kHealthFlagBmpOk = 1u << 1;
 constexpr uint8_t kHealthFlagRainCalibrated = 1u << 2;
 constexpr uint8_t kHealthFlagRainJammed = 1u << 3;
 constexpr uint8_t kHealthFlagPmsTimeout = 1u << 4;
-constexpr uint8_t kHealthFlagPmsError = 1u << 5;
+// Bit 5 is reserved (formerly undocumented pms_error flag).
 constexpr uint8_t kHealthFlagPmFault = 1u << 6;
 constexpr uint8_t kInvalidLqi = 0xFF;
 
