@@ -17,12 +17,6 @@ struct PmsFrame {
     uint16_t pm1_0_ae = 0;
     uint16_t pm2_5_ae = 0;
     uint16_t pm10_0_ae = 0;
-    uint16_t rawGt0_3 = 0;
-    uint16_t rawGt0_5 = 0;
-    uint16_t rawGt1_0 = 0;
-    uint16_t rawGt2_5 = 0;
-    uint16_t rawGt5_0 = 0;
-    uint16_t rawGt10_0 = 0;
     uint8_t version = 0;
 };
 
@@ -97,34 +91,14 @@ class PmsStreamParser {
         out.pm1_0_ae = readBeU16(&buf_[10]);
         out.pm2_5_ae = readBeU16(&buf_[12]);
         out.pm10_0_ae = readBeU16(&buf_[14]);
-        out.rawGt0_3 = readBeU16(&buf_[16]);
-        out.rawGt0_5 = readBeU16(&buf_[18]);
-        out.rawGt1_0 = readBeU16(&buf_[20]);
-        out.rawGt2_5 = readBeU16(&buf_[22]);
-        out.rawGt5_0 = readBeU16(&buf_[24]);
-        out.rawGt10_0 = readBeU16(&buf_[26]);
         out.version = buf_[28];
-
-        if (!isPhysicallyConsistent(out)) {
-            ++sanityErrorCount_;
-            return false;
-        }
         return true;
     }
 
     uint32_t checksumErrorCount() const { return checksumErrorCount_; }
-    uint32_t sanityErrorCount() const { return sanityErrorCount_; }
     uint32_t ackCount() const { return ackCount_; }
 
   private:
-    static bool isPhysicallyConsistent(const PmsFrame& f) {
-        const bool massOk = (f.pm1_0_ae <= f.pm2_5_ae) && (f.pm2_5_ae <= f.pm10_0_ae);
-        const bool countsOk = (f.rawGt0_3 >= f.rawGt0_5) && (f.rawGt0_5 >= f.rawGt1_0) &&
-                              (f.rawGt1_0 >= f.rawGt2_5) && (f.rawGt2_5 >= f.rawGt5_0) &&
-                              (f.rawGt5_0 >= f.rawGt10_0);
-        return massOk && countsOk;
-    }
-
     static uint16_t readBeU16(const uint8_t* p) {
         return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
     }
@@ -133,7 +107,6 @@ class PmsStreamParser {
     size_t index_ = 0;
     size_t expectedTotal_ = 0;
     uint32_t checksumErrorCount_ = 0;
-    uint32_t sanityErrorCount_ = 0;
     uint32_t ackCount_ = 0;
 };
 

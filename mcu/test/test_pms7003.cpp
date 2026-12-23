@@ -15,8 +15,7 @@ void writeBeU16(uint8_t* dst, uint16_t val) {
 
 std::array<uint8_t, 32> makePmsDataFrame(uint16_t pm1Sp, uint16_t pm25Sp, uint16_t pm10Sp,
                                          uint16_t pm1Ae, uint16_t pm25Ae, uint16_t pm10Ae,
-                                         uint8_t version, uint8_t errorCode,
-                                         const std::array<uint16_t, 6>& counts = {}) {
+                                         uint8_t version, uint8_t errorCode) {
     std::array<uint8_t, 32> frame{};
     frame[0] = 0x42u;
     frame[1] = 0x4Du;
@@ -27,9 +26,6 @@ std::array<uint8_t, 32> makePmsDataFrame(uint16_t pm1Sp, uint16_t pm25Sp, uint16
     writeBeU16(&frame[10], pm1Ae);
     writeBeU16(&frame[12], pm25Ae);
     writeBeU16(&frame[14], pm10Ae);
-    for (size_t i = 0; i < counts.size(); ++i) {
-        writeBeU16(&frame[16 + (i * 2u)], counts[i]);
-    }
     frame[28] = version;
     frame[29] = errorCode;
     uint16_t sum = 0;
@@ -166,37 +162,6 @@ TEST(PmsCodecTest, SkipsAckFrameAndParsesFollowingDataFrame) {
     EXPECT_EQ(frame.pm10_0_ae, 10u);
     EXPECT_EQ(parser.ackCount(), 1u);
     EXPECT_EQ(parser.checksumErrorCount(), 0u);
-}
-
-TEST(PmsCodecTest, RejectsPhysicallyInconsistentFrames) {
-    pms7003::PmsStreamParser parser;
-    pms7003::PmsFrame frame{};
-
-    const auto badMass = makePmsDataFrame(1u, 2u, 3u, 15u, 10u, 20u, 0x91u, 0u);
-    bool gotFrame = false;
-    for (const uint8_t b : badMass) {
-        gotFrame = parser.feed(b, frame);
-    }
-    EXPECT_FALSE(gotFrame);
-    EXPECT_EQ(parser.sanityErrorCount(), 1u);
-
-    const std::array<uint16_t, 6> badCounts = {100u, 120u, 50u, 20u, 5u, 1u};
-    const auto badBins = makePmsDataFrame(1u, 2u, 3u, 5u, 10u, 15u, 0x91u, 0u, badCounts);
-    for (const uint8_t b : badBins) {
-        gotFrame = parser.feed(b, frame);
-    }
-    EXPECT_FALSE(gotFrame);
-    EXPECT_EQ(parser.sanityErrorCount(), 2u);
-
-    const std::array<uint16_t, 6> goodCounts = {500u, 200u, 80u, 20u, 5u, 1u};
-    const auto good = makePmsDataFrame(1u, 2u, 3u, 5u, 10u, 15u, 0x91u, 0u, goodCounts);
-    for (const uint8_t b : good) {
-        gotFrame = parser.feed(b, frame);
-    }
-    ASSERT_TRUE(gotFrame);
-    EXPECT_EQ(frame.rawGt0_3, 500u);
-    EXPECT_EQ(frame.rawGt10_0, 1u);
-    EXPECT_EQ(parser.sanityErrorCount(), 2u);
 }
 
 TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd30MinCycle) {

@@ -104,12 +104,6 @@ void PmsDutyCycle::finalizeSample(uint32_t nowMs, PmsActions& actions) {
     result.pm1_0_ae = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm1_0_ae);
     result.pm2_5_ae = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm2_5_ae);
     result.pm10_0_ae = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm10_0_ae);
-    result.rawGt0_3 = medianField(sampleBuf_, sampleCount_, &PmsFrame::rawGt0_3);
-    result.rawGt0_5 = medianField(sampleBuf_, sampleCount_, &PmsFrame::rawGt0_5);
-    result.rawGt1_0 = medianField(sampleBuf_, sampleCount_, &PmsFrame::rawGt1_0);
-    result.rawGt2_5 = medianField(sampleBuf_, sampleCount_, &PmsFrame::rawGt2_5);
-    result.rawGt5_0 = medianField(sampleBuf_, sampleCount_, &PmsFrame::rawGt5_0);
-    result.rawGt10_0 = medianField(sampleBuf_, sampleCount_, &PmsFrame::rawGt10_0);
     result.version = sampleBuf_[sampleCount_ - 1u].version;
 
     latestFrame_ = result;
