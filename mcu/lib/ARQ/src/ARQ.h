@@ -19,6 +19,7 @@ typedef std::uint8_t version_t;
 constexpr length_t MAX_PAYLOAD_SIZE = 256;
 constexpr version_t PROTOCOL_VERSION = 1;
 constexpr uint8_t HEADER_SIZE = 7;
+constexpr uint8_t ACK_PACKET_LENGTH = HEADER_SIZE + 1;
 constexpr uint8_t MAX_RETRIES = 3;
 constexpr size_t RX_FRAME_BUFFER_SIZE = 64;
 // 19.2 kBaud GFSK (h ~= 1.04 at 10 kHz deviation inside the 100 kHz channel filter).

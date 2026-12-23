@@ -216,11 +216,12 @@ Status ARQ::handleStateTransmitting() {
 }
 
 Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
+    auto const fullPacketLength = static_cast<uint8_t>(this->packetLength + 1);
     if (packetDone.exchange(false, std::memory_order_acq_rel) || radio.hasRxPacket()) {
         uint8_t buffer[kRxFrameBufferSize];
         size_t bytesRead = 0;
 
-        auto const status = radio.readData(buffer, this->packetLength, &bytesRead);
+        auto const status = radio.readData(buffer, HEADER_SIZE, &bytesRead);
         if (status == RadioStatus::Ok && bytesRead >= HEADER_SIZE) {
             version_t const ver = buffer[0];
             address_t const src = buffer[1];
@@ -233,6 +234,7 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
                 lastLqi = radio.getLqi();
                 lastRTT = currentMillis() - txStartTime;
                 txSuccessCount++;
+                radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
                 radio.idle();
                 currentState.store(RadioState::IDLE, std::memory_order_release);
                 return STATUS_OK;
@@ -241,6 +243,7 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
 
         // Not our ACK or packet corrupt; keep listening in RX mode
         if (enterRxMode() != STATUS_OK) {
+            radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
             radio.idle();
             currentState.store(RadioState::IDLE, std::memory_order_release);
             return STATUS_ERROR;
@@ -252,7 +255,8 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
         retryCount++;
         totalRetries++;
         if (retryCount < MAX_RETRIES) {
-            // Retransmit saved txBuffer synchronously (with CCA if enabled)
+            // Restore full fixed frame length before retransmitting saved txBuffer
+            radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
             RadioStatus status;
             if (ccaEnabled) {
                 status =
@@ -267,7 +271,9 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
             }
             packetDone.store(false, std::memory_order_release);
             opStartTime = currentMillis();
+            radio.setPacketLengthMode(PacketLengthMode::Fixed, ACK_PACKET_LENGTH);
             if (enterRxMode() != STATUS_OK) {
+                radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
                 radio.idle();
                 currentState.store(RadioState::IDLE, std::memory_order_release);
                 return STATUS_ERROR;
@@ -277,6 +283,7 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
         }
         // All 3 attempts exhausted
         txTimeoutCount++;
+        radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
         radio.idle();
         currentState.store(RadioState::IDLE, std::memory_order_release);
         return STATUS_TIMEOUT;
@@ -433,14 +440,25 @@ Status ARQ::sendMessage(Message& message, address_t target) {
         retryCount = 0;
     }
 
+    bool const isControlFrame = (message.type == ACK || message.type == NACK);
+    auto const fullPacketLength = static_cast<uint8_t>(this->packetLength + 1);
+    uint8_t const txPayloadLen = isControlFrame ? HEADER_SIZE : this->packetLength;
+
+    if (isControlFrame) {
+        radio.setPacketLengthMode(PacketLengthMode::Fixed, ACK_PACKET_LENGTH);
+    }
+
     RadioStatus status;
     if (ccaEnabled && message.type == DATA_FRAME) {
-        status = radio.transmitWithCca(txBuffer.data(), this->packetLength, target, 5);
+        status = radio.transmitWithCca(txBuffer.data(), txPayloadLen, target, 5);
     } else {
-        status = radio.transmit(txBuffer.data(), this->packetLength, target);
+        status = radio.transmit(txBuffer.data(), txPayloadLen, target);
     }
 
     if (status != RadioStatus::Ok) {
+        if (isControlFrame) {
+            radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
+        }
         if (status == RadioStatus::ChannelBusy) {
             radio.idle();
             currentState.store(RadioState::IDLE, std::memory_order_release);
@@ -451,7 +469,8 @@ Status ARQ::sendMessage(Message& message, address_t target) {
         return STATUS_ERROR;
     }
 
-    if (message.type == ACK || message.type == NACK) {
+    if (isControlFrame) {
+        radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
         packetDone.store(false, std::memory_order_release);
         if (enterRxMode() != STATUS_OK) {
             radio.idle();
@@ -463,8 +482,10 @@ Status ARQ::sendMessage(Message& message, address_t target) {
     }
     packetDone.store(false, std::memory_order_release);
     opStartTime = currentMillis();
+    radio.setPacketLengthMode(PacketLengthMode::Fixed, ACK_PACKET_LENGTH);
     auto const rxStatus = enterRxMode();
     if (rxStatus != STATUS_OK) {
+        radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
         radio.idle();
         currentState.store(RadioState::IDLE, std::memory_order_release);
         return STATUS_ERROR;
