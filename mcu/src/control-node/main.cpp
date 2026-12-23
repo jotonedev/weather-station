@@ -48,6 +48,8 @@ constexpr pms7003::PmsConfig kPmsConfig = {
     .reportExpiryMs = PMS_REPORT_EXPIRY_MS,
     .sleepRetryMs = PMS_SLEEP_RETRY_MS,
     .disconnectedRetryMs = PMS_DISCONNECTED_RETRY_MS,
+    .humidityStopPct = PMS_HUMIDITY_STOP_PCT,
+    .humidityResumePct = PMS_HUMIDITY_RESUME_PCT,
 };
 Pms7003Driver pms(Serial2, kPmsConfig);
 
@@ -140,8 +142,11 @@ void setup() {
     Serial2.begin(PMS_BAUD_RATE, SERIAL_8N1, PMS_RX_PIN, PMS_TX_PIN);
     softWireWindVane.beginSoftwareI2C();
 
-    pms.begin(millis());
     aht.begin(&Wire, wireMutex);
+    aht20::Aht20Reading initialAht;
+    const bool initialAhtOk = aht.isOk() && aht.read(initialAht);
+    pms.updateHumidity(initialAhtOk ? initialAht.humidityPct : 0.0f, initialAhtOk);
+    pms.begin(millis());
     bmpSensor.begin(BMP085_ULTRAHIGHRES, &Wire, wireMutex);
 
     anemometer.setBusMutex(wireMutex);

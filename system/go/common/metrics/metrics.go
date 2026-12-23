@@ -30,7 +30,6 @@ var sensorFaults = [...]SensorFault{
 	{Name: "rain_calibration", Mask: HealthFlagRainCalibrated, ActiveWhenClear: true},
 	{Name: "rain_jam", Mask: HealthFlagRainJammed, ActiveWhenClear: false},
 	{Name: "pms_timeout", Mask: HealthFlagPmsTimeout, ActiveWhenClear: false},
-	{Name: "pms_error", Mask: HealthFlagPmsError, ActiveWhenClear: false},
 	{Name: "pm_fault", Mask: HealthFlagPmFault, ActiveWhenClear: false},
 }
 

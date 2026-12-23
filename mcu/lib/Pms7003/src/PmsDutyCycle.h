@@ -18,7 +18,6 @@ struct PmsFrame {
     uint16_t pm2_5_ae = 0;
     uint16_t pm10_0_ae = 0;
     uint8_t version = 0;
-    uint8_t errorCode = 0;
 };
 
 class PmsStreamParser {
@@ -86,12 +85,6 @@ class PmsStreamParser {
             return false;
         }
 
-        if (buf_[29] != 0u) {
-            lastErrorCode_ = buf_[29];
-            ++sensorErrorCount_;
-            return false;
-        }
-
         out.pm1_0_sp = readBeU16(&buf_[4]);
         out.pm2_5_sp = readBeU16(&buf_[6]);
         out.pm10_0_sp = readBeU16(&buf_[8]);
@@ -99,14 +92,11 @@ class PmsStreamParser {
         out.pm2_5_ae = readBeU16(&buf_[12]);
         out.pm10_0_ae = readBeU16(&buf_[14]);
         out.version = buf_[28];
-        out.errorCode = buf_[29];
         return true;
     }
 
     uint32_t checksumErrorCount() const { return checksumErrorCount_; }
-    uint32_t sensorErrorCount() const { return sensorErrorCount_; }
     uint32_t ackCount() const { return ackCount_; }
-    uint8_t lastErrorCode() const { return lastErrorCode_; }
 
   private:
     static uint16_t readBeU16(const uint8_t* p) {
@@ -117,9 +107,7 @@ class PmsStreamParser {
     size_t index_ = 0;
     size_t expectedTotal_ = 0;
     uint32_t checksumErrorCount_ = 0;
-    uint32_t sensorErrorCount_ = 0;
     uint32_t ackCount_ = 0;
-    uint8_t lastErrorCode_ = 0;
 };
 
 enum class PmsState : uint8_t {
@@ -135,6 +123,8 @@ struct PmsConfig {
     uint32_t reportExpiryMs = 1800000u;
     uint32_t sleepRetryMs = 5000u;
     uint32_t disconnectedRetryMs = 3600000u;
+    float humidityStopPct = 92.0f;
+    float humidityResumePct = 88.0f;
 };
 
 struct PmsActions {
@@ -152,6 +142,8 @@ class PmsDutyCycle {
     explicit PmsDutyCycle(const PmsConfig& config = PmsConfig{}) : config_(config) {}
 
     void begin(uint32_t nowMs);
+    void updateHumidity(float humidityPct, bool valid);
+    bool humidityInhibited() const;
     PmsActions poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxLen);
     bool hasPendingReport(uint32_t nowMs);
     const PmsFrame& latestFrame() const;
@@ -159,7 +151,6 @@ class PmsDutyCycle {
     PmsState state() const;
     uint32_t nextEventDelayMs(uint32_t nowMs) const;
     bool timedOut() const;
-    bool hadError() const;
     const PmsStreamParser& parser() const;
 
   private:
@@ -173,12 +164,13 @@ class PmsDutyCycle {
     uint32_t reportReadyMs_ = 0;
     uint32_t lastSleepRetryMs_ = 0;
     bool hasSleepRetry_ = false;
-    uint32_t readStartErrorCount_ = 0;
     PmsFrame latestFrame_{};
     bool pendingReport_ = false;
     bool timedOut_ = false;
     uint8_t consecutiveTimeouts_ = 0;
-    bool hadError_ = false;
+    bool humidityInhibited_ = true;
+    bool hasWokenOnce_ = false;
+    bool pendingSleepCmd_ = false;
 };
 
 } // namespace pms7003

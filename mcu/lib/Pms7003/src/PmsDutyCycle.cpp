@@ -1,21 +1,49 @@
 #include "PmsDutyCycle.h"
 
+#include <cmath>
+
 namespace pms7003 {
 
 void PmsDutyCycle::begin(uint32_t nowMs) {
     parser_.reset();
-    state_ = PmsState::WarmingUp;
     cycleStartMs_ = nowMs;
     stateStartMs_ = nowMs;
     reportReadyMs_ = 0;
     lastSleepRetryMs_ = 0;
     hasSleepRetry_ = false;
-    readStartErrorCount_ = 0;
     latestFrame_ = PmsFrame{};
     pendingReport_ = false;
     timedOut_ = false;
     consecutiveTimeouts_ = 0;
-    hadError_ = false;
+    if (humidityInhibited_) {
+        state_ = PmsState::Sleeping;
+        hasWokenOnce_ = false;
+        pendingSleepCmd_ = true;
+    } else {
+        state_ = PmsState::WarmingUp;
+        hasWokenOnce_ = true;
+        pendingSleepCmd_ = false;
+    }
+}
+
+void PmsDutyCycle::updateHumidity(float humidityPct, bool valid) {
+    if (!valid || std::isnan(humidityPct)) {
+        humidityInhibited_ = true;
+        return;
+    }
+    if (humidityInhibited_) {
+        if (humidityPct < config_.humidityResumePct) {
+            humidityInhibited_ = false;
+        }
+    } else {
+        if (humidityPct >= config_.humidityStopPct) {
+            humidityInhibited_ = true;
+        }
+    }
+}
+
+bool PmsDutyCycle::humidityInhibited() const {
+    return humidityInhibited_;
 }
 
 uint32_t PmsDutyCycle::currentWakeIntervalMs() const {
@@ -26,8 +54,27 @@ uint32_t PmsDutyCycle::currentWakeIntervalMs() const {
 PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxLen) {
     PmsActions actions{};
 
+    if (humidityInhibited_ && state_ != PmsState::Sleeping) {
+        actions.sendSleep = true;
+        actions.flushRx = true;
+        parser_.reset();
+        lastSleepRetryMs_ = nowMs;
+        hasSleepRetry_ = true;
+        pendingSleepCmd_ = false;
+        state_ = PmsState::Sleeping;
+        return actions;
+    }
+
     switch (state_) {
     case PmsState::Sleeping: {
+        if (pendingSleepCmd_) {
+            actions.sendSleep = true;
+            actions.flushRx = true;
+            lastSleepRetryMs_ = nowMs;
+            hasSleepRetry_ = true;
+            pendingSleepCmd_ = false;
+            return actions;
+        }
         if (rxLen > 0u &&
             (!hasSleepRetry_ || (nowMs - lastSleepRetryMs_ >= config_.sleepRetryMs))) {
             actions.warnActiveInSleep = true;
@@ -35,9 +82,11 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
             lastSleepRetryMs_ = nowMs;
             hasSleepRetry_ = true;
         }
-        if (nowMs - cycleStartMs_ >= currentWakeIntervalMs()) {
+        if (!humidityInhibited_ &&
+            (!hasWokenOnce_ || (nowMs - cycleStartMs_ >= currentWakeIntervalMs()))) {
             cycleStartMs_ = nowMs;
             stateStartMs_ = nowMs;
+            hasWokenOnce_ = true;
             actions.flushRx = true;
             actions.sendWakeUp = true;
             parser_.reset();
@@ -50,7 +99,6 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
         if (nowMs - stateStartMs_ >= config_.warmupMs) {
             actions.flushRx = true;
             parser_.reset();
-            readStartErrorCount_ = parser_.sensorErrorCount();
             stateStartMs_ = nowMs;
             state_ = PmsState::Reading;
         }
@@ -66,7 +114,6 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
                     reportReadyMs_ = nowMs;
                     timedOut_ = false;
                     consecutiveTimeouts_ = 0;
-                    hadError_ = (parser_.sensorErrorCount() != readStartErrorCount_);
                     actions.sendSleep = true;
                     actions.flushRx = true;
                     parser_.reset();
@@ -83,7 +130,6 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
             if (consecutiveTimeouts_ < 0xFFu) {
                 ++consecutiveTimeouts_;
             }
-            hadError_ = (parser_.sensorErrorCount() != readStartErrorCount_);
             actions.sendSleep = true;
             actions.flushRx = true;
             parser_.reset();
@@ -118,8 +164,18 @@ PmsState PmsDutyCycle::state() const {
 }
 
 uint32_t PmsDutyCycle::nextEventDelayMs(uint32_t nowMs) const {
+    if (humidityInhibited_) {
+        if (state_ != PmsState::Sleeping || pendingSleepCmd_) {
+            return 0u;
+        }
+        return config_.sampleIntervalMs;
+    }
+
     switch (state_) {
     case PmsState::Sleeping: {
+        if (pendingSleepCmd_ || !hasWokenOnce_) {
+            return 0u;
+        }
         const uint32_t wakeIntervalMs = currentWakeIntervalMs();
         const uint32_t elapsedMs = nowMs - cycleStartMs_;
         return (elapsedMs >= wakeIntervalMs) ? 0u : (wakeIntervalMs - elapsedMs);
@@ -145,10 +201,6 @@ uint32_t PmsDutyCycle::nextEventDelayMs(uint32_t nowMs) const {
 
 bool PmsDutyCycle::timedOut() const {
     return timedOut_;
-}
-
-bool PmsDutyCycle::hadError() const {
-    return hadError_;
 }
 
 const PmsStreamParser& PmsDutyCycle::parser() const {

@@ -92,8 +92,6 @@ bool PMS::readUntil(DATA& data, uint16_t timeout)
   return false;
 }
 
-uint8_t PMS::lastErrorCode() const { return _parser.lastErrorCode(); }
-uint32_t PMS::sensorErrorCount() const { return _parser.sensorErrorCount(); }
 uint32_t PMS::checksumErrorCount() const { return _parser.checksumErrorCount(); }
 uint32_t PMS::ackCount() const { return _parser.ackCount(); }
 
@@ -103,6 +101,16 @@ Pms7003Driver::Pms7003Driver(Stream& stream, const pms7003::PmsConfig& config)
 void Pms7003Driver::begin(uint32_t nowMs)
 {
   _dutyCycle.begin(nowMs);
+}
+
+void Pms7003Driver::updateHumidity(float humidityPct, bool valid)
+{
+  _dutyCycle.updateHumidity(humidityPct, valid);
+}
+
+bool Pms7003Driver::humidityInhibited() const
+{
+  return _dutyCycle.humidityInhibited();
 }
 
 void Pms7003Driver::sendCommand(const uint8_t cmd[7])
@@ -180,11 +188,6 @@ uint32_t Pms7003Driver::nextEventDelayMs(uint32_t nowMs) const
 bool Pms7003Driver::timedOut() const
 {
   return _dutyCycle.timedOut();
-}
-
-bool Pms7003Driver::hadError() const
-{
-  return _dutyCycle.hadError();
 }
 
 #endif // ARDUINO

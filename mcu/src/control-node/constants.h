@@ -99,6 +99,8 @@
 #define PMS_REPORT_EXPIRY_MS 1800000uL
 #define PMS_SLEEP_RETRY_MS 5000uL
 #define PMS_DISCONNECTED_RETRY_MS 3600000uL
+#define PMS_HUMIDITY_STOP_PCT 92.0f
+#define PMS_HUMIDITY_RESUME_PCT 88.0f
 
 // AS5600 dynamic polling and diagnostic cadence policy.
 #define AS5600_DIAG_INTERVAL_MS 180000uL

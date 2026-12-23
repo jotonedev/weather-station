@@ -2,7 +2,9 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace {
 
@@ -74,10 +76,9 @@ TEST(PmsCodecTest, ParsesValidFrameWithDistinctSpAndAeValues) {
     EXPECT_EQ(frame.pm2_5_ae, 27u);
     EXPECT_EQ(frame.pm10_0_ae, 41u);
     EXPECT_EQ(frame.version, 0x91u);
-    EXPECT_EQ(frame.errorCode, 0u);
 }
 
-TEST(PmsCodecTest, RejectsChecksumMismatchAndNonZeroErrorCode) {
+TEST(PmsCodecTest, RejectsChecksumMismatchAndIgnoresReservedByte29) {
     pms7003::PmsStreamParser parser;
     pms7003::PmsFrame frame{};
 
@@ -87,14 +88,15 @@ TEST(PmsCodecTest, RejectsChecksumMismatchAndNonZeroErrorCode) {
         EXPECT_FALSE(parser.feed(b, frame));
     }
     EXPECT_EQ(parser.checksumErrorCount(), 1u);
-    EXPECT_EQ(parser.sensorErrorCount(), 0u);
 
-    const auto errFrame = makePmsDataFrame(1u, 2u, 3u, 4u, 5u, 6u, 0x80u, 0x02u);
-    for (const uint8_t b : errFrame) {
-        EXPECT_FALSE(parser.feed(b, frame));
+    const auto reservedByteFrame = makePmsDataFrame(1u, 2u, 3u, 4u, 5u, 6u, 0x80u, 0x02u);
+    bool gotFrame = false;
+    for (const uint8_t b : reservedByteFrame) {
+        gotFrame = parser.feed(b, frame);
     }
-    EXPECT_EQ(parser.sensorErrorCount(), 1u);
-    EXPECT_EQ(parser.lastErrorCode(), 0x02u);
+    ASSERT_TRUE(gotFrame);
+    EXPECT_EQ(frame.pm2_5_ae, 5u);
+    EXPECT_EQ(parser.checksumErrorCount(), 1u);
 }
 
 TEST(PmsCodecTest, ResyncsAfterGarbageAndRepeatedStartByte) {
@@ -158,6 +160,7 @@ TEST(PmsCodecTest, SkipsAckFrameAndParsesFollowingDataFrame) {
 
 TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd30MinCycle) {
     pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
 
@@ -178,7 +181,6 @@ TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd30MinCycle) {
     EXPECT_TRUE(actions.sendSleep);
     EXPECT_TRUE(actions.flushRx);
     EXPECT_FALSE(dc.timedOut());
-    EXPECT_FALSE(dc.hadError());
     EXPECT_TRUE(dc.hasPendingReport(30500u));
     EXPECT_EQ(dc.latestFrame().pm2_5_ae, 20u);
 
@@ -194,14 +196,16 @@ TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd30MinCycle) {
     EXPECT_TRUE(actions.flushRx);
 }
 
-TEST(PmsDutyCycleTest, ReadTimeoutAndByte29ErrorFlag) {
+TEST(PmsDutyCycleTest, ReadTimeoutWithoutValidFrame) {
     pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
     EXPECT_EQ(dc.state(), pms7003::PmsState::Reading);
 
-    const auto errFrame = makePmsDataFrame(1u, 2u, 3u, 4u, 5u, 6u, 0x80u, 0x03u);
-    auto actions = dc.poll(31000u, errFrame.data(), errFrame.size());
+    auto badCsum = makePmsDataFrame(1u, 2u, 3u, 4u, 5u, 6u, 0x80u, 0u);
+    badCsum[31] ^= 0x01u;
+    auto actions = dc.poll(31000u, badCsum.data(), badCsum.size());
     EXPECT_EQ(dc.state(), pms7003::PmsState::Reading);
     EXPECT_FALSE(actions.warnReadTimeout);
 
@@ -211,12 +215,12 @@ TEST(PmsDutyCycleTest, ReadTimeoutAndByte29ErrorFlag) {
     EXPECT_TRUE(actions.sendSleep);
     EXPECT_TRUE(actions.flushRx);
     EXPECT_TRUE(dc.timedOut());
-    EXPECT_TRUE(dc.hadError());
     EXPECT_FALSE(dc.hasPendingReport(40000u));
 }
 
 TEST(PmsDutyCycleTest, StrayBytesDuringSleepRateLimitSleepRetry) {
     pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
     const auto frame = makePmsDataFrame(1u, 2u, 3u, 4u, 5u, 6u, 0x80u, 0u);
@@ -237,6 +241,7 @@ TEST(PmsDutyCycleTest, StrayBytesDuringSleepRateLimitSleepRetry) {
 
 TEST(PmsDutyCycleTest, PendingReportExpiresAfterThirtyMinutes) {
     pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
     const auto frame = makePmsDataFrame(1u, 2u, 3u, 4u, 5u, 6u, 0x80u, 0u);
@@ -248,6 +253,7 @@ TEST(PmsDutyCycleTest, PendingReportExpiresAfterThirtyMinutes) {
 
 TEST(PmsDutyCycleTest, DisconnectedTimeoutBackoffAndRecoveryTo30MinCycle) {
     pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
     auto actions = dc.poll(40000u, nullptr, 0u);
@@ -302,6 +308,7 @@ TEST(PmsDutyCycleTest, WraparoundAcrossBackoffExpiryAndZeroSleepRetry) {
     // 30-min pending report expiry across uint32_t wraparound.
     pms7003::PmsDutyCycle expiryDc;
     constexpr uint32_t kStartMs = 0xFFFF0000u;
+    expiryDc.updateHumidity(50.0f, true);
     expiryDc.begin(kStartMs);
     (void)expiryDc.poll(kStartMs + 30000u, nullptr, 0u);
     const auto frame = makePmsDataFrame(1u, 2u, 3u, 10u, 20u, 30u, 0x91u, 0u);
@@ -315,6 +322,7 @@ TEST(PmsDutyCycleTest, WraparoundAcrossBackoffExpiryAndZeroSleepRetry) {
     pms7003::PmsDutyCycle backoffDc;
     constexpr uint32_t kSecondCycleStartMs = 0xFFFF63C0u; // kSecondCycleStartMs + 40000u == 0u
     constexpr uint32_t kFirstCycleStartMs = kSecondCycleStartMs - 1800000u;
+    backoffDc.updateHumidity(50.0f, true);
     backoffDc.begin(kFirstCycleStartMs);
     (void)backoffDc.poll(kFirstCycleStartMs + 30000u, nullptr, 0u);
     (void)backoffDc.poll(kFirstCycleStartMs + 40000u, nullptr, 0u);
@@ -355,6 +363,7 @@ TEST(PmsDutyCycleTest, WraparoundAcrossBackoffExpiryAndZeroSleepRetry) {
 
 TEST(PmsDutyCycleTest, NextEventDelayAcrossStatesAndBackoff) {
     pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     ASSERT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
     EXPECT_EQ(dc.nextEventDelayMs(0u), 30000u);
@@ -404,6 +413,7 @@ TEST(PmsDutyCycleTest, NextEventDelayAcrossUint32Wraparound) {
     pms7003::PmsDutyCycle dc;
     constexpr uint32_t kStartMs = 0xFFFF8AD0u; // kStartMs + 30000u == 0u
     constexpr uint32_t kFirstCycleStartMs = kStartMs - 1800000u;
+    dc.updateHumidity(50.0f, true);
     dc.begin(kFirstCycleStartMs);
     (void)dc.poll(kFirstCycleStartMs + 30000u, nullptr, 0u);
     (void)dc.poll(kFirstCycleStartMs + 40000u, nullptr, 0u);
@@ -429,4 +439,108 @@ TEST(PmsDutyCycleTest, NextEventDelayAcrossUint32Wraparound) {
     EXPECT_EQ(dc.nextEventDelayMs(10000u), 3560000u);
     EXPECT_EQ(dc.nextEventDelayMs(kStartMs + 3599999u), 1u);
     EXPECT_EQ(dc.nextEventDelayMs(kStartMs + 3600000u), 0u);
+}
+
+TEST(PmsDutyCycleTest, HumidityFailClosedByDefaultAndOnInvalidOrNan) {
+    pms7003::PmsDutyCycle dc;
+    EXPECT_TRUE(dc.humidityInhibited());
+    dc.begin(0u);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(0u), 0u);
+
+    // First poll sends sleep to stop the power-on active fan.
+    auto actions = dc.poll(0u, nullptr, 0u);
+    EXPECT_TRUE(actions.sendSleep);
+    EXPECT_TRUE(actions.flushRx);
+    EXPECT_FALSE(actions.sendWakeUp);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(0u), 1800000u);
+
+    // Remains sleeping past 30 min while humidity is unknown.
+    actions = dc.poll(1800000u, nullptr, 0u);
+    EXPECT_FALSE(actions.sendWakeUp);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(1800000u), 1800000u);
+    EXPECT_FALSE(dc.timedOut());
+
+    // Valid reading < 88% uninhibits and wakes immediately since it has never woken.
+    dc.updateHumidity(87.9f, true);
+    EXPECT_FALSE(dc.humidityInhibited());
+    EXPECT_EQ(dc.nextEventDelayMs(1900000u), 0u);
+    actions = dc.poll(1900000u, nullptr, 0u);
+    EXPECT_TRUE(actions.sendWakeUp);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+
+    // Invalid reading during warmup fails closed and sleeps cleanly without fault flags.
+    dc.updateHumidity(50.0f, false);
+    EXPECT_TRUE(dc.humidityInhibited());
+    EXPECT_EQ(dc.nextEventDelayMs(1905000u), 0u);
+    actions = dc.poll(1905000u, nullptr, 0u);
+    EXPECT_TRUE(actions.sendSleep);
+    EXPECT_TRUE(actions.flushRx);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(dc.timedOut());
+
+    // Resume then NaN reading also fails closed.
+    dc.updateHumidity(70.0f, true);
+    EXPECT_FALSE(dc.humidityInhibited());
+    dc.updateHumidity(std::numeric_limits<float>::quiet_NaN(), true);
+    EXPECT_TRUE(dc.humidityInhibited());
+}
+
+TEST(PmsDutyCycleTest, HumidityHysteresisStopAt92ResumeBelow88) {
+    pms7003::PmsDutyCycle dc;
+
+    // Starts fail-closed; 88.0% does NOT resume (< 88% required).
+    dc.updateHumidity(88.0f, true);
+    EXPECT_TRUE(dc.humidityInhibited());
+
+    dc.updateHumidity(87.9f, true);
+    EXPECT_FALSE(dc.humidityInhibited());
+
+    // Once running, stays uninhibited through 91.9%, stops at 92.0%.
+    dc.updateHumidity(88.0f, true);
+    EXPECT_FALSE(dc.humidityInhibited());
+    dc.updateHumidity(91.9f, true);
+    EXPECT_FALSE(dc.humidityInhibited());
+    dc.updateHumidity(92.0f, true);
+    EXPECT_TRUE(dc.humidityInhibited());
+
+    // Once inhibited, stays inhibited at 91.9% and 88.0%, resumes at 87.9%.
+    dc.updateHumidity(91.9f, true);
+    EXPECT_TRUE(dc.humidityInhibited());
+    dc.updateHumidity(88.0f, true);
+    EXPECT_TRUE(dc.humidityInhibited());
+    dc.updateHumidity(87.9f, true);
+    EXPECT_FALSE(dc.humidityInhibited());
+}
+
+TEST(PmsDutyCycleTest, HumidityInhibitAbortsReadingAndSkipsScheduledWake) {
+    pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(60.0f, true);
+    dc.begin(0u);
+    (void)dc.poll(30000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Reading);
+
+    // Humidity spikes >= 92% during Reading: aborts to Sleeping without timeout/error.
+    dc.updateHumidity(92.5f, true);
+    EXPECT_EQ(dc.nextEventDelayMs(32000u), 0u);
+    auto actions = dc.poll(32000u, nullptr, 0u);
+    EXPECT_TRUE(actions.sendSleep);
+    EXPECT_TRUE(actions.flushRx);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(dc.timedOut());
+
+    // Scheduled 30-min wake is skipped while inhibited.
+    actions = dc.poll(1800000u, nullptr, 0u);
+    EXPECT_FALSE(actions.sendWakeUp);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(1800000u), 1800000u);
+
+    // When humidity drops < 88% after the missed wake, wakes immediately.
+    dc.updateHumidity(85.0f, true);
+    EXPECT_EQ(dc.nextEventDelayMs(2400000u), 0u);
+    actions = dc.poll(2400000u, nullptr, 0u);
+    EXPECT_TRUE(actions.sendWakeUp);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
 }

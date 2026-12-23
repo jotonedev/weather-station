@@ -38,8 +38,6 @@ public:
   bool read(DATA& data);
   bool readUntil(DATA& data, uint16_t timeout = SINGLE_RESPONSE_TIME);
 
-  uint8_t lastErrorCode() const;
-  uint32_t sensorErrorCount() const;
   uint32_t checksumErrorCount() const;
   uint32_t ackCount() const;
 
@@ -57,6 +55,8 @@ public:
   explicit Pms7003Driver(Stream& stream, const pms7003::PmsConfig& config = pms7003::PmsConfig{});
 
   void begin(uint32_t nowMs);
+  void updateHumidity(float humidityPct, bool valid);
+  bool humidityInhibited() const;
   pms7003::PmsActions poll(uint32_t nowMs);
   bool hasPendingReport(uint32_t nowMs);
   const pms7003::PmsFrame& latestFrame() const;
@@ -64,7 +64,6 @@ public:
   pms7003::PmsState state() const;
   uint32_t nextEventDelayMs(uint32_t nowMs) const;
   bool timedOut() const;
-  bool hadError() const;
 
 private:
   void sendCommand(const uint8_t cmd[7]);

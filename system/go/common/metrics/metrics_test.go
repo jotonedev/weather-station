@@ -22,7 +22,7 @@ func TestIsActive(t *testing.T) {
 	mixed := int32(0x49)
 	wantActive := map[string]bool{
 		"aht20": false, "bmp180": true, "rain_calibration": true,
-		"rain_jam": true, "pms_timeout": false, "pms_error": false, "pm_fault": true,
+		"rain_jam": true, "pms_timeout": false, "pm_fault": true,
 	}
 	for _, fault := range sensorFaults {
 		if got := IsActive(fault, mixed); got != wantActive[fault.Name] {

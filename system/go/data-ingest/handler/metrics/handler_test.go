@@ -191,7 +191,7 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 	}
 
 	faultFam, ok := families[nodeMetricPrefix+"sensor_fault"]
-	if !ok || len(faultFam.GetMetric()) != 7 {
+	if !ok || len(faultFam.GetMetric()) != 6 {
 		t.Fatalf("sensor_fault missing or wrong sample count: %+v", faultFam)
 	}
 	for _, sample := range faultFam.GetMetric() {

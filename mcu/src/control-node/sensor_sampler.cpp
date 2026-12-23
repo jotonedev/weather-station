@@ -68,6 +68,8 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     }
 
     bool envReadOk = false;
+    bool ahtReadOk = false;
+    float ahtHumidityPct = 0.0f;
     if (!aht.isOk()) {
         aht.begin(&Wire, wireMutex);
     }
@@ -76,9 +78,12 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
         if (aht.read(ahtReading)) {
             reading.airData.temperature = weather::encodeTemperature(ahtReading.temperatureC);
             reading.airData.humidity = weather::encodeHumidity(ahtReading.humidityPct);
+            ahtHumidityPct = ahtReading.humidityPct;
+            ahtReadOk = true;
             envReadOk = true;
         }
     }
+    pms.updateHumidity(ahtHumidityPct, ahtReadOk);
 
     if (!bmp180.isOk()) {
         bmp180.begin(BMP085_ULTRAHIGHRES, &Wire, wireMutex);
@@ -133,9 +138,6 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     }
     if (pms.timedOut()) {
         healthFlags |= weather::kHealthFlagPmsTimeout;
-    }
-    if (pms.hadError()) {
-        healthFlags |= weather::kHealthFlagPmsError;
     }
     if (!isPowerManagementOk()) {
         healthFlags |= weather::kHealthFlagPmFault;
