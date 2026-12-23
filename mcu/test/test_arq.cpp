@@ -422,7 +422,12 @@ TEST(Arq, InitializesRadioConfiguration) {
     NiceMock<MockRadio> mock;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setFrequency(433.5)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setFrequencyDeviation(ARQ::FREQUENCY_DEVIATION_KHZ))
+        .WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setRxBandwidth(ARQ::RX_BANDWIDTH_KHZ)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setDataRate(ARQ::DATA_RATE_KBAUD)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setPacketLengthMode(ARQ::PacketLengthMode::Fixed, 48));
+    EXPECT_CALL(mock, setPreambleLength(ARQ::PREAMBLE_BITS)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0));
 
     ARQ::ARQ arq(mock, 1);
@@ -445,7 +450,7 @@ TEST(Arq, ReinitializeReattachesReceiveActionAfterBegin) {
 
     const ::testing::InSequence seq;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, setPreambleLength(64)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setPreambleLength(ARQ::PREAMBLE_BITS)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0)).Times(1);
 
     EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
@@ -1413,13 +1418,13 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     EXPECT_EQ(link.sentOk(), 2u);
 }
 
-TEST(FakeRadioArq, Preamble64BitsAndContinuousRxInit) {
+TEST(FakeRadioArq, Preamble128BitsAndContinuousRxInit) {
     FakeRadio radio;
     ARQ::ARQ arq(radio, 2);
 
     ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
     EXPECT_TRUE(radio.isInitialized());
-    EXPECT_EQ(radio.preambleBits(), 64u);
+    EXPECT_EQ(radio.preambleBits(), ARQ::PREAMBLE_BITS);
     EXPECT_EQ(radio.iocfg0(), 0x01);
     EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcIdle);
     EXPECT_EQ(arq.getRadioMarcstate(), FakeRadio::kMarcIdle);

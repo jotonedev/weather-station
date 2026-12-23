@@ -61,16 +61,16 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }
-    status = radio.setFrequencyDeviation(5.0);
+    status = radio.setFrequencyDeviation(FREQUENCY_DEVIATION_KHZ);
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }
 
-    status = radio.setRxBandwidth(100);
+    status = radio.setRxBandwidth(RX_BANDWIDTH_KHZ);
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }
-    status = radio.setDataRate(2.0); // 2 kBaud
+    status = radio.setDataRate(DATA_RATE_KBAUD);
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }
@@ -80,7 +80,7 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     radio.setPacketFormat(PacketFormat::Normal);
     radio.setAddressFilteringMode(AddressFilteringMode::CheckBroadcast0255);
 
-    status = radio.setPreambleLength(64);
+    status = radio.setPreambleLength(PREAMBLE_BITS);
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }

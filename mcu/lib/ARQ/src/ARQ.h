@@ -21,6 +21,12 @@ constexpr version_t PROTOCOL_VERSION = 1;
 constexpr uint8_t HEADER_SIZE = 7;
 constexpr uint8_t MAX_RETRIES = 3;
 constexpr size_t RX_FRAME_BUFFER_SIZE = 64;
+// 19.2 kBaud GFSK (h ~= 1.04 at 10 kHz deviation inside the 100 kHz channel filter).
+// 128-bit preamble (6.67 ms) covers the 5 ms TX MARCSTATE poll plus RX autocal on ACK turnaround.
+constexpr double DATA_RATE_KBAUD = 19.2;
+constexpr double FREQUENCY_DEVIATION_KHZ = 10.0;
+constexpr double RX_BANDWIDTH_KHZ = 100.0;
+constexpr uint8_t PREAMBLE_BITS = 128;
 
 enum MessageType : byte {
     DATA_FRAME = 0xFF,
