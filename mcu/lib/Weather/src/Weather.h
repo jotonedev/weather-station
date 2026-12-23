@@ -93,6 +93,7 @@ constexpr uint8_t kHealthFlagRainJammed = 1u << 3;
 constexpr uint8_t kHealthFlagPmsTimeout = 1u << 4;
 // Bit 5 is reserved (formerly undocumented pms_error flag).
 constexpr uint8_t kHealthFlagPmFault = 1u << 6;
+constexpr uint8_t kHealthFlagPmsHumidityInhibited = 1u << 7;
 constexpr uint8_t kInvalidLqi = 0xFF;
 
 // Largest payload the ARQ link accepts. ARQ initializes the CC1101 with a

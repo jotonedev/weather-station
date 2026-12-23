@@ -171,6 +171,8 @@ bool appendJsonReading(BufferWriter& writer, const IngestReading& reading, const
     appendBool(writer, first, "rain_jammed", (health.flags & weather::kHealthFlagRainJammed) != 0);
     appendBool(writer, first, "pms_timeout", (health.flags & weather::kHealthFlagPmsTimeout) != 0);
     appendBool(writer, first, "pm_fault", (health.flags & weather::kHealthFlagPmFault) != 0);
+    appendBool(writer, first, "pms_humidity_inhibited",
+               (health.flags & weather::kHealthFlagPmsHumidityInhibited) != 0);
     appendUint(writer, first, "reset_reason", health.resetReason);
     appendUint(writer, first, "boot_count", health.bootCount);
     // lastAckLqi uses kInvalidLqi until the control node receives a valid ACK
