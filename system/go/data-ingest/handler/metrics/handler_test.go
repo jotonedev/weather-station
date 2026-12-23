@@ -138,7 +138,7 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 	anemoVar := int32(4)
 	vaneStatus := int32(48)
 	rainStatus := int32(32)
-	healthFlags := int32(1 | 2 | 4 | 8) // AHT, BMP, rain cal OK; rain_jam active
+	healthFlags := int32(1 | 2 | 4 | 8 | 128) // AHT, BMP, rain cal OK; rain_jam active; PMS humidity inhibited
 	rxRSSI := int32(-72)
 
 	telemetryStore.Update(weatherstation.NodeTelemetry{
@@ -174,12 +174,13 @@ func TestHandlerServeHTTPNodeTelemetry(t *testing.T) {
 	}
 
 	for name, want := range map[string]float64{
-		nodeMetricPrefix + "anemo_status":       1,
-		nodeMetricPrefix + "anemo_agc":          105,
-		nodeMetricPrefix + "anemo_agc_variance": 4,
-		nodeMetricPrefix + "vane_status":        3,
-		nodeMetricPrefix + "rain_status":        1,
-		nodeMetricPrefix + "rx_rssi":            -72,
+		nodeMetricPrefix + "anemo_status":           1,
+		nodeMetricPrefix + "anemo_agc":              105,
+		nodeMetricPrefix + "anemo_agc_variance":     4,
+		nodeMetricPrefix + "vane_status":            3,
+		nodeMetricPrefix + "rain_status":            1,
+		nodeMetricPrefix + "rx_rssi":                -72,
+		nodeMetricPrefix + "pms_humidity_inhibited": 1,
 	} {
 		fam, ok := families[name]
 		if !ok || len(fam.GetMetric()) != 1 {

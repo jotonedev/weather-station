@@ -139,6 +139,9 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     if (pms.timedOut()) {
         healthFlags |= weather::kHealthFlagPmsTimeout;
     }
+    if (pms.humidityInhibited()) {
+        healthFlags |= weather::kHealthFlagPmsHumidityInhibited;
+    }
     if (!isPowerManagementOk()) {
         healthFlags |= weather::kHealthFlagPmFault;
     }

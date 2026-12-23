@@ -70,6 +70,20 @@ var nodeMetrics = []nodeMetric{
 	{"rain_status", "Rain gauge AS5600 magnet status enum (0=no_magnet, 1=ok, 2=too_strong, 3=too_weak, 4=i2c_error).", func(t weatherstation.NodeTelemetry) *int32 { return normalizeMagnetStatus(t.RainStatus) }},
 	{"rain_agc", "Automatic gain control value from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainAGC }},
 	{"rain_agc_variance", "AGC variance from rain gauge AS5600 sensor.", func(t weatherstation.NodeTelemetry) *int32 { return t.RainAGCVariance }},
+	{"pms_humidity_inhibited", "Whether the PMS7003 is paused due to high humidity or invalid AHT20 data (0=active, 1=inhibited).", func(t weatherstation.NodeTelemetry) *int32 {
+		return healthBitGauge(t.HealthFlags, commonmetrics.HealthFlagPmsHumidityInhibited)
+	}},
+}
+
+func healthBitGauge(flags *int32, mask int32) *int32 {
+	if flags == nil {
+		return nil
+	}
+	var value int32
+	if *flags&mask != 0 {
+		value = 1
+	}
+	return &value
 }
 
 const (
