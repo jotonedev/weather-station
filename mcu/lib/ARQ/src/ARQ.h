@@ -28,6 +28,8 @@ constexpr double DATA_RATE_KBAUD = 19.2;
 constexpr double FREQUENCY_DEVIATION_KHZ = 10.0;
 constexpr double RX_BANDWIDTH_KHZ = 100.0;
 constexpr uint8_t PREAMBLE_BITS = 128;
+// Private CC1101 sync word (DC-balanced per byte, max run 3, low preamble/self correlation).
+constexpr uint16_t SYNC_WORD = 0xB447;
 
 enum MessageType : byte {
     DATA_FRAME = 0xFF,

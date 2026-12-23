@@ -430,6 +430,7 @@ TEST(Arq, InitializesRadioConfiguration) {
     EXPECT_CALL(mock, setDataRate(ARQ::DATA_RATE_KBAUD)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setPacketLengthMode(ARQ::PacketLengthMode::Fixed, 48));
     EXPECT_CALL(mock, setPreambleLength(ARQ::PREAMBLE_BITS)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setSyncWord(ARQ::SYNC_WORD));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0));
 
     ARQ::ARQ arq(mock, 1);
