@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "As5600Conf.h"
 #include "MagnetDiagnostics.h"
 
 namespace {
@@ -96,4 +97,10 @@ TEST(As5600, MagnetDiagnosticsIsHealthyStatus) {
     EXPECT_FALSE(sensors::MagnetDiagnostics::isHealthyStatus(0x00));
     EXPECT_TRUE(sensors::MagnetDiagnostics::isHealthyStatus(kMagnetOk | 0x47));
     EXPECT_FALSE(sensors::MagnetDiagnostics::isHealthyStatus(kMagnetOk | 0x18));
+}
+
+TEST(As5600, MergeConfPreservesUpperBits) {
+    EXPECT_EQ(as5600::mergeConf(0x3F20u, as5600::kConfLpm1), 0x3F2Du);
+    EXPECT_EQ(as5600::mergeConf(0x2A01u, as5600::kConfLpm3), 0x2A0Fu);
+    EXPECT_EQ(as5600::mergeConf(0x000Fu, as5600::kConfLpm2), 0x000Eu);
 }

@@ -51,14 +51,21 @@ bool As5600Device::setExpectedConf(uint16_t conf) {
 }
 
 bool As5600Device::configureSensor(int& errOut) {
-    as5600_.setConfiguration(expectedConf_);
+    const uint16_t current = as5600_.getConfiguration();
+    errOut = as5600_.lastError();
+    if (errOut != AS5600_OK) {
+        return false;
+    }
+    const uint16_t target = as5600::mergeConf(current, expectedConf_);
+    as5600_.setConfiguration(target);
     errOut = as5600_.lastError();
     if (errOut != AS5600_OK) {
         return false;
     }
     const uint16_t actual = as5600_.getConfiguration();
     errOut = as5600_.lastError();
-    return errOut == AS5600_OK && actual == expectedConf_;
+    return errOut == AS5600_OK &&
+           (actual & as5600::kConfPmHystMask) == (expectedConf_ & as5600::kConfPmHystMask);
 }
 
 int As5600Device::initialize(uint8_t directionPin, uint8_t direction) {
@@ -119,7 +126,8 @@ As5600Reading As5600Device::poll() {
                 if (err != AS5600_OK) {
                     reading.i2cOk = false;
                     needsDiag_ = true;
-                } else if (!configVerified_ || conf != expectedConf_) {
+                } else if (!configVerified_ || (conf & as5600::kConfPmHystMask) !=
+                                                   (expectedConf_ & as5600::kConfPmHystMask)) {
                     configVerified_ = configureSensor(err);
                     if (!configVerified_) {
                         reading.i2cOk = false;

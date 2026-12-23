@@ -53,15 +53,19 @@ public:
   uint8_t getStatus(void);
 
 private:
+  static constexpr uint8_t kMaxConsecutiveFailures = 3;
+
   bool writeBytes(const uint8_t *data, size_t len);
   bool readBytes(uint8_t *data, size_t len);
   uint8_t getStatusLocked(void);
   bool waitNotBusy(uint32_t maxAttempts, uint32_t delayMs);
+  bool noteReadFailure(void);
 
   TwoWire *_wire = nullptr;
   SemaphoreHandle_t _busMutex = nullptr;
   uint8_t _addr = AHTX0_I2CADDR_DEFAULT;
   bool _ok = false;
+  uint8_t _consecutiveFailures = 0;
 };
 
 #endif // ARDUINO

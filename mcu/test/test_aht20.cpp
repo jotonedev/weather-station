@@ -36,10 +36,13 @@ TEST(Aht20CodecTest, RejectsOneBitCorruption) {
     EXPECT_FALSE(aht20::decodeAht20Frame(frame.data(), out));
 }
 
-TEST(Aht20CodecTest, RejectsBusyAndAllOnesFrames) {
+TEST(Aht20CodecTest, RejectsBusyUncalibratedAndAllOnesFrames) {
     const auto busy = makeAht20Frame(0x88u, 0x80000u, 0x60000u);
     aht20::Aht20Reading out{};
     EXPECT_FALSE(aht20::decodeAht20Frame(busy.data(), out));
+
+    const auto uncalibrated = makeAht20Frame(0x10u, 0x80000u, 0x60000u);
+    EXPECT_FALSE(aht20::decodeAht20Frame(uncalibrated.data(), out));
 
     const std::array<uint8_t, 7> allOnes = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
     EXPECT_FALSE(aht20::decodeAht20Frame(allOnes.data(), out));

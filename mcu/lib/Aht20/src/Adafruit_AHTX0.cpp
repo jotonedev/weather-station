@@ -124,6 +124,7 @@ bool Adafruit_AHTX0::begin(TwoWire *wire, SemaphoreHandle_t busMutex,
   _busMutex = busMutex;
   _addr = i2c_address;
   _ok = false;
+  _consecutiveFailures = 0;
 
   if (_wire == nullptr) {
     return false;
@@ -184,6 +185,16 @@ uint8_t Adafruit_AHTX0::getStatus(void) {
   return getStatusLocked();
 }
 
+bool Adafruit_AHTX0::noteReadFailure(void) {
+  if (_consecutiveFailures < kMaxConsecutiveFailures) {
+    ++_consecutiveFailures;
+  }
+  if (_consecutiveFailures >= kMaxConsecutiveFailures) {
+    _ok = false;
+  }
+  return false;
+}
+
 bool Adafruit_AHTX0::read(aht20::Aht20Reading &out) {
   if (!_ok || _wire == nullptr) {
     return false;
@@ -193,7 +204,7 @@ bool Adafruit_AHTX0::read(aht20::Aht20Reading &out) {
   {
     MutexGuard guard(_busMutex);
     if (!writeBytes(cmd, sizeof(cmd))) {
-      return false;
+      return noteReadFailure();
     }
   }
 
@@ -205,15 +216,19 @@ bool Adafruit_AHTX0::read(aht20::Aht20Reading &out) {
     {
       MutexGuard guard(_busMutex);
       if (!readBytes(frame, sizeof(frame))) {
-        return false;
+        return noteReadFailure();
       }
     }
     if ((frame[0] & AHTX0_STATUS_BUSY) == 0u) {
-      return aht20::decodeAht20Frame(frame, out);
+      if (aht20::decodeAht20Frame(frame, out)) {
+        _consecutiveFailures = 0;
+        return true;
+      }
+      return noteReadFailure();
     }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
-  return false;
+  return noteReadFailure();
 }
 
 #endif // ARDUINO

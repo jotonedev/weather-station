@@ -30,7 +30,8 @@ struct Aht20Reading {
 };
 
 inline bool decodeAht20Frame(const uint8_t frame[7], Aht20Reading& out) {
-    if ((frame[0] & 0x80u) != 0u) {
+    // Bit 7 is BUSY (must be 0); bit 3 is CAL Enable (must be 1).
+    if ((frame[0] & 0x80u) != 0u || (frame[0] & 0x08u) == 0u) {
         return false;
     }
     if (aht20Crc8(frame, 6) != frame[6]) {

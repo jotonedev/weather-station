@@ -85,6 +85,7 @@ bool Adafruit_BMP085::begin(uint8_t mode, TwoWire *wire,
   _wire = wire;
   _busMutex = busMutex;
   _ok = false;
+  _consecutiveFailures = 0;
 
   if (_wire == nullptr) {
     return false;
@@ -111,6 +112,36 @@ bool Adafruit_BMP085::begin(uint8_t mode, TwoWire *wire,
   return true;
 }
 
+bool Adafruit_BMP085::noteReadFailure() {
+  if (_consecutiveFailures < kMaxConsecutiveFailures) {
+    ++_consecutiveFailures;
+  }
+  if (_consecutiveFailures >= kMaxConsecutiveFailures) {
+    _ok = false;
+  }
+  return false;
+}
+
+bool Adafruit_BMP085::waitConversionDone(uint32_t minWaitMs) {
+  // Add one tick so FreeRTOS tick truncation never ends the wait early.
+  vTaskDelay(pdMS_TO_TICKS(minWaitMs) + 1u);
+
+  for (uint32_t attempt = 0; attempt < 5; ++attempt) {
+    uint8_t ctrl = BMP085_SCO_BIT;
+    {
+      MutexGuard guard(_busMutex);
+      if (!readBytes(BMP085_CONTROL, &ctrl, 1)) {
+        return false;
+      }
+    }
+    if ((ctrl & BMP085_SCO_BIT) == 0u) {
+      return true;
+    }
+    vTaskDelay(pdMS_TO_TICKS(2));
+  }
+  return false;
+}
+
 bool Adafruit_BMP085::readRawTemperature(int32_t &utOut) {
   {
     MutexGuard guard(_busMutex);
@@ -118,8 +149,10 @@ bool Adafruit_BMP085::readRawTemperature(int32_t &utOut) {
       return false;
     }
   }
-  // Wait outside busMutex for 5 ms UT conversion.
-  vTaskDelay(pdMS_TO_TICKS(5));
+  // Wait outside busMutex for 4.5 ms max UT conversion and confirm SCO clears.
+  if (!waitConversionDone(5)) {
+    return false;
+  }
 
   uint8_t buf[2] = {};
   {
@@ -142,7 +175,7 @@ bool Adafruit_BMP085::readRawPressure(int32_t &upOut) {
     }
   }
 
-  // Wait outside busMutex for UP conversion.
+  // Wait outside busMutex for UP conversion and confirm SCO clears.
   uint32_t waitMs = 26;
   if (oversampling == BMP085_ULTRALOWPOWER) {
     waitMs = 5;
@@ -151,7 +184,9 @@ bool Adafruit_BMP085::readRawPressure(int32_t &upOut) {
   } else if (oversampling == BMP085_HIGHRES) {
     waitMs = 14;
   }
-  vTaskDelay(pdMS_TO_TICKS(waitMs));
+  if (!waitConversionDone(waitMs)) {
+    return false;
+  }
 
   uint8_t buf[3] = {};
   {
@@ -173,12 +208,32 @@ bool Adafruit_BMP085::readPressurePa(int32_t &pressurePaOut) {
   }
 
   int32_t ut = 0;
-  int32_t up = 0;
-  if (!readRawTemperature(ut) || !readRawPressure(up)) {
-    return false;
+  if (!readRawTemperature(ut)) {
+    return noteReadFailure();
   }
-  return bmp180::computeBmp180PressurePa(_cal, ut, up, oversampling,
-                                         pressurePaOut);
+
+  int32_t up = 0;
+  if (oversampling == BMP085_ULTRAHIGHRES) {
+    // Datasheet 3.3.2 advanced resolution: average 3 oss=3 reads per UT.
+    uint32_t upSum = 0;
+    for (uint8_t i = 0; i < kAdvResSamples; ++i) {
+      int32_t sample = 0;
+      if (!readRawPressure(sample)) {
+        return noteReadFailure();
+      }
+      upSum += static_cast<uint32_t>(sample);
+    }
+    up = static_cast<int32_t>((upSum + (kAdvResSamples / 2u)) / kAdvResSamples);
+  } else if (!readRawPressure(up)) {
+    return noteReadFailure();
+  }
+
+  if (bmp180::computeBmp180PressurePa(_cal, ut, up, oversampling,
+                                      pressurePaOut)) {
+    _consecutiveFailures = 0;
+    return true;
+  }
+  return noteReadFailure();
 }
 
 #endif // ARDUINO
