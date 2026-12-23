@@ -435,3 +435,67 @@ TEST(Sensors, RainMeterRapidTipsClampRainRateToPhysicalCeiling) {
     EXPECT_LE(meter.rainRate(), sensors::RainMeterLogic::kMaxRainRateMmPerHour);
     EXPECT_LE(meter.rainData().rainRate, 30000u);
 }
+
+TEST(Sensors, RainMeterLightRainLongIntervalAndPostDecayRate) {
+    constexpr float kMmPerTip = 1.894075f;
+    sensors::RainMeterLogic meter(kMmPerTip);
+    meter.applyCalibration({.rawReference = 0, .restLeft = 0, .restRight = 400});
+    meter.reset(0);
+
+    // Seed resting state at REST_LEFT so every triggerTipAt() starts from a known stop.
+    sensors::RainMeterSample seed;
+    seed.nowMs = 30u;
+    seed.rawAngle = 0u;
+    seed.i2cOk = true;
+    seed.hasDiag = true;
+    seed.diagStatus = kMagnetOk;
+    seed.diagAgc = 85;
+    seed.samplePeriodMs = 30;
+    meter.step(seed);
+
+    bool atRight = false;
+    auto triggerTipAt = [&](uint32_t tipTimeMs) {
+        const uint16_t mid = 200;
+        const uint16_t target = atRight ? 0 : 400;
+        atRight = !atRight;
+        for (int i = 0; i < 6; ++i) {
+            sensors::RainMeterSample s;
+            s.nowMs = tipTimeMs - 150u + (static_cast<uint32_t>(i) * 30u);
+            s.rawAngle = (i == 0) ? mid : target;
+            s.i2cOk = true;
+            s.hasDiag = false;
+            s.diagStatus = kMagnetOk;
+            s.diagAgc = 85;
+            s.samplePeriodMs = 30;
+            meter.step(s);
+        }
+    };
+
+    // First tip seeds mmPerTip_.
+    uint32_t tMs = 1000u;
+    triggerTipAt(tMs);
+    EXPECT_NEAR(meter.rainRate(), kMmPerTip, 0.01f);
+
+    // 2.0 mm/h (~56.8 min gap): rate decays to 0 before the next tip, which must seed rawRate
+    // directly rather than blending 0.30 * rawRate + 0.70 * 0.
+    tMs += 3409335u;
+    triggerTipAt(tMs);
+    EXPECT_NEAR(meter.rainRate(), 2.0f, 0.05f);
+
+    // 1.0 mm/h (~113.6 min gap, > 3600 s old cutoff): still computes ~1.0 mm/h accurately.
+    tMs += 6818670u;
+    triggerTipAt(tMs);
+    EXPECT_NEAR(meter.rainRate(), 1.0f, 0.05f);
+
+    // Rapid tip within grace period (300 s, rawRate ~22.73 mm/h) still applies 0.30/0.70 EMA.
+    const float prevRate = meter.rainRate();
+    tMs += 300000u;
+    triggerTipAt(tMs);
+    const float expectedEma = (0.30f * ((3600.0f / 300.0f) * kMmPerTip)) + (0.70f * prevRate);
+    EXPECT_NEAR(meter.rainRate(), expectedEma, 0.1f);
+
+    // Dry gap exceeding 4 hours clears the interval baseline so a new storm seeds mmPerTip_.
+    tMs += sensors::RainMeterLogic::kMaxRateIntervalMs + 60000u;
+    triggerTipAt(tMs);
+    EXPECT_NEAR(meter.rainRate(), kMmPerTip, 0.01f);
+}

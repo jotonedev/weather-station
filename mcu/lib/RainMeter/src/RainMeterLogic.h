@@ -73,6 +73,11 @@ class RainMeterLogic {
     static constexpr uint16_t kAs5600ConfRest = as5600::kConfLpm3;
     // Matches data-ingest physical rain_rate ceiling so rapid bucket rock never drops readings.
     static constexpr float kMaxRainRateMmPerHour = 3000.0f;
+    // Accept tip intervals up to 4 hours so light rain remains measurable on coarse buckets.
+    static constexpr float kMaxRateIntervalSeconds = 14400.0f;
+    static constexpr uint32_t kMaxRateIntervalMs = 14400000uL;
+    static constexpr uint32_t kDryDecayGraceMs = 600000uL;
+    static constexpr float kMinRainRateMmPerHour = 0.05f;
 
     bool isResting() const;
     uint16_t desiredAs5600Conf() const { return isResting() ? kAs5600ConfRest : kAs5600ConfActive; }
@@ -135,6 +140,7 @@ class RainMeterLogic {
     uint32_t transitStartMs_ = 0;
     bool jammed_ = false;
 
+    bool hasLastTip_ = false;
     uint32_t lastTipMs_ = 0;
     float currentRainRate_ = 0.0f;
 

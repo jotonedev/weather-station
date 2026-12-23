@@ -37,6 +37,7 @@ void RainMeterLogic::reset(uint32_t nowMs) {
     stillCount_ = 0;
     currentState_ = calibrated_ ? RainMeterState::REST_LEFT : RainMeterState::CALIBRATING;
     transitStartMs_ = 0;
+    hasLastTip_ = false;
     lastTipMs_ = 0;
     lastMinuteTickMs_ = nowMs;
     lastHourTickMs_ = nowMs;
@@ -326,13 +327,20 @@ void RainMeterLogic::clearCalibration() {
 }
 
 void RainMeterLogic::recordTip(uint32_t nowMs) {
-    if (lastTipMs_ > 0) {
-        const float dtSeconds = static_cast<float>(nowMs - lastTipMs_) / 1000.0f;
-        if (dtSeconds > 0.1f && dtSeconds < 3600.0f) {
+    if (hasLastTip_) {
+        const uint32_t elapsedMs = nowMs - lastTipMs_;
+        const float dtSeconds = static_cast<float>(elapsedMs) / 1000.0f;
+        if (dtSeconds > 0.1f && dtSeconds <= kMaxRateIntervalSeconds) {
             const float rawRate =
                 std::min((3600.0f / dtSeconds) * mmPerTip_, kMaxRainRateMmPerHour);
-            currentRainRate_ =
-                std::min((0.30f * rawRate) + (0.70f * currentRainRate_), kMaxRainRateMmPerHour);
+            if (currentRainRate_ < kMinRainRateMmPerHour || elapsedMs > kDryDecayGraceMs) {
+                currentRainRate_ = rawRate;
+            } else {
+                currentRainRate_ =
+                    std::min((0.30f * rawRate) + (0.70f * currentRainRate_), kMaxRainRateMmPerHour);
+            }
+        } else if (dtSeconds > kMaxRateIntervalSeconds) {
+            currentRainRate_ = std::min(mmPerTip_, kMaxRainRateMmPerHour);
         }
     } else {
         currentRainRate_ = std::min(mmPerTip_, kMaxRainRateMmPerHour);
@@ -345,6 +353,7 @@ void RainMeterLogic::recordTip(uint32_t nowMs) {
     minuteBins_[currentMinuteIdx_] += dynamicVolume;
     hourBins_[currentHourIdx_] += dynamicVolume;
 
+    hasLastTip_ = true;
     lastTipMs_ = nowMs;
 }
 
@@ -359,15 +368,19 @@ bool RainMeterLogic::updateRollingWindows(uint32_t nowMs) {
         minSteps++;
         rotated = true;
 
-        if (nowMs - lastTipMs_ > 600000uL) {
+        if (!hasLastTip_ || (nowMs - lastTipMs_ > kDryDecayGraceMs)) {
             currentRainRate_ *= 0.80f;
-            if (currentRainRate_ < 0.05f) {
+            if (currentRainRate_ < kMinRainRateMmPerHour) {
                 currentRainRate_ = 0.0f;
             }
         }
     }
     if (nowMs - lastMinuteTickMs_ >= 60000uL) {
         lastMinuteTickMs_ = nowMs;
+    }
+
+    if (hasLastTip_ && (nowMs - lastTipMs_ > kMaxRateIntervalMs)) {
+        hasLastTip_ = false;
     }
 
     size_t hourSteps = 0;

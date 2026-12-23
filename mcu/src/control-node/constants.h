@@ -37,7 +37,9 @@
 // Rainfall depth per tip = V / A = 18,000 / (π * 55²) ≈ 1.894075 mm
 #define RAIN_METER_FUNNEL_RADIUS_MM 55.0f
 #define RAIN_METER_BUCKET_VOLUME_ML 18.0f
-#define RAIN_METER_CALIBRATION_MM_PER_TIP 1.894075f
+#define RAIN_METER_CALIBRATION_MM_PER_TIP                                                          \
+    ((RAIN_METER_BUCKET_VOLUME_ML * 1000.0f) /                                                     \
+     (3.14159265f * RAIN_METER_FUNNEL_RADIUS_MM * RAIN_METER_FUNNEL_RADIUS_MM))
 
 // --- I2C Bus 3 (Software I2C / SoftWire) ---
 // Dedicated: Wind Vane AS5600 (@ 0x36)
