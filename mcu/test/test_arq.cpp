@@ -359,6 +359,8 @@ class FakeRadio : public ARQ::RadioInterface {
     [[nodiscard]] uint8_t localAddress() const { return localAddr_; }
     [[nodiscard]] size_t txCount() const { return txHistory_.size(); }
     [[nodiscard]] size_t rxFifoCount() const { return rxFifo_.size(); }
+    [[nodiscard]] uint8_t packetLength() const { return pktLen_; }
+    [[nodiscard]] const std::vector<FrameRecord>& txHistory() const { return txHistory_; }
 
   private:
     void flushRx() {
@@ -422,7 +424,12 @@ TEST(Arq, InitializesRadioConfiguration) {
     NiceMock<MockRadio> mock;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setFrequency(433.5)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setFrequencyDeviation(ARQ::FREQUENCY_DEVIATION_KHZ))
+        .WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setRxBandwidth(ARQ::RX_BANDWIDTH_KHZ)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setDataRate(ARQ::DATA_RATE_KBAUD)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setPacketLengthMode(ARQ::PacketLengthMode::Fixed, 48));
+    EXPECT_CALL(mock, setPreambleLength(ARQ::PREAMBLE_BITS)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0));
 
     ARQ::ARQ arq(mock, 1);
@@ -445,7 +452,7 @@ TEST(Arq, ReinitializeReattachesReceiveActionAfterBegin) {
 
     const ::testing::InSequence seq;
     EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, setPreambleLength(64)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, setPreambleLength(ARQ::PREAMBLE_BITS)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, setReceiveAction(_, ARQ::GdoPin::Gdo0)).Times(1);
 
     EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
@@ -842,7 +849,7 @@ TEST(Arq, ReceivingHandlesReadErrorOversizeAndNonDataFrames) {
             fillFrame(data, read, 1, ARQ::DATA_FRAME, 1, 40);
             return ARQ::RadioStatus::Ok;
         }));
-    EXPECT_CALL(mock, transmit(_, 47, 1)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, transmit(_, ARQ::HEADER_SIZE, 1)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_EQ(arq.poll(), ARQ::STATUS_OK);
     ASSERT_TRUE(arq.available());
     ARQ::Message msg;
@@ -886,8 +893,12 @@ TEST(Arq, ReceivingDuplicateSameSourceVsDifferentSource) {
             fillFrame(data, read, src, ARQ::DATA_FRAME, 5, 4);
             return ARQ::RadioStatus::Ok;
         }));
-    EXPECT_CALL(mock, transmit(_, 47, 1)).Times(2).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
-    EXPECT_CALL(mock, transmit(_, 47, 3)).Times(1).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, transmit(_, ARQ::HEADER_SIZE, 1))
+        .Times(2)
+        .WillRepeatedly(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, transmit(_, ARQ::HEADER_SIZE, 3))
+        .Times(1)
+        .WillOnce(Return(ARQ::RadioStatus::Ok));
 
     ASSERT_EQ(arq.startReceiveData(2), ARQ::STATUS_OK);
     EXPECT_EQ(arq.poll(), ARQ::STATUS_OK);
@@ -918,7 +929,8 @@ TEST(Arq, ReadMessageEdgeCases) {
 
     EXPECT_CALL(mock, startReceive(2)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, hasRxPacket()).WillRepeatedly(Return(true));
-    EXPECT_CALL(mock, transmit(_, 47, 1)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, transmit(_, ARQ::HEADER_SIZE, 1))
+        .WillRepeatedly(Return(ARQ::RadioStatus::Ok));
     ASSERT_EQ(arq.startReceiveData(2), ARQ::STATUS_OK);
 
     // Zero-length DATA_FRAME
@@ -1072,7 +1084,7 @@ TEST(Arq, PacketInterruptCallbackFiresOnIsr) {
             fillFrame(data, read, 1, ARQ::DATA_FRAME, 7, 4);
             return ARQ::RadioStatus::Ok;
         }));
-    EXPECT_CALL(mock, transmit(_, 47, 1)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, transmit(_, ARQ::HEADER_SIZE, 1)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(2)).WillOnce(Return(ARQ::RadioStatus::Ok));
 
     EXPECT_EQ(arq.poll(), ARQ::STATUS_OK);
@@ -1183,7 +1195,7 @@ TEST(TxLink, SubmitSuccessDeliversAndSleeps) {
         ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 1, 0, 0, 0,
     };
     EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
-    EXPECT_CALL(mock, readData(_, 47, _))
+    EXPECT_CALL(mock, readData(_, ARQ::HEADER_SIZE, _))
         .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
             (void)length;
             std::memcpy(data, ackFrame, sizeof(ackFrame));
@@ -1364,7 +1376,7 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     link.poll(1000);
     ARQ::byte ack1[7] = {ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 1, 0, 0, 0};
     EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
-    EXPECT_CALL(mock, readData(_, 47, _))
+    EXPECT_CALL(mock, readData(_, ARQ::HEADER_SIZE, _))
         .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
             (void)length;
             std::memcpy(data, ack1, sizeof(ack1));
@@ -1400,7 +1412,7 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     link.poll(5000);
     ARQ::byte ack3[7] = {ARQ::PROTOCOL_VERSION, 2, ARQ::ACK, 3, 0, 0, 0};
     EXPECT_CALL(mock, hasRxPacket()).WillOnce(Return(true));
-    EXPECT_CALL(mock, readData(_, 47, _))
+    EXPECT_CALL(mock, readData(_, ARQ::HEADER_SIZE, _))
         .WillOnce(Invoke([&](uint8_t* data, size_t length, size_t* read) {
             (void)length;
             std::memcpy(data, ack3, sizeof(ack3));
@@ -1413,13 +1425,13 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     EXPECT_EQ(link.sentOk(), 2u);
 }
 
-TEST(FakeRadioArq, Preamble64BitsAndContinuousRxInit) {
+TEST(FakeRadioArq, Preamble128BitsAndContinuousRxInit) {
     FakeRadio radio;
     ARQ::ARQ arq(radio, 2);
 
     ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
     EXPECT_TRUE(radio.isInitialized());
-    EXPECT_EQ(radio.preambleBits(), 64u);
+    EXPECT_EQ(radio.preambleBits(), ARQ::PREAMBLE_BITS);
     EXPECT_EQ(radio.iocfg0(), 0x01);
     EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcIdle);
     EXPECT_EQ(arq.getRadioMarcstate(), FakeRadio::kMarcIdle);
@@ -1627,7 +1639,7 @@ TEST(FakeRadioArq, EnforcesSleepWakeAndDropsFramesOutsideRx) {
     EXPECT_EQ(radio.txCount(), 1u);
     EXPECT_EQ(radio.getMarcstate(), FakeRadio::kMarcRx);
 
-    uint8_t ackFrame[47] = {};
+    uint8_t ackFrame[ARQ::HEADER_SIZE] = {};
     size_t ackLen = 0;
     fillFrame(ackFrame, &ackLen, 2, ARQ::ACK, 1, 0);
     radio.injectRxFrame(1, ackFrame, sizeof(ackFrame));
@@ -1698,4 +1710,61 @@ TEST(FakeRadioArq, EnterRxModeFailureInReceivingDoesNotLeaveStateReceivingWhileI
     EXPECT_TRUE(ackRearmArq.available());
     EXPECT_EQ(ackRearmRadio.getMarcstate(), FakeRadio::kMarcIdle);
     EXPECT_NE(ackRearmArq.getState(), ARQ::RadioState::RECEIVING);
+}
+
+TEST(FakeRadioArq, UsesFixed8ByteAckAndRestoresDataPacketLength) {
+    FakeRadio controlRadio;
+    FakeRadio baseRadio;
+    controlRadio.connect(&baseRadio);
+    baseRadio.connect(&controlRadio);
+
+    static uint32_t nowMs = 0;
+    nowMs = 0;
+    const ARQ::ARQ::ClockFn clock = [] { return nowMs; };
+
+    ARQ::ARQ control(controlRadio, 1, clock);
+    ARQ::ARQ base(baseRadio, 2, clock);
+    ASSERT_EQ(control.initializeCC1101(50), ARQ::STATUS_OK);
+    ASSERT_EQ(base.initializeCC1101(50), ARQ::STATUS_OK);
+    ASSERT_EQ(base.startReceiveData(2), ARQ::STATUS_OK);
+
+    // Control sends a 42-byte data frame (PKTLEN=50), then waits with PKTLEN=8.
+    uint8_t payload[42] = {0xAA, 0xBB};
+    ASSERT_EQ(control.startSendData(payload, sizeof(payload), 2), ARQ::STATUS_OK);
+    EXPECT_EQ(control.getState(), ARQ::RadioState::WAITING_ACK);
+    EXPECT_EQ(controlRadio.packetLength(), ARQ::ACK_PACKET_LENGTH);
+    ASSERT_EQ(controlRadio.txCount(), 1u);
+    EXPECT_EQ(controlRadio.txHistory().back().payload.size(), 49u);
+
+    // Base receives the 50 B frame, sends a 7 B header ACK (PKTLEN=8), and restores PKTLEN=50.
+    ASSERT_EQ(base.poll(), ARQ::STATUS_OK);
+    EXPECT_EQ(baseRadio.packetLength(), 50u);
+    EXPECT_EQ(base.getState(), ARQ::RadioState::RECEIVING);
+    ASSERT_EQ(baseRadio.txCount(), 1u);
+    EXPECT_EQ(baseRadio.txHistory().back().payload.size(), ARQ::HEADER_SIZE);
+
+    // Control receives the 8 B ACK and restores PKTLEN=50.
+    EXPECT_EQ(control.poll(350), ARQ::STATUS_OK);
+    EXPECT_EQ(control.getState(), ARQ::RadioState::IDLE);
+    EXPECT_EQ(controlRadio.packetLength(), 50u);
+
+    // Timeout and retry path restores PKTLEN=50 for retransmit, then back to 8, then 50.
+    baseRadio.dropNextTx(3);
+    controlRadio.dropNextTx(3);
+    ASSERT_EQ(control.startSendData(payload, sizeof(payload), 2), ARQ::STATUS_OK);
+    EXPECT_EQ(controlRadio.packetLength(), ARQ::ACK_PACKET_LENGTH);
+
+    nowMs = 350;
+    EXPECT_EQ(control.poll(350), ARQ::STATUS_BUSY);
+    EXPECT_EQ(controlRadio.packetLength(), ARQ::ACK_PACKET_LENGTH);
+    EXPECT_EQ(controlRadio.txHistory().back().payload.size(), 49u);
+
+    nowMs = 700;
+    EXPECT_EQ(control.poll(350), ARQ::STATUS_BUSY);
+    EXPECT_EQ(controlRadio.packetLength(), ARQ::ACK_PACKET_LENGTH);
+
+    nowMs = 1050;
+    EXPECT_EQ(control.poll(350), ARQ::STATUS_TIMEOUT);
+    EXPECT_EQ(control.getState(), ARQ::RadioState::IDLE);
+    EXPECT_EQ(controlRadio.packetLength(), 50u);
 }
