@@ -84,7 +84,7 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     if (status != RadioStatus::Ok) {
         return STATUS_INVALID_PARAM;
     }
-    radio.setSyncWord(0xD391);
+    radio.setSyncWord(SYNC_WORD);
     radio.setSyncMode(SyncMode::Bits1516);
 
     radio.setCrc(true);
