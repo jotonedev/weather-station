@@ -74,8 +74,8 @@
 #ifndef REPORT_INTERVAL_MS
 #define REPORT_INTERVAL_MS 180000uL
 #endif
-// How long a send waits for an ACK before ARQ retransmits.
-#define TX_ACK_TIMEOUT_MS 1200uL
+// How long a send waits for an ACK before ARQ retransmits (19.2 kBaud RTT is ~105 ms).
+#define TX_ACK_TIMEOUT_MS 350uL
 // Attempts per reading before it is dropped.
 #define TX_MAX_ATTEMPTS 1
 // Delay before retrying a busy or failed send attempt.
