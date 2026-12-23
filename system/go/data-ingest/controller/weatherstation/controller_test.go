@@ -10,6 +10,7 @@ import (
 	"go.uber.org/fx/fxtest"
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/grpc"
 
 	commonDB "weather-station/common/database"
@@ -623,6 +624,169 @@ func TestControllerMQTTChain(t *testing.T) {
 				}
 			case <-time.After(3 * time.Second):
 				t.Fatalf("timed out waiting for MQTT publish to %q", tc.wantTopic)
+			}
+		})
+	}
+}
+
+func TestControllerMaintenanceMode(t *testing.T) {
+	testTime := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	temp := float32(12.5)
+	badTemp := float32(250.0)
+	anemoStatus := int32(32)
+
+	mqttCfg := mqttgw.Config{
+		Enabled:          true,
+		BrokerURL:        "tcp://rpi4.internal:1883",
+		ClientID:         "test-maint",
+		TopicPrefix:      "weather-station",
+		DiscoveryEnabled: false,
+		QoS:              1,
+		PublishTimeout:   2 * time.Second,
+		KeepAlive:        30 * time.Second,
+	}
+
+	testCases := []struct {
+		name          string
+		call          func(c *Controller) error
+		wantErr       bool
+		expectedErr   error
+		wantLogCount  int
+		wantTelemetry int
+	}{
+		{
+			name: "single reading logs, updates telemetry, and skips DB and MQTT",
+			call: func(c *Controller) error {
+				return c.StoreReading(context.Background(), Reading{
+					NodeID:      "station-1",
+					Timestamp:   testTime,
+					Temperature: &temp,
+					AnemoStatus: &anemoStatus,
+				})
+			},
+			wantLogCount:  1,
+			wantTelemetry: 1,
+		},
+		{
+			name: "single reading with zero timestamp populates default timestamp before logging",
+			call: func(c *Controller) error {
+				return c.StoreReading(context.Background(), Reading{
+					NodeID:      "station-2",
+					Temperature: &temp,
+				})
+			},
+			wantLogCount:  1,
+			wantTelemetry: 1,
+		},
+		{
+			name: "batch readings log each item, update telemetry, and skip DB and MQTT",
+			call: func(c *Controller) error {
+				return c.StoreReadings(context.Background(), []Reading{
+					{NodeID: "station-1", Timestamp: testTime, Temperature: &temp, AnemoStatus: &anemoStatus},
+					{NodeID: "station-2", Timestamp: testTime, Temperature: &temp, AnemoStatus: &anemoStatus},
+				})
+			},
+			wantLogCount:  2,
+			wantTelemetry: 2,
+		},
+		{
+			name: "invalid single reading returns error without logging or updating telemetry",
+			call: func(c *Controller) error {
+				return c.StoreReading(context.Background(), Reading{
+					NodeID:      "station-1",
+					Timestamp:   testTime,
+					Temperature: &badTemp,
+				})
+			},
+			wantErr:     true,
+			expectedErr: errs.ErrReadingOutOfRange,
+		},
+		{
+			name: "invalid reading in batch rejects whole batch without logging or updating telemetry",
+			call: func(c *Controller) error {
+				return c.StoreReadings(context.Background(), []Reading{
+					{NodeID: "station-1", Timestamp: testTime, Temperature: &temp},
+					{NodeID: "station-2", Timestamp: testTime, Temperature: &badTemp},
+				})
+			},
+			wantErr:     true,
+			expectedErr: errs.ErrReadingOutOfRange,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockDB := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+			mockMQTT := ingestmocks.NewMockClient(ctrl)
+			mockMQTT.EXPECT().SetOnReconnect(gomock.Any())
+
+			lc := fxtest.NewLifecycle(t)
+			mqttPublisher, err := mqttctrl.New(mqttctrl.ControllerParams{
+				Lifecycle: lc,
+				Logger:    zap.NewNop(),
+				Config:    mqttCfg,
+				Client:    mockMQTT,
+			})
+			if err != nil {
+				t.Fatalf("mqttctrl.New() unexpected error = %v", err)
+			}
+
+			dbGateway, err := database.New(database.GatewayParams{
+				Logger:            zap.NewNop(),
+				Config:            commonDB.Config{Address: "127.0.0.1:8090"},
+				MaintenanceConfig: database.Config{MaintenanceMode: true},
+				Client:            mockDB,
+			})
+			if err != nil {
+				t.Fatalf("database.New() unexpected error = %v", err)
+			}
+
+			core, logs := observer.New(zap.InfoLevel)
+			telemetryStore := NewTelemetryStore()
+			controller, err := New(ControllerParams{
+				Logger:    zap.New(core),
+				Database:  dbGateway,
+				Telemetry: telemetryStore,
+				Publisher: mqttPublisher,
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			lc.RequireStart()
+			defer lc.RequireStop()
+
+			err = tc.call(controller)
+			if tc.wantErr {
+				if !errors.Is(err, tc.expectedErr) {
+					t.Fatalf("error = %v, want %v", err, tc.expectedErr)
+				}
+			} else if err != nil {
+				t.Fatalf("unexpected error = %v", err)
+			}
+
+			entries := logs.All()
+			if len(entries) != tc.wantLogCount {
+				t.Fatalf("log entries = %d, want %d", len(entries), tc.wantLogCount)
+			}
+			for i, entry := range entries {
+				ctx := entry.ContextMap()
+				if ctx["maintenance"] != true {
+					t.Fatalf("entry[%d] maintenance = %v, want true", i, ctx["maintenance"])
+				}
+				if ts, ok := ctx["timestamp"].(time.Time); !ok || ts.IsZero() {
+					t.Fatalf("entry[%d] timestamp = %v, want non-zero time.Time", i, ctx["timestamp"])
+				}
+				if tc.wantLogCount > 1 {
+					if ctx["batch_size"] != int64(tc.wantLogCount) || ctx["batch_index"] != int64(i) {
+						t.Fatalf("entry[%d] batch metadata = (%v, %v), want (%d, %d)", i, ctx["batch_index"], ctx["batch_size"], i, tc.wantLogCount)
+					}
+				}
+			}
+
+			if snap := telemetryStore.Snapshot(); len(snap) != tc.wantTelemetry {
+				t.Fatalf("TelemetryStore.Snapshot() len = %d, want %d", len(snap), tc.wantTelemetry)
 			}
 		})
 	}

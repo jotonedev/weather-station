@@ -60,6 +60,14 @@ func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 		reading.Timestamp = time.Now().UTC()
 	}
 
+	if c.db.MaintenanceMode() {
+		c.logMaintenanceReading(reading, 0, 1)
+		if c.telemetry != nil {
+			c.telemetry.Update(readingToTelemetry(reading))
+		}
+		return nil
+	}
+
 	pbReading := readingToPB(reading)
 	if err := c.db.StoreReading(ctx, pbReading); err != nil {
 		return fmt.Errorf("store reading for node %q: %w", reading.NodeID, err)
@@ -95,6 +103,18 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 		pbReadings = append(pbReadings, readingToPB(readings[index]))
 	}
 
+	if c.db.MaintenanceMode() {
+		for index, reading := range readings {
+			c.logMaintenanceReading(reading, index, len(readings))
+		}
+		if c.telemetry != nil {
+			for _, reading := range readings {
+				c.telemetry.Update(readingToTelemetry(reading))
+			}
+		}
+		return nil
+	}
+
 	if err := c.db.StoreReadings(ctx, pbReadings); err != nil {
 		return fmt.Errorf("store readings batch: %w", err)
 	}
@@ -112,6 +132,22 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 	}
 
 	return nil
+}
+
+func (c *Controller) logMaintenanceReading(reading Reading, index, batchSize int) {
+	fields := []zap.Field{
+		zap.Bool("maintenance", true),
+		zap.String("node_id", reading.NodeID),
+		zap.Time("timestamp", reading.Timestamp),
+		zap.Any("reading", reading),
+	}
+	if batchSize > 1 {
+		fields = append(fields,
+			zap.Int("batch_index", index),
+			zap.Int("batch_size", batchSize),
+		)
+	}
+	c.log.Info("Maintenance mode reading", fields...)
 }
 
 // validateReading checks sensor fields against wide physical bounds so only

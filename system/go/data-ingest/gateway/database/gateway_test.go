@@ -106,3 +106,25 @@ func TestNewGatewayValidation(t *testing.T) {
 		t.Fatalf("New() error = %v, want %v", err, commonDB.ErrNoClient)
 	}
 }
+
+func TestGatewayMaintenanceModeBlocksWrites(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	client := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+
+	gateway, err := New(GatewayParams{
+		Logger:            zap.NewNop(),
+		Config:            commonDB.Config{Address: "127.0.0.1:8090"},
+		MaintenanceConfig: Config{MaintenanceMode: true},
+		Client:            client,
+	})
+	if err != nil {
+		t.Fatalf("New() unexpected error = %v", err)
+	}
+
+	if err := gateway.StoreReading(context.Background(), &protodatabasev1.Reading{NodeId: "node-1"}); !errors.Is(err, ErrMaintenanceMode) {
+		t.Fatalf("StoreReading() error = %v, want %v", err, ErrMaintenanceMode)
+	}
+	if err := gateway.StoreReadings(context.Background(), []*protodatabasev1.Reading{{NodeId: "node-1"}}); !errors.Is(err, ErrMaintenanceMode) {
+		t.Fatalf("StoreReadings() error = %v, want %v", err, ErrMaintenanceMode)
+	}
+}
