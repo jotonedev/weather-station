@@ -1,8 +1,32 @@
 #include "PmsDutyCycle.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace pms7003 {
+
+namespace {
+
+uint16_t medianU16(uint16_t* values, uint8_t count) {
+    std::sort(values, values + count);
+    const auto mid = static_cast<uint8_t>(count / 2u);
+    if ((count % 2u) == 1u) {
+        return values[mid];
+    }
+    const uint32_t sum = static_cast<uint32_t>(values[mid - 1u]) + values[mid];
+    return static_cast<uint16_t>((sum + 1u) / 2u);
+}
+
+template <typename FieldPtr>
+uint16_t medianField(const PmsFrame* frames, uint8_t count, FieldPtr field) {
+    uint16_t values[PmsDutyCycle::kMaxSampleFrames] = {};
+    for (uint8_t i = 0; i < count; ++i) {
+        values[i] = frames[i].*field;
+    }
+    return medianU16(values, count);
+}
+
+} // namespace
 
 void PmsDutyCycle::begin(uint32_t nowMs) {
     parser_.reset();
@@ -12,6 +36,7 @@ void PmsDutyCycle::begin(uint32_t nowMs) {
     lastSleepRetryMs_ = 0;
     hasSleepRetry_ = false;
     latestFrame_ = PmsFrame{};
+    sampleCount_ = 0;
     pendingReport_ = false;
     timedOut_ = false;
     consecutiveTimeouts_ = 0;
@@ -29,16 +54,32 @@ void PmsDutyCycle::begin(uint32_t nowMs) {
 void PmsDutyCycle::updateHumidity(float humidityPct, bool valid) {
     if (!valid || std::isnan(humidityPct)) {
         humidityInhibited_ = true;
+        sawHighHumidity_ = true;
+        resumeStreak_ = 0;
         return;
     }
     if (humidityInhibited_) {
         if (humidityPct < config_.humidityResumePct) {
-            humidityInhibited_ = false;
+            if (!sawHighHumidity_) {
+                humidityInhibited_ = false;
+                resumeStreak_ = 0;
+                return;
+            }
+            const uint8_t required = std::max<uint8_t>(1u, config_.humidityResumeReadings);
+            if (resumeStreak_ < required) {
+                ++resumeStreak_;
+            }
+            if (resumeStreak_ >= required) {
+                humidityInhibited_ = false;
+                resumeStreak_ = 0;
+            }
+        } else {
+            resumeStreak_ = 0;
         }
-    } else {
-        if (humidityPct >= config_.humidityStopPct) {
-            humidityInhibited_ = true;
-        }
+    } else if (humidityPct >= config_.humidityStopPct) {
+        humidityInhibited_ = true;
+        sawHighHumidity_ = true;
+        resumeStreak_ = 0;
     }
 }
 
@@ -51,6 +92,34 @@ uint32_t PmsDutyCycle::currentWakeIntervalMs() const {
                                                               : config_.sampleIntervalMs;
 }
 
+uint8_t PmsDutyCycle::targetSampleFrames() const {
+    return std::clamp<uint8_t>(config_.sampleFrames, 1u, kMaxSampleFrames);
+}
+
+void PmsDutyCycle::finalizeSample(uint32_t nowMs, PmsActions& actions) {
+    PmsFrame result{};
+    result.pm1_0_sp = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm1_0_sp);
+    result.pm2_5_sp = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm2_5_sp);
+    result.pm10_0_sp = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm10_0_sp);
+    result.pm1_0_ae = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm1_0_ae);
+    result.pm2_5_ae = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm2_5_ae);
+    result.pm10_0_ae = medianField(sampleBuf_, sampleCount_, &PmsFrame::pm10_0_ae);
+    result.version = sampleBuf_[sampleCount_ - 1u].version;
+
+    latestFrame_ = result;
+    sampleCount_ = 0;
+    pendingReport_ = true;
+    reportReadyMs_ = nowMs;
+    timedOut_ = false;
+    consecutiveTimeouts_ = 0;
+    actions.sendSleep = true;
+    actions.flushRx = true;
+    parser_.reset();
+    lastSleepRetryMs_ = nowMs;
+    hasSleepRetry_ = true;
+    state_ = PmsState::Sleeping;
+}
+
 PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxLen) {
     PmsActions actions{};
 
@@ -58,6 +127,7 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
         actions.sendSleep = true;
         actions.flushRx = true;
         parser_.reset();
+        sampleCount_ = 0;
         lastSleepRetryMs_ = nowMs;
         hasSleepRetry_ = true;
         pendingSleepCmd_ = false;
@@ -99,32 +169,31 @@ PmsActions PmsDutyCycle::poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxL
         if (nowMs - stateStartMs_ >= config_.warmupMs) {
             actions.flushRx = true;
             parser_.reset();
+            sampleCount_ = 0;
             stateStartMs_ = nowMs;
             state_ = PmsState::Reading;
         }
         break;
 
     case PmsState::Reading: {
+        const uint8_t targetFrames = targetSampleFrames();
         PmsFrame frame{};
         if (rxBytes != nullptr) {
             for (size_t i = 0; i < rxLen; ++i) {
                 if (parser_.feed(rxBytes[i], frame)) {
-                    latestFrame_ = frame;
-                    pendingReport_ = true;
-                    reportReadyMs_ = nowMs;
-                    timedOut_ = false;
-                    consecutiveTimeouts_ = 0;
-                    actions.sendSleep = true;
-                    actions.flushRx = true;
-                    parser_.reset();
-                    lastSleepRetryMs_ = nowMs;
-                    hasSleepRetry_ = true;
-                    state_ = PmsState::Sleeping;
-                    return actions;
+                    sampleBuf_[sampleCount_++] = frame;
+                    if (sampleCount_ >= targetFrames) {
+                        finalizeSample(nowMs, actions);
+                        return actions;
+                    }
                 }
             }
         }
         if (nowMs - stateStartMs_ >= config_.readTimeoutMs) {
+            if (sampleCount_ > 0u) {
+                finalizeSample(nowMs, actions);
+                return actions;
+            }
             actions.warnReadTimeout = true;
             timedOut_ = true;
             if (consecutiveTimeouts_ < 0xFFu) {

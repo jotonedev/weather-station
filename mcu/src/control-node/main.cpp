@@ -50,6 +50,8 @@ constexpr pms7003::PmsConfig kPmsConfig = {
     .disconnectedRetryMs = PMS_DISCONNECTED_RETRY_MS,
     .humidityStopPct = PMS_HUMIDITY_STOP_PCT,
     .humidityResumePct = PMS_HUMIDITY_RESUME_PCT,
+    .humidityResumeReadings = PMS_HUMIDITY_RESUME_READINGS,
+    .sampleFrames = PMS_SAMPLE_FRAMES,
 };
 Pms7003Driver pms(Serial2, kPmsConfig);
 

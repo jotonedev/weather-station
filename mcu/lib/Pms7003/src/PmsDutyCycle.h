@@ -125,6 +125,8 @@ struct PmsConfig {
     uint32_t disconnectedRetryMs = 3600000u;
     float humidityStopPct = 92.0f;
     float humidityResumePct = 88.0f;
+    uint8_t humidityResumeReadings = 5u;
+    uint8_t sampleFrames = 5u;
 };
 
 struct PmsActions {
@@ -138,6 +140,7 @@ struct PmsActions {
 class PmsDutyCycle {
   public:
     static constexpr uint8_t kBackoffTimeoutThreshold = 2u;
+    static constexpr uint8_t kMaxSampleFrames = 9u;
 
     explicit PmsDutyCycle(const PmsConfig& config = PmsConfig{}) : config_(config) {}
 
@@ -155,6 +158,8 @@ class PmsDutyCycle {
 
   private:
     uint32_t currentWakeIntervalMs() const;
+    uint8_t targetSampleFrames() const;
+    void finalizeSample(uint32_t nowMs, PmsActions& actions);
 
     PmsConfig config_{};
     PmsStreamParser parser_{};
@@ -165,10 +170,14 @@ class PmsDutyCycle {
     uint32_t lastSleepRetryMs_ = 0;
     bool hasSleepRetry_ = false;
     PmsFrame latestFrame_{};
+    PmsFrame sampleBuf_[kMaxSampleFrames] = {};
+    uint8_t sampleCount_ = 0;
     bool pendingReport_ = false;
     bool timedOut_ = false;
     uint8_t consecutiveTimeouts_ = 0;
     bool humidityInhibited_ = true;
+    bool sawHighHumidity_ = false;
+    uint8_t resumeStreak_ = 0;
     bool hasWokenOnce_ = false;
     bool pendingSleepCmd_ = false;
 };
