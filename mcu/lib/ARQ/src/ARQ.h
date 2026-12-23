@@ -1,6 +1,9 @@
 #ifndef ARQ_H
 #define ARQ_H
 
+#include <array>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 #include "RadioInterface.h"
@@ -17,6 +20,7 @@ constexpr length_t MAX_PAYLOAD_SIZE = 256;
 constexpr version_t PROTOCOL_VERSION = 1;
 constexpr uint8_t HEADER_SIZE = 7;
 constexpr uint8_t MAX_RETRIES = 3;
+constexpr size_t RX_FRAME_BUFFER_SIZE = 64;
 
 enum MessageType : byte {
     DATA_FRAME = 0xFF,
@@ -37,7 +41,7 @@ enum Status : byte {
     STATUS_CHANNEL_BUSY,
 };
 
-enum class RadioState {
+enum class RadioState : uint8_t {
     IDLE,
     TRANSMITTING,
     WAITING_ACK,
@@ -103,7 +107,7 @@ class ARQ {
     uint32_t getRxDuplicateCount() const { return rxDuplicateCount; }
     uint32_t getLastRTT() const { return lastRTT; }
 
-    RadioState getState() const { return currentState; }
+    RadioState getState() const { return currentState.load(std::memory_order_acquire); }
     uint8_t getRadioMarcstate() { return radio.getMarcstate(); }
 
     // Clear Channel Assessment (CCA / LBT)
@@ -117,8 +121,8 @@ class ARQ {
     uint8_t packetLength = 59;
     address_t localAddress = 0;
     bool ccaEnabled = true;
-    volatile RadioState currentState = RadioState::IDLE;
-    volatile bool packetDone = false;
+    std::atomic<RadioState> currentState{RadioState::IDLE};
+    std::atomic<bool> packetDone{false};
     uint32_t opStartTime = 0;
 
     // Performance & signal metrics
@@ -136,18 +140,17 @@ class ARQ {
     address_t currentTarget = 0;
     MessageType currentTxType = DATA_FRAME;
     seq_t currentTxSeq = 0;
-    uint8_t* txBuffer = nullptr;
+    std::array<uint8_t, RX_FRAME_BUFFER_SIZE> txBuffer{};
 
     // Internal RX message storage
     bool hasNewMessage = false;
     Message rxMessage;
-    uint8_t* rxPayloadBuffer = nullptr;
+    std::array<uint8_t, RX_FRAME_BUFFER_SIZE> rxPayloadBuffer{};
     bool hasLastReceived = false;
     address_t lastReceivedSource = 0;
     seq_t lastReceivedSeq = 0;
 
     Status sendACK(address_t target, seq_t sequence);
-    Status sendNACK(address_t target, seq_t sequence);
     Status sendMessage(Message& message, address_t target);
 
     // State handlers for poll()

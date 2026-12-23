@@ -9,7 +9,7 @@
 
 namespace ARQ {
 
-constexpr uint8_t kRxFrameBufferSize = 64;
+constexpr uint8_t kRxFrameBufferSize = static_cast<uint8_t>(RX_FRAME_BUFFER_SIZE);
 constexpr uint8_t kMinPacketLength = HEADER_SIZE + 1;
 constexpr uint8_t kMaxPacketLength = kRxFrameBufferSize + 1;
 
@@ -35,10 +35,6 @@ ARQ::~ARQ() {
     if (instance == this) {
         instance = nullptr;
     }
-    delete[] txBuffer;
-    delete[] rxPayloadBuffer;
-    txBuffer = nullptr;
-    rxPayloadBuffer = nullptr;
 }
 
 Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
@@ -52,12 +48,8 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
     this->hasLastReceived = false;
     this->currentTxSeq = 0;
 
-    delete[] txBuffer;
-    delete[] rxPayloadBuffer;
-    txBuffer = new uint8_t[this->packetLength];
-    rxPayloadBuffer = new uint8_t[this->packetLength];
-    memset(txBuffer, 0, this->packetLength);
-    memset(rxPayloadBuffer, 0, this->packetLength);
+    txBuffer.fill(0);
+    rxPayloadBuffer.fill(0);
 
     auto status = radio.begin();
     if (status != RadioStatus::Ok) {
@@ -110,7 +102,7 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
 
     radio.setReceiveAction(isrHandler, GdoPin::Gdo0);
 
-    currentState = RadioState::IDLE;
+    currentState.store(RadioState::IDLE, std::memory_order_release);
 
     return STATUS_OK;
 }
@@ -123,18 +115,18 @@ Status ARQ::startSendData(const byte* data, length_t length, address_t target) {
         return STATUS_INVALID_SIZE;
     }
 
-    if (currentState == RadioState::SLEEPING) {
+    if (currentState.load(std::memory_order_acquire) == RadioState::SLEEPING) {
         radio.wakeUp();
-        currentState = RadioState::IDLE;
+        currentState.store(RadioState::IDLE, std::memory_order_release);
     }
 
     // If currently listening, gracefully put radio to idle first
-    if (currentState == RadioState::RECEIVING) {
+    if (currentState.load(std::memory_order_acquire) == RadioState::RECEIVING) {
         radio.idle();
-        currentState = RadioState::IDLE;
+        currentState.store(RadioState::IDLE, std::memory_order_release);
     }
 
-    if (currentState != RadioState::IDLE) {
+    if (currentState.load(std::memory_order_acquire) != RadioState::IDLE) {
         return STATUS_BUSY;
     }
 
@@ -152,7 +144,7 @@ Status ARQ::startSendData(const byte* data, length_t length, address_t target) {
 }
 
 Status ARQ::enterRxMode() {
-    packetDone = false;
+    packetDone.store(false, std::memory_order_release);
     auto const status = radio.startReceive(this->localAddress);
     if (status != RadioStatus::Ok) {
         return STATUS_ERROR;
@@ -161,7 +153,8 @@ Status ARQ::enterRxMode() {
 }
 
 Status ARQ::startReceiveData(address_t localAddress) {
-    if (currentState != RadioState::IDLE && currentState != RadioState::SLEEPING) {
+    const RadioState state = currentState.load(std::memory_order_acquire);
+    if (state != RadioState::IDLE && state != RadioState::SLEEPING) {
         return STATUS_BUSY;
     }
     this->localAddress = localAddress;
@@ -169,15 +162,15 @@ Status ARQ::startReceiveData(address_t localAddress) {
 }
 
 Status ARQ::startReceiveData() {
-    if (currentState == RadioState::SLEEPING) {
+    if (currentState.load(std::memory_order_acquire) == RadioState::SLEEPING) {
         radio.wakeUp();
-        currentState = RadioState::IDLE;
+        currentState.store(RadioState::IDLE, std::memory_order_release);
     }
-    if (currentState != RadioState::IDLE) {
+    if (currentState.load(std::memory_order_acquire) != RadioState::IDLE) {
         return STATUS_BUSY;
     }
 
-    packetDone = false;
+    packetDone.store(false, std::memory_order_release);
     opStartTime = currentMillis();
 
     radio.setReceiveAction(isrHandler, GdoPin::Gdo0);
@@ -186,25 +179,26 @@ Status ARQ::startReceiveData() {
         return STATUS_ERROR;
     }
 
-    currentState = RadioState::RECEIVING;
+    currentState.store(RadioState::RECEIVING, std::memory_order_release);
     return STATUS_OK;
 }
 
 Status ARQ::sleep() {
-    if (currentState == RadioState::SLEEPING) {
+    const RadioState state = currentState.load(std::memory_order_acquire);
+    if (state == RadioState::SLEEPING) {
         return STATUS_OK;
     }
-    if (currentState != RadioState::IDLE && currentState != RadioState::RECEIVING) {
+    if (state != RadioState::IDLE && state != RadioState::RECEIVING) {
         return STATUS_BUSY;
     }
 
     radio.sleep();
-    currentState = RadioState::SLEEPING;
+    currentState.store(RadioState::SLEEPING, std::memory_order_release);
     return STATUS_OK;
 }
 
 Status ARQ::poll(uint32_t ackTimeoutMs) {
-    switch (currentState) {
+    switch (currentState.load(std::memory_order_acquire)) {
     case RadioState::IDLE:
     case RadioState::SLEEPING:
         return STATUS_OK;
@@ -222,8 +216,7 @@ Status ARQ::handleStateTransmitting() {
 }
 
 Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
-    if (packetDone || radio.hasRxPacket()) {
-        packetDone = false;
+    if (packetDone.exchange(false, std::memory_order_acq_rel) || radio.hasRxPacket()) {
         uint8_t buffer[kRxFrameBufferSize];
         size_t bytesRead = 0;
 
@@ -241,7 +234,7 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
                 lastRTT = currentMillis() - txStartTime;
                 txSuccessCount++;
                 radio.idle();
-                currentState = RadioState::IDLE;
+                currentState.store(RadioState::IDLE, std::memory_order_release);
                 return STATUS_OK;
             }
         }
@@ -249,7 +242,7 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
         // Not our ACK or packet corrupt; keep listening in RX mode
         if (enterRxMode() != STATUS_OK) {
             radio.idle();
-            currentState = RadioState::IDLE;
+            currentState.store(RadioState::IDLE, std::memory_order_release);
             return STATUS_ERROR;
         }
     }
@@ -262,29 +255,30 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
             // Retransmit saved txBuffer synchronously (with CCA if enabled)
             RadioStatus status;
             if (ccaEnabled) {
-                status = radio.transmitWithCca(txBuffer, this->packetLength, currentTarget, 3);
+                status =
+                    radio.transmitWithCca(txBuffer.data(), this->packetLength, currentTarget, 3);
             } else {
-                status = radio.transmit(txBuffer, this->packetLength, currentTarget);
+                status = radio.transmit(txBuffer.data(), this->packetLength, currentTarget);
             }
             if (status != RadioStatus::Ok && status != RadioStatus::ChannelBusy) {
                 radio.idle();
-                currentState = RadioState::IDLE;
+                currentState.store(RadioState::IDLE, std::memory_order_release);
                 return STATUS_ERROR;
             }
-            packetDone = false;
+            packetDone.store(false, std::memory_order_release);
             opStartTime = currentMillis();
             if (enterRxMode() != STATUS_OK) {
                 radio.idle();
-                currentState = RadioState::IDLE;
+                currentState.store(RadioState::IDLE, std::memory_order_release);
                 return STATUS_ERROR;
             }
-            currentState = RadioState::WAITING_ACK;
+            currentState.store(RadioState::WAITING_ACK, std::memory_order_release);
             return STATUS_BUSY;
         }
         // All 3 attempts exhausted
         txTimeoutCount++;
         radio.idle();
-        currentState = RadioState::IDLE;
+        currentState.store(RadioState::IDLE, std::memory_order_release);
         return STATUS_TIMEOUT;
     }
 
@@ -296,11 +290,10 @@ Status ARQ::handleStateSendingAck() {
 }
 
 Status ARQ::handleStateReceiving() {
-    if (!packetDone && !radio.hasRxPacket()) {
+    if (!packetDone.exchange(false, std::memory_order_acq_rel) && !radio.hasRxPacket()) {
         return STATUS_BUSY;
     }
 
-    packetDone = false;
     uint8_t buffer[kRxFrameBufferSize];
     size_t bytesRead = 0;
 
@@ -308,7 +301,7 @@ Status ARQ::handleStateReceiving() {
     if (status != RadioStatus::Ok || bytesRead < HEADER_SIZE) {
         if (enterRxMode() != STATUS_OK) {
             radio.idle();
-            currentState = RadioState::IDLE;
+            currentState.store(RadioState::IDLE, std::memory_order_release);
         }
         return STATUS_ERROR;
     }
@@ -325,7 +318,7 @@ Status ARQ::handleStateReceiving() {
     if (ver != PROTOCOL_VERSION) {
         if (enterRxMode() != STATUS_OK) {
             radio.idle();
-            currentState = RadioState::IDLE;
+            currentState.store(RadioState::IDLE, std::memory_order_release);
         }
         return STATUS_ERROR;
     }
@@ -334,7 +327,7 @@ Status ARQ::handleStateReceiving() {
         if (len > (this->packetLength - HEADER_SIZE)) {
             if (enterRxMode() != STATUS_OK) {
                 radio.idle();
-                currentState = RadioState::IDLE;
+                currentState.store(RadioState::IDLE, std::memory_order_release);
             }
             return STATUS_INVALID_SIZE;
         }
@@ -351,9 +344,9 @@ Status ARQ::handleStateReceiving() {
             rxMessage.sequence = seq;
             rxMessage.length = len;
             if (len > 0) {
-                memcpy(rxPayloadBuffer, buffer + HEADER_SIZE, len);
+                memcpy(rxPayloadBuffer.data(), buffer + HEADER_SIZE, len);
             }
-            rxMessage.payload = rxPayloadBuffer;
+            rxMessage.payload = rxPayloadBuffer.data();
             hasNewMessage = true;
 
             lastReceivedSource = src;
@@ -368,7 +361,7 @@ Status ARQ::handleStateReceiving() {
     // Other packet types: ignore and keep receiving
     if (enterRxMode() != STATUS_OK) {
         radio.idle();
-        currentState = RadioState::IDLE;
+        currentState.store(RadioState::IDLE, std::memory_order_release);
         return STATUS_ERROR;
     }
     return STATUS_BUSY;
@@ -382,11 +375,11 @@ Status ARQ::readMessage(Message& outMessage, byte* outPayloadBuffer, length_t ma
     outMessage = rxMessage;
     if (outPayloadBuffer != nullptr && maxLen >= rxMessage.length) {
         if (rxMessage.length > 0) {
-            memcpy(outPayloadBuffer, rxPayloadBuffer, rxMessage.length);
+            memcpy(outPayloadBuffer, rxPayloadBuffer.data(), rxMessage.length);
         }
         outMessage.payload = outPayloadBuffer;
     } else {
-        outMessage.payload = rxPayloadBuffer;
+        outMessage.payload = rxPayloadBuffer.data();
     }
 
     hasNewMessage = false;
@@ -405,28 +398,17 @@ Status ARQ::sendACK(address_t target, seq_t sequence) {
     return this->sendMessage(ackMessage, target);
 }
 
-Status ARQ::sendNACK(address_t target, seq_t sequence) {
-    Message nackMessage{
-        .version = PROTOCOL_VERSION,
-        .source = this->localAddress,
-        .type = NACK,
-        .sequence = sequence,
-        .length = 0,
-        .payload = nullptr,
-    };
-    return this->sendMessage(nackMessage, target);
-}
-
 Status ARQ::sendMessage(Message& message, address_t target) {
     if (HEADER_SIZE + message.length > this->packetLength) {
         return STATUS_INVALID_SIZE;
     }
 
-    if (currentState != RadioState::IDLE && currentState != RadioState::RECEIVING) {
+    const RadioState state = currentState.load(std::memory_order_acquire);
+    if (state != RadioState::IDLE && state != RadioState::RECEIVING) {
         return STATUS_BUSY;
     }
 
-    packetDone = false;
+    packetDone.store(false, std::memory_order_release);
     opStartTime = currentMillis();
     currentTxType = message.type;
     currentTarget = target;
@@ -440,10 +422,10 @@ Status ARQ::sendMessage(Message& message, address_t target) {
     txBuffer[6] = static_cast<uint8_t>((message.length >> 8) & 0xFF);
 
     if (message.length > 0 && message.payload != nullptr) {
-        memcpy(txBuffer + HEADER_SIZE, message.payload, message.length);
+        memcpy(txBuffer.data() + HEADER_SIZE, message.payload, message.length);
     }
     if (this->packetLength > HEADER_SIZE + message.length) {
-        memset(txBuffer + HEADER_SIZE + message.length, 0,
+        memset(txBuffer.data() + HEADER_SIZE + message.length, 0,
                this->packetLength - (HEADER_SIZE + message.length));
     }
 
@@ -453,41 +435,41 @@ Status ARQ::sendMessage(Message& message, address_t target) {
 
     RadioStatus status;
     if (ccaEnabled && message.type == DATA_FRAME) {
-        status = radio.transmitWithCca(txBuffer, this->packetLength, target, 5);
+        status = radio.transmitWithCca(txBuffer.data(), this->packetLength, target, 5);
     } else {
-        status = radio.transmit(txBuffer, this->packetLength, target);
+        status = radio.transmit(txBuffer.data(), this->packetLength, target);
     }
 
     if (status != RadioStatus::Ok) {
         if (status == RadioStatus::ChannelBusy) {
             radio.idle();
-            currentState = RadioState::IDLE;
+            currentState.store(RadioState::IDLE, std::memory_order_release);
             return STATUS_CHANNEL_BUSY;
         }
         radio.idle();
-        currentState = RadioState::IDLE;
+        currentState.store(RadioState::IDLE, std::memory_order_release);
         return STATUS_ERROR;
     }
 
     if (message.type == ACK || message.type == NACK) {
-        packetDone = false;
+        packetDone.store(false, std::memory_order_release);
         if (enterRxMode() != STATUS_OK) {
             radio.idle();
-            currentState = RadioState::IDLE;
+            currentState.store(RadioState::IDLE, std::memory_order_release);
             return STATUS_ERROR;
         }
-        currentState = RadioState::RECEIVING;
+        currentState.store(RadioState::RECEIVING, std::memory_order_release);
         return STATUS_OK;
     }
-    packetDone = false;
+    packetDone.store(false, std::memory_order_release);
     opStartTime = currentMillis();
     auto const rxStatus = enterRxMode();
     if (rxStatus != STATUS_OK) {
         radio.idle();
-        currentState = RadioState::IDLE;
+        currentState.store(RadioState::IDLE, std::memory_order_release);
         return STATUS_ERROR;
     }
-    currentState = RadioState::WAITING_ACK;
+    currentState.store(RadioState::WAITING_ACK, std::memory_order_release);
     return STATUS_OK;
 }
 
@@ -498,7 +480,7 @@ void ARQ::isrHandler() {
 }
 
 void ARQ::handleInterrupt() {
-    packetDone = true;
+    packetDone.store(true, std::memory_order_release);
     if (packetInterruptCallback != nullptr) {
         packetInterruptCallback();
     }
