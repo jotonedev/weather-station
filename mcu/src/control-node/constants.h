@@ -101,6 +101,8 @@
 #define PMS_DISCONNECTED_RETRY_MS 3600000uL
 #define PMS_HUMIDITY_STOP_PCT 92.0f
 #define PMS_HUMIDITY_RESUME_PCT 88.0f
+#define PMS_HUMIDITY_RESUME_READINGS 5u
+#define PMS_SAMPLE_FRAMES 5u
 
 // AS5600 dynamic polling and diagnostic cadence policy.
 #define AS5600_DIAG_INTERVAL_MS 180000uL

@@ -15,7 +15,8 @@ void writeBeU16(uint8_t* dst, uint16_t val) {
 
 std::array<uint8_t, 32> makePmsDataFrame(uint16_t pm1Sp, uint16_t pm25Sp, uint16_t pm10Sp,
                                          uint16_t pm1Ae, uint16_t pm25Ae, uint16_t pm10Ae,
-                                         uint8_t version, uint8_t errorCode) {
+                                         uint8_t version, uint8_t errorCode,
+                                         const std::array<uint16_t, 6>& counts = {}) {
     std::array<uint8_t, 32> frame{};
     frame[0] = 0x42u;
     frame[1] = 0x4Du;
@@ -26,6 +27,9 @@ std::array<uint8_t, 32> makePmsDataFrame(uint16_t pm1Sp, uint16_t pm25Sp, uint16
     writeBeU16(&frame[10], pm1Ae);
     writeBeU16(&frame[12], pm25Ae);
     writeBeU16(&frame[14], pm10Ae);
+    for (size_t i = 0; i < counts.size(); ++i) {
+        writeBeU16(&frame[16 + (i * 2u)], counts[i]);
+    }
     frame[28] = version;
     frame[29] = errorCode;
     uint16_t sum = 0;
@@ -34,6 +38,12 @@ std::array<uint8_t, 32> makePmsDataFrame(uint16_t pm1Sp, uint16_t pm25Sp, uint16
     }
     writeBeU16(&frame[30], sum);
     return frame;
+}
+
+pms7003::PmsConfig singleFrameConfig() {
+    pms7003::PmsConfig cfg{};
+    cfg.sampleFrames = 1u;
+    return cfg;
 }
 
 std::array<uint8_t, 8> makePmsAckFrame(uint8_t cmd, uint8_t status) {
@@ -158,8 +168,39 @@ TEST(PmsCodecTest, SkipsAckFrameAndParsesFollowingDataFrame) {
     EXPECT_EQ(parser.checksumErrorCount(), 0u);
 }
 
+TEST(PmsCodecTest, RejectsPhysicallyInconsistentFrames) {
+    pms7003::PmsStreamParser parser;
+    pms7003::PmsFrame frame{};
+
+    const auto badMass = makePmsDataFrame(1u, 2u, 3u, 15u, 10u, 20u, 0x91u, 0u);
+    bool gotFrame = false;
+    for (const uint8_t b : badMass) {
+        gotFrame = parser.feed(b, frame);
+    }
+    EXPECT_FALSE(gotFrame);
+    EXPECT_EQ(parser.sanityErrorCount(), 1u);
+
+    const std::array<uint16_t, 6> badCounts = {100u, 120u, 50u, 20u, 5u, 1u};
+    const auto badBins = makePmsDataFrame(1u, 2u, 3u, 5u, 10u, 15u, 0x91u, 0u, badCounts);
+    for (const uint8_t b : badBins) {
+        gotFrame = parser.feed(b, frame);
+    }
+    EXPECT_FALSE(gotFrame);
+    EXPECT_EQ(parser.sanityErrorCount(), 2u);
+
+    const std::array<uint16_t, 6> goodCounts = {500u, 200u, 80u, 20u, 5u, 1u};
+    const auto good = makePmsDataFrame(1u, 2u, 3u, 5u, 10u, 15u, 0x91u, 0u, goodCounts);
+    for (const uint8_t b : good) {
+        gotFrame = parser.feed(b, frame);
+    }
+    ASSERT_TRUE(gotFrame);
+    EXPECT_EQ(frame.rawGt0_3, 500u);
+    EXPECT_EQ(frame.rawGt10_0, 1u);
+    EXPECT_EQ(parser.sanityErrorCount(), 2u);
+}
+
 TEST(PmsDutyCycleTest, WarmupValidFrameSleepAnd30MinCycle) {
-    pms7003::PmsDutyCycle dc;
+    pms7003::PmsDutyCycle dc(singleFrameConfig());
     dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
@@ -219,7 +260,7 @@ TEST(PmsDutyCycleTest, ReadTimeoutWithoutValidFrame) {
 }
 
 TEST(PmsDutyCycleTest, StrayBytesDuringSleepRateLimitSleepRetry) {
-    pms7003::PmsDutyCycle dc;
+    pms7003::PmsDutyCycle dc(singleFrameConfig());
     dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
@@ -240,7 +281,7 @@ TEST(PmsDutyCycleTest, StrayBytesDuringSleepRateLimitSleepRetry) {
 }
 
 TEST(PmsDutyCycleTest, PendingReportExpiresAfterThirtyMinutes) {
-    pms7003::PmsDutyCycle dc;
+    pms7003::PmsDutyCycle dc(singleFrameConfig());
     dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
@@ -252,7 +293,7 @@ TEST(PmsDutyCycleTest, PendingReportExpiresAfterThirtyMinutes) {
 }
 
 TEST(PmsDutyCycleTest, DisconnectedTimeoutBackoffAndRecoveryTo30MinCycle) {
-    pms7003::PmsDutyCycle dc;
+    pms7003::PmsDutyCycle dc(singleFrameConfig());
     dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     (void)dc.poll(30000u, nullptr, 0u);
@@ -306,7 +347,7 @@ TEST(PmsDutyCycleTest, DisconnectedTimeoutBackoffAndRecoveryTo30MinCycle) {
 
 TEST(PmsDutyCycleTest, WraparoundAcrossBackoffExpiryAndZeroSleepRetry) {
     // 30-min pending report expiry across uint32_t wraparound.
-    pms7003::PmsDutyCycle expiryDc;
+    pms7003::PmsDutyCycle expiryDc(singleFrameConfig());
     constexpr uint32_t kStartMs = 0xFFFF0000u;
     expiryDc.updateHumidity(50.0f, true);
     expiryDc.begin(kStartMs);
@@ -362,7 +403,7 @@ TEST(PmsDutyCycleTest, WraparoundAcrossBackoffExpiryAndZeroSleepRetry) {
 }
 
 TEST(PmsDutyCycleTest, NextEventDelayAcrossStatesAndBackoff) {
-    pms7003::PmsDutyCycle dc;
+    pms7003::PmsDutyCycle dc(singleFrameConfig());
     dc.updateHumidity(50.0f, true);
     dc.begin(0u);
     ASSERT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
@@ -481,7 +522,11 @@ TEST(PmsDutyCycleTest, HumidityFailClosedByDefaultAndOnInvalidOrNan) {
     EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
     EXPECT_FALSE(dc.timedOut());
 
-    // Resume then NaN reading also fails closed.
+    // Resume then NaN reading also fails closed and needs consecutive dry readings.
+    for (uint8_t i = 0; i < 4u; ++i) {
+        dc.updateHumidity(70.0f, true);
+        EXPECT_TRUE(dc.humidityInhibited());
+    }
     dc.updateHumidity(70.0f, true);
     EXPECT_FALSE(dc.humidityInhibited());
     dc.updateHumidity(std::numeric_limits<float>::quiet_NaN(), true);
@@ -495,6 +540,7 @@ TEST(PmsDutyCycleTest, HumidityHysteresisStopAt92ResumeBelow88) {
     dc.updateHumidity(88.0f, true);
     EXPECT_TRUE(dc.humidityInhibited());
 
+    // First dry boot reading resumes immediately without waiting for dwell.
     dc.updateHumidity(87.9f, true);
     EXPECT_FALSE(dc.humidityInhibited());
 
@@ -506,11 +552,21 @@ TEST(PmsDutyCycleTest, HumidityHysteresisStopAt92ResumeBelow88) {
     dc.updateHumidity(92.0f, true);
     EXPECT_TRUE(dc.humidityInhibited());
 
-    // Once inhibited, stays inhibited at 91.9% and 88.0%, resumes at 87.9%.
+    // Once inhibited, requires 5 consecutive readings < 88%; any >= 88% resets streak.
     dc.updateHumidity(91.9f, true);
     EXPECT_TRUE(dc.humidityInhibited());
     dc.updateHumidity(88.0f, true);
     EXPECT_TRUE(dc.humidityInhibited());
+    for (uint8_t i = 0; i < 4u; ++i) {
+        dc.updateHumidity(87.9f, true);
+        EXPECT_TRUE(dc.humidityInhibited());
+    }
+    dc.updateHumidity(88.0f, true);
+    EXPECT_TRUE(dc.humidityInhibited());
+    for (uint8_t i = 0; i < 4u; ++i) {
+        dc.updateHumidity(87.9f, true);
+        EXPECT_TRUE(dc.humidityInhibited());
+    }
     dc.updateHumidity(87.9f, true);
     EXPECT_FALSE(dc.humidityInhibited());
 }
@@ -537,10 +593,56 @@ TEST(PmsDutyCycleTest, HumidityInhibitAbortsReadingAndSkipsScheduledWake) {
     EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
     EXPECT_EQ(dc.nextEventDelayMs(1800000u), 1800000u);
 
-    // When humidity drops < 88% after the missed wake, wakes immediately.
+    // Requires 5 consecutive dry readings before waking immediately after the missed wake.
+    for (uint8_t i = 0; i < 4u; ++i) {
+        dc.updateHumidity(85.0f, true);
+        EXPECT_TRUE(dc.humidityInhibited());
+    }
     dc.updateHumidity(85.0f, true);
     EXPECT_EQ(dc.nextEventDelayMs(2400000u), 0u);
     actions = dc.poll(2400000u, nullptr, 0u);
     EXPECT_TRUE(actions.sendWakeUp);
     EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+}
+
+TEST(PmsDutyCycleTest, MultiFrameMedianRejectsSpikeAndFinalizesPartialOnTimeout) {
+    pms7003::PmsDutyCycle dc;
+    dc.updateHumidity(50.0f, true);
+    dc.begin(0u);
+    (void)dc.poll(30000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Reading);
+
+    const std::array<uint16_t, 5> pm25Samples = {10u, 12u, 250u, 11u, 13u};
+    pms7003::PmsActions actions{};
+    for (size_t i = 0; i < pm25Samples.size(); ++i) {
+        const uint16_t pm25 = pm25Samples[i];
+        const auto frame = makePmsDataFrame(1u, 2u, 3u, 5u, pm25, pm25 + 5u, 0x91u, 0u);
+        actions = dc.poll(30500u + static_cast<uint32_t>(i * 500u), frame.data(), frame.size());
+        if (i + 1u < pm25Samples.size()) {
+            EXPECT_EQ(dc.state(), pms7003::PmsState::Reading);
+            EXPECT_FALSE(actions.sendSleep);
+        }
+    }
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_TRUE(actions.sendSleep);
+    EXPECT_FALSE(dc.timedOut());
+    EXPECT_TRUE(dc.hasPendingReport(32500u));
+    EXPECT_EQ(dc.latestFrame().pm2_5_ae, 12u);
+    EXPECT_EQ(dc.latestFrame().pm10_0_ae, 17u);
+    dc.markReportDelivered();
+
+    // Next cycle receives only 2 valid frames before readTimeoutMs -> uses rounded mean median.
+    (void)dc.poll(1800000u, nullptr, 0u);
+    (void)dc.poll(1830000u, nullptr, 0u);
+    const auto f1 = makePmsDataFrame(1u, 2u, 3u, 5u, 10u, 20u, 0x91u, 0u);
+    const auto f2 = makePmsDataFrame(1u, 2u, 3u, 5u, 15u, 24u, 0x91u, 0u);
+    (void)dc.poll(1831000u, f1.data(), f1.size());
+    (void)dc.poll(1832000u, f2.data(), f2.size());
+    actions = dc.poll(1840000u, nullptr, 0u);
+    ASSERT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_FALSE(actions.warnReadTimeout);
+    EXPECT_FALSE(dc.timedOut());
+    EXPECT_TRUE(dc.hasPendingReport(1840000u));
+    EXPECT_EQ(dc.latestFrame().pm2_5_ae, 13u);
+    EXPECT_EQ(dc.latestFrame().pm10_0_ae, 22u);
 }
