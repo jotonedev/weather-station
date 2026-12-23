@@ -14,6 +14,7 @@ import (
 var Module = fx.Module("gateway",
 	fx.Provide(
 		commonDB.NewConfig,
+		database.NewConfig,
 		database.New,
 		mqttgw.NewConfig,
 		fx.Annotate(
