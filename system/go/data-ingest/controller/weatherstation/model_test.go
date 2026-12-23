@@ -146,9 +146,9 @@ func TestReadingUnmarshalJSON(t *testing.T) {
 		},
 		{
 			name:    "boolean health fields map into HealthFlags bitmask",
-			payload: `{"node_id":"station-bool","aht_ok":true,"bmp_ok":false,"rain_calibrated":true,"rain_jammed":false,"pms_timeout":true,"pm_fault":true}`,
+			payload: `{"node_id":"station-bool","aht_ok":true,"bmp_ok":false,"rain_calibrated":true,"rain_jammed":false,"pms_timeout":true,"pm_fault":true,"pms_humidity_inhibited":true}`,
 			check: func(t *testing.T, reading Reading) {
-				assertReadingInt32Ptr(t, "HealthFlags", reading.HealthFlags, 0x55)
+				assertReadingInt32Ptr(t, "HealthFlags", reading.HealthFlags, 0xD5)
 			},
 		},
 		{

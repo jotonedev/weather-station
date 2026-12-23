@@ -47,18 +47,19 @@ func (r *Reading) UnmarshalJSON(data []byte) error {
 	type Alias Reading
 	aux := struct {
 		*Alias
-		AltTS          *time.Time `json:"ts"`
-		AltRain1h      *float32   `json:"rain1h"`
-		AltRain24h     *float32   `json:"rain24h"`
-		AltPM1         *int32     `json:"pm1"`
-		AltPM25        *int32     `json:"pm25"`
-		AltPM10        *int32     `json:"pm10"`
-		AhtOK          *bool      `json:"aht_ok"`
-		BmpOK          *bool      `json:"bmp_ok"`
-		RainCalibrated *bool      `json:"rain_calibrated"`
-		RainJammed     *bool      `json:"rain_jammed"`
-		PmsTimeout     *bool      `json:"pms_timeout"`
-		PmFault        *bool      `json:"pm_fault"`
+		AltTS                *time.Time `json:"ts"`
+		AltRain1h            *float32   `json:"rain1h"`
+		AltRain24h           *float32   `json:"rain24h"`
+		AltPM1               *int32     `json:"pm1"`
+		AltPM25              *int32     `json:"pm25"`
+		AltPM10              *int32     `json:"pm10"`
+		AhtOK                *bool      `json:"aht_ok"`
+		BmpOK                *bool      `json:"bmp_ok"`
+		RainCalibrated       *bool      `json:"rain_calibrated"`
+		RainJammed           *bool      `json:"rain_jammed"`
+		PmsTimeout           *bool      `json:"pms_timeout"`
+		PmFault              *bool      `json:"pm_fault"`
+		PmsHumidityInhibited *bool      `json:"pms_humidity_inhibited"`
 	}{
 		Alias: (*Alias)(r),
 	}
@@ -94,6 +95,7 @@ func (r *Reading) UnmarshalJSON(data []byte) error {
 			{aux.RainJammed, 1 << 3},
 			{aux.PmsTimeout, 1 << 4},
 			{aux.PmFault, 1 << 6},
+			{aux.PmsHumidityInhibited, 1 << 7},
 		}
 		var hasAny bool
 		var mask int32
