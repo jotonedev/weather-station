@@ -14,6 +14,7 @@ var Module = fx.Module("controller",
 		status.NewStore,
 		status.New,
 		weatherstation.NewTelemetryStore,
+		weatherstation.NewConfig,
 		fx.Annotate(
 			mqttctrl.New,
 			fx.As(new(weatherstation.ReadingPublisher)),

@@ -3,6 +3,7 @@ package weatherstation
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"weather-station/common/errs"
@@ -22,10 +23,11 @@ type ReadingPublisher interface {
 
 // Controller handles business logic for incoming weather station readings.
 type Controller struct {
-	log       *zap.Logger
-	db        *database.Gateway
-	telemetry *TelemetryStore
-	publisher ReadingPublisher
+	log                *zap.Logger
+	db                 *database.Gateway
+	telemetry          *TelemetryStore
+	publisher          ReadingPublisher
+	windAngleOffsetDeg float64
 }
 
 // ControllerParams defines dependencies for Controller.
@@ -36,15 +38,17 @@ type ControllerParams struct {
 	Database  *database.Gateway
 	Telemetry *TelemetryStore
 	Publisher ReadingPublisher
+	Config    Config
 }
 
 // New creates a new weatherstation Controller instance.
 func New(params ControllerParams) (*Controller, error) {
 	return &Controller{
-		log:       params.Logger,
-		db:        params.Database,
-		telemetry: params.Telemetry,
-		publisher: params.Publisher,
+		log:                params.Logger,
+		db:                 params.Database,
+		telemetry:          params.Telemetry,
+		publisher:          params.Publisher,
+		windAngleOffsetDeg: params.Config.WindAngleOffsetDeg,
 	}, nil
 }
 
@@ -59,6 +63,7 @@ func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 	if reading.Timestamp.IsZero() {
 		reading.Timestamp = time.Now().UTC()
 	}
+	reading.WindAngle = applyWindAngleOffset(reading.WindAngle, c.windAngleOffsetDeg)
 
 	if c.db.MaintenanceMode() {
 		c.logMaintenanceReading(reading, 0, 1)
@@ -100,6 +105,7 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 		if readings[index].Timestamp.IsZero() {
 			readings[index].Timestamp = now
 		}
+		readings[index].WindAngle = applyWindAngleOffset(readings[index].WindAngle, c.windAngleOffsetDeg)
 		pbReadings = append(pbReadings, readingToPB(readings[index]))
 	}
 
@@ -213,4 +219,20 @@ func inRange[T float32 | int32](value *T, min, max T) bool {
 		return true
 	}
 	return *value >= min && *value <= max
+}
+
+// applyWindAngleOffset shifts a wind angle by offsetDeg degrees and wraps the result to [0, 360).
+func applyWindAngleOffset(angle *float32, offsetDeg float64) *float32 {
+	if angle == nil || offsetDeg == 0 {
+		return angle
+	}
+	adjusted := math.Mod(float64(*angle)+offsetDeg, 360)
+	if adjusted < 0 {
+		adjusted += 360
+	}
+	result := float32(adjusted)
+	if result >= 360 || result == 0 {
+		result = 0
+	}
+	return &result
 }

@@ -791,3 +791,133 @@ func TestControllerMaintenanceMode(t *testing.T) {
 		})
 	}
 }
+
+func TestControllerWindAngleOffset(t *testing.T) {
+	testTime := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	float32Ptr := func(value float32) *float32 { return &value }
+
+	testCases := []struct {
+		name      string
+		offsetDeg float64
+		angle     *float32
+		rawAngle  *float32
+		batch     bool
+		wantAngle *float32
+		wantRaw   *float32
+	}{
+		{
+			name:      "positive offset wraps 301 plus 59 to 0",
+			offsetDeg: 59,
+			angle:     float32Ptr(301),
+			rawAngle:  float32Ptr(250),
+			wantAngle: float32Ptr(0),
+			wantRaw:   float32Ptr(250),
+		},
+		{
+			name:      "negative offset wraps 10 minus 301 to 69",
+			offsetDeg: -301,
+			angle:     float32Ptr(10),
+			rawAngle:  float32Ptr(12),
+			wantAngle: float32Ptr(69),
+			wantRaw:   float32Ptr(12),
+		},
+		{
+			name:      "zero offset leaves angle unchanged",
+			offsetDeg: 0,
+			angle:     float32Ptr(301),
+			rawAngle:  float32Ptr(250),
+			wantAngle: float32Ptr(301),
+			wantRaw:   float32Ptr(250),
+		},
+		{
+			name:      "nil wind angle remains nil",
+			offsetDeg: 59,
+			angle:     nil,
+			wantAngle: nil,
+		},
+		{
+			name:      "batch applies offset and preserves raw wind angle",
+			offsetDeg: 59,
+			angle:     float32Ptr(301),
+			rawAngle:  float32Ptr(100),
+			batch:     true,
+			wantAngle: float32Ptr(0),
+			wantRaw:   float32Ptr(100),
+		},
+		{
+			name:      "large offset wraps multiple turns",
+			offsetDeg: 419,
+			angle:     float32Ptr(301),
+			wantAngle: float32Ptr(0),
+		},
+		{
+			name:      "rounding near 360 normalizes to 0",
+			offsetDeg: 59 - 1e-8,
+			angle:     float32Ptr(301),
+			wantAngle: float32Ptr(0),
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockClient := mocks.NewMockReadingDatabaseServiceClient(ctrl)
+			mockClient.EXPECT().
+				StoreReadings(gomock.Any(), gomock.AssignableToTypeOf(&protodatabasev1.StoreReadingsRequest{})).
+				DoAndReturn(func(_ context.Context, in *protodatabasev1.StoreReadingsRequest, _ ...grpc.CallOption) (*protodatabasev1.StoreReadingsResponse, error) {
+					if len(in.Readings) != 1 {
+						t.Fatalf("stored readings length = %d, want 1", len(in.Readings))
+					}
+					stored := in.Readings[0]
+					if testCase.wantAngle == nil {
+						if stored.WindAngle != nil {
+							t.Fatalf("stored WindAngle = %v, want nil", *stored.WindAngle)
+						}
+					} else if stored.WindAngle == nil || *stored.WindAngle != *testCase.wantAngle {
+						t.Fatalf("stored WindAngle = %v, want %v", stored.WindAngle, *testCase.wantAngle)
+					}
+					if testCase.wantRaw == nil {
+						if stored.RawWindAngle != nil {
+							t.Fatalf("stored RawWindAngle = %v, want nil", *stored.RawWindAngle)
+						}
+					} else if stored.RawWindAngle == nil || *stored.RawWindAngle != *testCase.wantRaw {
+						t.Fatalf("stored RawWindAngle = %v, want %v", stored.RawWindAngle, *testCase.wantRaw)
+					}
+					return &protodatabasev1.StoreReadingsResponse{Stored: 1}, nil
+				})
+
+			dbGateway, err := database.New(database.GatewayParams{
+				Logger: zap.NewNop(),
+				Config: commonDB.Config{Address: "127.0.0.1:8090"},
+				Client: mockClient,
+			})
+			if err != nil {
+				t.Fatalf("database.New() unexpected error = %v", err)
+			}
+
+			controller, err := New(ControllerParams{
+				Logger:   zap.NewNop(),
+				Database: dbGateway,
+				Config:   Config{WindAngleOffsetDeg: testCase.offsetDeg},
+			})
+			if err != nil {
+				t.Fatalf("New() unexpected error = %v", err)
+			}
+
+			reading := Reading{
+				NodeID:       "weather-mast",
+				Timestamp:    testTime,
+				WindAngle:    testCase.angle,
+				RawWindAngle: testCase.rawAngle,
+			}
+			if testCase.batch {
+				err = controller.StoreReadings(context.Background(), []Reading{reading})
+			} else {
+				err = controller.StoreReading(context.Background(), reading)
+			}
+			if err != nil {
+				t.Fatalf("unexpected error = %v", err)
+			}
+		})
+	}
+}
