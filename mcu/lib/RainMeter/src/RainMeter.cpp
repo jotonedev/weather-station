@@ -52,7 +52,7 @@ void RainMeter::initialize(uint8_t directionPin, uint8_t direction) {
     {
         CriticalSection lock(spinlock_);
         if (hasCal) {
-            logic_.applyCalibration(cal);
+            (void)logic_.applyCalibration(cal);
         }
         logic_.reset(nowMs);
         if (validRtc) {
@@ -137,6 +137,11 @@ float RainMeter::getRainfall1h() {
 sensors::RainMeterSnapshot RainMeter::getSnapshotAndReset() {
     CriticalSection lock(spinlock_);
     return logic_.getSnapshotAndReset();
+}
+
+sensors::RainMeterDebugInfo RainMeter::getDebugInfo() {
+    CriticalSection lock(spinlock_);
+    return logic_.debugInfo();
 }
 
 uint32_t RainMeter::getLastHeartbeatMs() {

@@ -57,11 +57,25 @@ struct RainMeterSnapshot {
     RainData rainData = {};
 };
 
+struct RainMeterDebugInfo {
+    RainMeterState state = RainMeterState::UNINITIALIZED;
+    bool calibrated = false;
+    bool jammed = false;
+    float angleDeg = 0.0f;
+    float restLeftDeg = 0.0f;
+    float restRightDeg = 0.0f;
+    float travelSpanDeg = 0.0f;
+    float rainfall1h = 0.0f;
+    float rainRate = 0.0f;
+    uint32_t glitchCount = 0;
+    uint32_t rejectedTips = 0;
+};
+
 class RainMeterLogic {
   public:
     explicit RainMeterLogic(float mmPerTip) : mmPerTip_(mmPerTip) {}
 
-    void applyCalibration(const RainCalibration& cal);
+    bool applyCalibration(const RainCalibration& cal);
     void reset(uint32_t nowMs);
     void loadRollingBins(const RainRollingBins& bins);
     void clearRollingBins();
@@ -71,8 +85,15 @@ class RainMeterLogic {
 
     static constexpr uint16_t kAs5600ConfActive = as5600::kConfLpm2;
     static constexpr uint16_t kAs5600ConfRest = as5600::kConfLpm3;
-    // Matches data-ingest physical rain_rate ceiling so rapid bucket rock never drops readings.
-    static constexpr float kMaxRainRateMmPerHour = 3000.0f;
+    // Physical rain_rate ceiling (600 mm/h) blocks wind-induced bucket flutter while allowing
+    // extreme cloudbursts and staying well within data-ingest's 3000 mm/h validation bound.
+    static constexpr float kMaxRainRateMmPerHour = 600.0f;
+    // Minimum travel span between resting stops (~10.5 deg) to reject degenerate calibration.
+    static constexpr int32_t kMinCalibrationSpanCounts = 120;
+    // Absolute lower floor between valid tips regardless of bucket volume.
+    static constexpr uint32_t kMinTipIntervalMs = 1500uL;
+    // Consecutive samples inside the destination stop band required to confirm a tip.
+    static constexpr uint8_t kArrivalConfirmSamples = 2u;
     // Accept tip intervals up to 4 hours so light rain remains measurable on coarse buckets.
     static constexpr float kMaxRateIntervalSeconds = 14400.0f;
     static constexpr uint32_t kMaxRateIntervalMs = 14400000uL;
@@ -101,6 +122,9 @@ class RainMeterLogic {
     uint16_t lastMagnitude() const { return diag_.lastMagnitude; }
     uint16_t agcVariance() const { return diag_.agcVariance(); }
     uint32_t glitchCount() const { return glitchCount_; }
+    uint32_t rejectedTips() const { return rejectedTips_; }
+    uint32_t minTipIntervalMs() const;
+    RainMeterDebugInfo debugInfo() const;
     uint32_t lastHeartbeatMs() const { return lastHeartbeatMs_; }
 
     void resetStats();
@@ -138,10 +162,13 @@ class RainMeterLogic {
 
     RainMeterState currentState_ = RainMeterState::UNINITIALIZED;
     uint32_t transitStartMs_ = 0;
+    uint8_t arrivalSamples_ = 0;
     bool jammed_ = false;
 
     bool hasLastTip_ = false;
     uint32_t lastTipMs_ = 0;
+    bool hasLastTransition_ = false;
+    uint32_t lastTransitionMs_ = 0;
     float currentRainRate_ = 0.0f;
 
     float minuteBins_[60] = {};
@@ -154,7 +181,9 @@ class RainMeterLogic {
 
     uint32_t glitchCount_ = 0;
     uint32_t consecutiveGlitches_ = 0;
+    uint32_t rejectedTips_ = 0;
 
+    bool completeTransition(uint32_t nowMs, RainMeterState targetState);
     void recordTip(uint32_t nowMs);
     bool updateRollingWindows(uint32_t nowMs);
     void recomputeGeometry();

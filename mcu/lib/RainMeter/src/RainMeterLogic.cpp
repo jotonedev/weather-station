@@ -16,13 +16,22 @@ int32_t RainMeterLogic::shortestAngleDiff(uint16_t current, uint16_t reference) 
     return diff;
 }
 
-void RainMeterLogic::applyCalibration(const RainCalibration& cal) {
+bool RainMeterLogic::applyCalibration(const RainCalibration& cal) {
+    if (std::abs(cal.restRight - cal.restLeft) < kMinCalibrationSpanCounts) {
+        hasReference_ = false;
+        calibrated_ = false;
+        hasClusterA_ = false;
+        hasClusterB_ = false;
+        currentState_ = RainMeterState::CALIBRATING;
+        return false;
+    }
     rawReference_ = cal.rawReference;
     hasReference_ = true;
     restLeft_ = cal.restLeft;
     restRight_ = cal.restRight;
     calibrated_ = true;
     recomputeGeometry();
+    return true;
 }
 
 void RainMeterLogic::reset(uint32_t nowMs) {
@@ -37,12 +46,16 @@ void RainMeterLogic::reset(uint32_t nowMs) {
     stillCount_ = 0;
     currentState_ = calibrated_ ? RainMeterState::REST_LEFT : RainMeterState::CALIBRATING;
     transitStartMs_ = 0;
+    arrivalSamples_ = 0;
     hasLastTip_ = false;
     lastTipMs_ = 0;
+    hasLastTransition_ = false;
+    lastTransitionMs_ = 0;
     lastMinuteTickMs_ = nowMs;
     lastHourTickMs_ = nowMs;
     glitchCount_ = 0;
     consecutiveGlitches_ = 0;
+    rejectedTips_ = 0;
 }
 
 void RainMeterLogic::loadRollingBins(const RainRollingBins& bins) {
@@ -166,7 +179,7 @@ RainMeterStepResult RainMeterLogic::step(const RainMeterSample& sample) {
                 hasClusterA_ = true;
             } else if (!hasClusterB_) {
                 const int32_t dist = std::abs(currentPos_ - clusterA_);
-                if (dist >= 20) {
+                if (dist >= kMinCalibrationSpanCounts) {
                     clusterB_ = currentPos_;
                     hasClusterB_ = true;
                     restLeft_ = std::min(clusterA_, clusterB_);
@@ -193,58 +206,87 @@ RainMeterStepResult RainMeterLogic::step(const RainMeterSample& sample) {
         case RainMeterState::REST_LEFT:
             if (isStill &&
                 static_cast<float>(std::abs(currentPos_ - restLeft_)) < travelSpan_ * 0.30f) {
-                restLeft_ = static_cast<int32_t>((0.99f * static_cast<float>(restLeft_)) +
-                                                 (0.01f * static_cast<float>(currentPos_)));
-                recomputeGeometry();
+                const auto candidateLeft =
+                    static_cast<int32_t>((0.99f * static_cast<float>(restLeft_)) +
+                                         (0.01f * static_cast<float>(currentPos_)));
+                if ((restRight_ - candidateLeft) >= kMinCalibrationSpanCounts) {
+                    restLeft_ = candidateLeft;
+                    recomputeGeometry();
+                }
             }
             if (filteredPos_ > (centerPoint_ + hysteresis_)) {
                 currentState_ = RainMeterState::TRANSIT_TO_RIGHT;
                 transitStartMs_ = sample.nowMs;
+                const bool inRightBand =
+                    filteredPos_ >= (static_cast<float>(restRight_) - (travelSpan_ * 0.25f));
+                arrivalSamples_ = inRightBand ? 1u : 0u;
             }
             break;
 
         case RainMeterState::TRANSIT_TO_RIGHT:
             if (filteredPos_ >= (static_cast<float>(restRight_) - (travelSpan_ * 0.25f))) {
-                recordTip(sample.nowMs);
-                result.saveRtcBins = true;
-                currentState_ = RainMeterState::REST_RIGHT;
-                jammed_ = false;
+                if (arrivalSamples_ < kArrivalConfirmSamples) {
+                    arrivalSamples_++;
+                }
+                if ((arrivalSamples_ >= kArrivalConfirmSamples) &&
+                    completeTransition(sample.nowMs, RainMeterState::REST_RIGHT)) {
+                    result.saveRtcBins = true;
+                }
             } else if (filteredPos_ < (centerPoint_ - hysteresis_)) {
+                arrivalSamples_ = 0u;
                 currentState_ = RainMeterState::REST_LEFT;
-            } else if (sample.nowMs - transitStartMs_ > 2000u) {
-                currentState_ = RainMeterState::JAMMED;
-                jammed_ = true;
+            } else {
+                arrivalSamples_ = 0u;
+                if (sample.nowMs - transitStartMs_ > 2000u) {
+                    currentState_ = RainMeterState::JAMMED;
+                    jammed_ = true;
+                }
             }
             break;
 
         case RainMeterState::REST_RIGHT:
             if (isStill &&
                 static_cast<float>(std::abs(currentPos_ - restRight_)) < travelSpan_ * 0.30f) {
-                restRight_ = static_cast<int32_t>((0.99f * static_cast<float>(restRight_)) +
-                                                  (0.01f * static_cast<float>(currentPos_)));
-                recomputeGeometry();
+                const auto candidateRight =
+                    static_cast<int32_t>((0.99f * static_cast<float>(restRight_)) +
+                                         (0.01f * static_cast<float>(currentPos_)));
+                if ((candidateRight - restLeft_) >= kMinCalibrationSpanCounts) {
+                    restRight_ = candidateRight;
+                    recomputeGeometry();
+                }
             }
             if (filteredPos_ < (centerPoint_ - hysteresis_)) {
                 currentState_ = RainMeterState::TRANSIT_TO_LEFT;
                 transitStartMs_ = sample.nowMs;
+                const bool inLeftBand =
+                    filteredPos_ <= (static_cast<float>(restLeft_) + (travelSpan_ * 0.25f));
+                arrivalSamples_ = inLeftBand ? 1u : 0u;
             }
             break;
 
         case RainMeterState::TRANSIT_TO_LEFT:
             if (filteredPos_ <= (static_cast<float>(restLeft_) + (travelSpan_ * 0.25f))) {
-                recordTip(sample.nowMs);
-                result.saveRtcBins = true;
-                currentState_ = RainMeterState::REST_LEFT;
-                jammed_ = false;
+                if (arrivalSamples_ < kArrivalConfirmSamples) {
+                    arrivalSamples_++;
+                }
+                if ((arrivalSamples_ >= kArrivalConfirmSamples) &&
+                    completeTransition(sample.nowMs, RainMeterState::REST_LEFT)) {
+                    result.saveRtcBins = true;
+                }
             } else if (filteredPos_ > (centerPoint_ + hysteresis_)) {
+                arrivalSamples_ = 0u;
                 currentState_ = RainMeterState::REST_RIGHT;
-            } else if (sample.nowMs - transitStartMs_ > 2000u) {
-                currentState_ = RainMeterState::JAMMED;
-                jammed_ = true;
+            } else {
+                arrivalSamples_ = 0u;
+                if (sample.nowMs - transitStartMs_ > 2000u) {
+                    currentState_ = RainMeterState::JAMMED;
+                    jammed_ = true;
+                }
             }
             break;
 
         case RainMeterState::JAMMED:
+            arrivalSamples_ = 0u;
             if (isStill) {
                 if (static_cast<float>(std::abs(currentPos_ - restLeft_)) < travelSpan_ * 0.30f) {
                     currentState_ = RainMeterState::REST_LEFT;
@@ -258,6 +300,7 @@ RainMeterStepResult RainMeterLogic::step(const RainMeterSample& sample) {
             break;
 
         default:
+            arrivalSamples_ = 0u;
             currentState_ = RainMeterState::CALIBRATING;
             break;
         }
@@ -314,6 +357,34 @@ RainMeterSnapshot RainMeterLogic::getSnapshotAndReset() {
     return snap;
 }
 
+uint32_t RainMeterLogic::minTipIntervalMs() const {
+    if (mmPerTip_ <= 0.0f) {
+        return kMinTipIntervalMs;
+    }
+    const float rateDerivedMs = (mmPerTip_ / kMaxRainRateMmPerHour) * 3600000.0f;
+    if (rateDerivedMs <= static_cast<float>(kMinTipIntervalMs)) {
+        return kMinTipIntervalMs;
+    }
+    const float clampedMs = std::min(rateDerivedMs, static_cast<float>(kDryDecayGraceMs));
+    return static_cast<uint32_t>(std::lround(clampedMs));
+}
+
+RainMeterDebugInfo RainMeterLogic::debugInfo() const {
+    return {
+        .state = currentState_,
+        .calibrated = calibrated_,
+        .jammed = jammed_,
+        .angleDeg = currentAngleDegrees(),
+        .restLeftDeg = static_cast<float>(restLeft_) * kRawToDegrees,
+        .restRightDeg = static_cast<float>(restRight_) * kRawToDegrees,
+        .travelSpanDeg = tipTravelDegrees(),
+        .rainfall1h = rainfall1h(),
+        .rainRate = currentRainRate_,
+        .glitchCount = glitchCount_,
+        .rejectedTips = rejectedTips_,
+    };
+}
+
 void RainMeterLogic::resetStats() {
     diag_.resetStats();
     glitchCount_ = 0;
@@ -323,7 +394,26 @@ void RainMeterLogic::clearCalibration() {
     calibrated_ = false;
     hasClusterA_ = false;
     hasClusterB_ = false;
+    arrivalSamples_ = 0u;
     currentState_ = RainMeterState::CALIBRATING;
+}
+
+bool RainMeterLogic::completeTransition(uint32_t nowMs, RainMeterState targetState) {
+    currentState_ = targetState;
+    jammed_ = false;
+    arrivalSamples_ = 0u;
+
+    const bool tooFast = hasLastTransition_ && ((nowMs - lastTransitionMs_) < minTipIntervalMs());
+    hasLastTransition_ = true;
+    lastTransitionMs_ = nowMs;
+
+    if (tooFast) {
+        rejectedTips_++;
+        return false;
+    }
+
+    recordTip(nowMs);
+    return true;
 }
 
 void RainMeterLogic::recordTip(uint32_t nowMs) {
@@ -348,7 +438,7 @@ void RainMeterLogic::recordTip(uint32_t nowMs) {
 
     // Dynamic transit loss compensation at high rain rates (>20 mm/h).
     const float rateClamped = std::min(currentRainRate_, 150.0f);
-    const float dynamicVolume = mmPerTip_ * (1.0f + 0.0015f * rateClamped);
+    const float dynamicVolume = mmPerTip_ * (1.0f + (0.0015f * rateClamped));
 
     minuteBins_[currentMinuteIdx_] += dynamicVolume;
     hourBins_[currentHourIdx_] += dynamicVolume;
@@ -381,6 +471,9 @@ bool RainMeterLogic::updateRollingWindows(uint32_t nowMs) {
 
     if (hasLastTip_ && (nowMs - lastTipMs_ > kMaxRateIntervalMs)) {
         hasLastTip_ = false;
+    }
+    if (hasLastTransition_ && (nowMs - lastTransitionMs_ > kMaxRateIntervalMs)) {
+        hasLastTransition_ = false;
     }
 
     size_t hourSteps = 0;

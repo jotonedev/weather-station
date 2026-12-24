@@ -43,9 +43,11 @@
 
 // --- I2C Bus 3 (Software I2C / SoftWire) ---
 // Dedicated: Wind Vane AS5600 (@ 0x36)
+// Base station adds a fixed +243.0 deg offset; combined with +249.5 deg here yields
+// net +132.5 deg (237.5 deg raw -> 127.0 deg radio -> 10.0 deg final).
 #define WIND_VANE_SDA_PIN 41
 #define WIND_VANE_SCL_PIN 40
-#define WIND_VANE_CALIBRATION_OFFSET 0.0f
+#define WIND_VANE_CALIBRATION_OFFSET 249.5f
 
 // --- Calibration settings ---
 // Set to 1 to disable radio transmissions and stream telemetry to Serial.

@@ -27,10 +27,16 @@ void printDiagnostics(uint32_t nowMs, const NodeTelemetryRefs& refs) {
                   nowMs / 1000uL, nodeWatchdog().bootCount(), refs.txLink.sentOk(),
                   refs.txLink.sentDropped(), refs.txLink.radioResyncs(),
                   static_cast<int>(refs.arq.getState()), refs.arq.getLastRSSI());
+    const sensors::RainMeterDebugInfo rainDbg = refs.rainMeter.getDebugInfo();
     Serial.printf("[Diag] anemo=%d vane=%d rain=%d aht=%d bmp=%d pmsState=%d\n",
                   refs.anemometer.ready() ? 1 : 0, refs.windVane.ready() ? 1 : 0,
                   refs.rainMeter.ready() ? 1 : 0, refs.aht.isOk() ? 1 : 0,
                   refs.bmpSensor.isOk() ? 1 : 0, static_cast<int>(refs.pms.state()));
+    Serial.printf("[Diag] rain st=%u cal=%d jam=%d ang=%.1f span=%.1f L=%.1f R=%.1f rej=%lu\n",
+                  static_cast<unsigned>(rainDbg.state), rainDbg.calibrated ? 1 : 0,
+                  rainDbg.jammed ? 1 : 0, rainDbg.angleDeg, rainDbg.travelSpanDeg,
+                  rainDbg.restLeftDeg, rainDbg.restRightDeg,
+                  static_cast<unsigned long>(rainDbg.rejectedTips));
 #if defined(ESP_PLATFORM) && defined(CONFIG_PM_PROFILING)
     esp_pm_dump_locks(stdout);
     fflush(stdout);
@@ -63,11 +69,14 @@ uint32_t lastCalibEnvMs = 0;
 void pollCalibrationTelemetry(uint32_t nowMs, const NodeTelemetryRefs& refs) {
     if (nowMs - lastCalibWindMs >= 1000uL) {
         lastCalibWindMs = nowMs;
+        const sensors::RainMeterDebugInfo rainDbg = refs.rainMeter.getDebugInfo();
         Serial.printf("[CALIB] Vane raw=%.1f deg, cal=%.1f deg | Anemo RPM=%.1f, speed=%.2f m/s"
-                      " | Rain=%.2f mm\n",
+                      " | Rain=%.2f mm (st=%u cal=%d ang=%.1f span=%.1f L=%.1f R=%.1f rej=%lu)\n",
                       refs.windVane.getRawAngle(), refs.windVane.getAngle(),
-                      refs.anemometer.getRPM(), refs.anemometer.getWindSpeed(),
-                      refs.rainMeter.getRainfall1h());
+                      refs.anemometer.getRPM(), refs.anemometer.getWindSpeed(), rainDbg.rainfall1h,
+                      static_cast<unsigned>(rainDbg.state), rainDbg.calibrated ? 1 : 0,
+                      rainDbg.angleDeg, rainDbg.travelSpanDeg, rainDbg.restLeftDeg,
+                      rainDbg.restRightDeg, static_cast<unsigned long>(rainDbg.rejectedTips));
     }
     if (nowMs - lastCalibEnvMs >= 5000uL) {
         lastCalibEnvMs = nowMs;

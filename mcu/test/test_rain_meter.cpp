@@ -16,7 +16,7 @@ TEST(Sensors, RainMeterAutoCalibrationTipAndWindShakeRejection) {
     meter.reset(0);
 
     uint32_t nowMs = 30;
-    auto feed = [&](uint16_t raw, bool diag) {
+    const auto feed = [&](uint16_t raw, bool diag) {
         sensors::RainMeterSample s;
         s.nowMs = nowMs;
         s.rawAngle = raw;
@@ -94,7 +94,7 @@ TEST(Sensors, RainMeterJamDetectionRecoveryAndOutlier) {
     meter.reset(0);
 
     uint32_t nowMs = 30;
-    auto feed = [&](uint16_t raw, bool diag) {
+    const auto feed = [&](uint16_t raw, bool diag) {
         sensors::RainMeterSample s;
         s.nowMs = nowMs;
         s.rawAngle = raw;
@@ -148,7 +148,7 @@ TEST(Sensors, RainMeterRollingWindowsAndDryDecay) {
     meter.applyCalibration(cal);
     meter.reset(0);
 
-    auto feedAt = [&](uint32_t tMs, uint16_t raw, bool diag) {
+    const auto feedAt = [&](uint32_t tMs, uint16_t raw, bool diag) {
         sensors::RainMeterSample s;
         s.nowMs = tMs;
         s.rawAngle = raw;
@@ -240,7 +240,7 @@ TEST(Sensors, RainMeterFastTipNvsBootRestRightAndClamp) {
     sensors::RainMeterLogic clampMeter(700.0f);
     clampMeter.applyCalibration({.rawReference = 0, .restLeft = 0, .restRight = 200});
     clampMeter.reset(0);
-    auto feedClamp = [&](uint32_t tMs, uint16_t raw, bool diag) {
+    const auto feedClamp = [&](uint32_t tMs, uint16_t raw, bool diag) {
         sensors::RainMeterSample s;
         s.nowMs = tMs;
         s.rawAngle = raw;
@@ -398,10 +398,12 @@ TEST(Sensors, RainMeterSlowAndPartialTipExitsFrom640MsResting) {
     EXPECT_NEAR(meter.rainfall1h(), 1.894075f, 0.05f);
 }
 
-TEST(Sensors, RainMeterRapidTipsClampRainRateToPhysicalCeiling) {
-    sensors::RainMeterLogic meter(1.894075f);
-    meter.applyCalibration({.rawReference = 100, .restLeft = 0, .restRight = 400});
+TEST(Sensors, RainMeterWindFlutterSuppressionAndExtremeRateCeiling) {
+    constexpr float kMmPerTip = 0.749738f;
+    sensors::RainMeterLogic meter(kMmPerTip);
+    ASSERT_TRUE(meter.applyCalibration({.rawReference = 100, .restLeft = 0, .restRight = 400}));
     meter.reset(0);
+    EXPECT_GE(meter.minTipIntervalMs(), 4400u);
 
     uint32_t nowMs = 30;
     const auto feed = [&](uint16_t raw) {
@@ -411,29 +413,154 @@ TEST(Sensors, RainMeterRapidTipsClampRainRateToPhysicalCeiling) {
         s.i2cOk = true;
         s.hasDiag = true;
         s.diagStatus = kMagnetOk;
-        s.diagAgc = 85;
+        s.diagAgc = 26;
         s.samplePeriodMs = 30;
         nowMs += 30;
         return meter.step(s);
     };
 
-    // Settle at REST_LEFT, then rock rapidly across stops (~240 ms between tips).
-    for (int i = 0; i < 6; ++i) {
-        feed(100);
-    }
+    const auto moveTo = [&](uint16_t target) {
+        for (int i = 0; i < 6; ++i) {
+            feed(target);
+        }
+    };
+
+    // Settle at REST_LEFT.
+    moveTo(100);
     ASSERT_EQ(meter.state(), sensors::RainMeterState::REST_LEFT);
 
-    for (int cycle = 0; cycle < 4; ++cycle) {
-        for (int i = 0; i < 6; ++i) {
-            feed(500);
-        }
-        for (int i = 0; i < 6; ++i) {
-            feed(100);
-        }
+    // First transition establishes the baseline tip.
+    moveTo(500);
+    ASSERT_EQ(meter.state(), sensors::RainMeterState::REST_RIGHT);
+    const float rainAfterFirstTip = meter.rainfall1h();
+    ASSERT_NEAR(rainAfterFirstTip, kMmPerTip, 0.05f);
+
+    // Sustained ~1 s/tip wind flutter (matching overnight incident): every rapid bounce must be
+    // rejected continuously without leaking every Nth cycle, while state tracks physical stops.
+    for (int cycle = 0; cycle < 5; ++cycle) {
+        nowMs += 820u;
+        moveTo(100);
+        EXPECT_EQ(meter.state(), sensors::RainMeterState::REST_LEFT);
+
+        nowMs += 820u;
+        moveTo(500);
+        EXPECT_EQ(meter.state(), sensors::RainMeterState::REST_RIGHT);
     }
 
+    EXPECT_EQ(meter.rejectedTips(), 10u);
+    EXPECT_FLOAT_EQ(meter.rainfall1h(), rainAfterFirstTip);
     EXPECT_LE(meter.rainRate(), sensors::RainMeterLogic::kMaxRainRateMmPerHour);
-    EXPECT_LE(meter.rainData().rainRate, 30000u);
+
+    // After flutter stops and >= minTipIntervalMs elapses, real extreme rain (~300 mm/h, 9 s/tip)
+    // records cleanly while staying within the 600 mm/h ceiling.
+    const float rainBeforeStorm = meter.rainfall1h();
+    for (int i = 0; i < 4; ++i) {
+        nowMs += 9000u;
+        moveTo((i % 2 == 0) ? 100u : 500u);
+    }
+    EXPECT_EQ(meter.rejectedTips(), 10u);
+    EXPECT_GT(meter.rainfall1h(), rainBeforeStorm + (3.5f * kMmPerTip));
+    EXPECT_LE(meter.rainRate(), sensors::RainMeterLogic::kMaxRainRateMmPerHour);
+    EXPECT_LE(meter.rainData().rainRate, 6000u);
+}
+
+TEST(Sensors, RainMeterRejectsDegenerateCalibrationSpan) {
+    sensors::RainMeterLogic meter(0.75f);
+
+    // Degenerate NVS calibration (< kMinCalibrationSpanCounts) is rejected.
+    EXPECT_FALSE(meter.applyCalibration({.rawReference = 100, .restLeft = 0, .restRight = 50}));
+    meter.reset(0);
+    EXPECT_FALSE(meter.isCalibrated());
+    EXPECT_EQ(meter.state(), sensors::RainMeterState::CALIBRATING);
+
+    uint32_t nowMs = 30;
+    const auto feed = [&](uint16_t raw, bool diag) {
+        sensors::RainMeterSample s;
+        s.nowMs = nowMs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        s.hasDiag = diag;
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 30;
+        s.samplePeriodMs = 30;
+        nowMs += 30;
+        return meter.step(s);
+    };
+
+    // Establish first resting cluster at raw=100.
+    for (int i = 0; i < 10; ++i) {
+        feed(100, i == 0);
+    }
+    EXPECT_FALSE(meter.isCalibrated());
+
+    // Moving by only 60 counts (< 120) must not lock calibration.
+    for (int i = 0; i < 12; ++i) {
+        const auto res = feed(160, false);
+        EXPECT_FALSE(res.saveCalibration);
+    }
+    EXPECT_FALSE(meter.isCalibrated());
+    EXPECT_EQ(meter.state(), sensors::RainMeterState::CALIBRATING);
+
+    // Moving to a valid second stop (>= 120 counts away) completes calibration.
+    sensors::RainMeterStepResult calRes;
+    for (int i = 0; i < 12; ++i) {
+        calRes = feed(340, false);
+        if (calRes.saveCalibration) {
+            break;
+        }
+    }
+    ASSERT_TRUE(calRes.saveCalibration);
+    EXPECT_TRUE(meter.isCalibrated());
+    EXPECT_GE(calRes.calibration.restRight - calRes.calibration.restLeft,
+              sensors::RainMeterLogic::kMinCalibrationSpanCounts);
+
+    const sensors::RainMeterDebugInfo dbg = meter.debugInfo();
+    EXPECT_TRUE(dbg.calibrated);
+    EXPECT_GT(dbg.travelSpanDeg, 10.0f);
+}
+
+TEST(Sensors, RainMeterArrivalDwellRejectsSingleSampleGraze) {
+    sensors::RainMeterLogic meter(0.75f);
+    ASSERT_TRUE(meter.applyCalibration({.rawReference = 0, .restLeft = 0, .restRight = 400}));
+    meter.reset(0);
+
+    uint32_t nowMs = 30;
+    const auto feed = [&](uint16_t raw, bool diag) {
+        sensors::RainMeterSample s;
+        s.nowMs = nowMs;
+        s.rawAngle = raw;
+        s.i2cOk = true;
+        s.hasDiag = diag;
+        s.diagStatus = kMagnetOk;
+        s.diagAgc = 30;
+        s.samplePeriodMs = 30;
+        nowMs += 30;
+        return meter.step(s);
+    };
+
+    // Start settled at REST_LEFT (0). center+hyst = 280, right stop band >= 300.
+    feed(0, true);
+    ASSERT_EQ(meter.state(), sensors::RainMeterState::REST_LEFT);
+
+    // Enter TRANSIT_TO_RIGHT below the right stop band (filteredPos crosses 280, stays < 300).
+    feed(290, false);
+    feed(340, false);
+    feed(340, false);
+    feed(340, false);
+    feed(340, false);
+    ASSERT_EQ(meter.state(), sensors::RainMeterState::TRANSIT_TO_RIGHT);
+
+    // Graze into the right stop band (>= 300) for exactly 1 sample, then bounce back below 280.
+    feed(380, false);
+    EXPECT_EQ(meter.state(), sensors::RainMeterState::TRANSIT_TO_RIGHT);
+    EXPECT_FLOAT_EQ(meter.rainfall1h(), 0.0f);
+
+    for (int i = 0; i < 8; ++i) {
+        feed(0, false);
+    }
+    EXPECT_EQ(meter.state(), sensors::RainMeterState::REST_LEFT);
+    EXPECT_FLOAT_EQ(meter.rainfall1h(), 0.0f);
+    EXPECT_EQ(meter.rejectedTips(), 0u);
 }
 
 TEST(Sensors, RainMeterLightRainLongIntervalAndPostDecayRate) {
@@ -454,7 +581,7 @@ TEST(Sensors, RainMeterLightRainLongIntervalAndPostDecayRate) {
     meter.step(seed);
 
     bool atRight = false;
-    auto triggerTipAt = [&](uint32_t tipTimeMs) {
+    const auto triggerTipAt = [&](uint32_t tipTimeMs) {
         const uint16_t mid = 200;
         const uint16_t target = atRight ? 0 : 400;
         atRight = !atRight;

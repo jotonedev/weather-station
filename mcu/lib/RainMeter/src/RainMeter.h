@@ -33,6 +33,7 @@ class RainMeter {
     // Telemetry & atomic interval snapshot (thread-safe)
     float getRainfall1h();
     sensors::RainMeterSnapshot getSnapshotAndReset();
+    sensors::RainMeterDebugInfo getDebugInfo();
     uint32_t getLastHeartbeatMs();
 
   private:
