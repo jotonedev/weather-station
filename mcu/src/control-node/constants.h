@@ -33,10 +33,10 @@
 #define RAIN_METER_SCL_PIN 9
 
 // Funnel radius r = 55 mm -> Area A = π * r² = 9503.3178 mm²
-// Bucket volume V = 18 ml = 18,000 mm³
-// Rainfall depth per tip = V / A = 18,000 / (π * 55²) ≈ 1.894075 mm
+// Bucket volume V = 7.125 ml = 7,125 mm³ (avg of 8, 7, 7, 7, 7, 6, 8, 7 ml)
+// Rainfall depth per tip = V / A = 7,125 / (π * 55²) ≈ 0.749738 mm
 #define RAIN_METER_FUNNEL_RADIUS_MM 55.0f
-#define RAIN_METER_BUCKET_VOLUME_ML 18.0f
+#define RAIN_METER_BUCKET_VOLUME_ML 7.125f
 #define RAIN_METER_CALIBRATION_MM_PER_TIP                                                          \
     ((RAIN_METER_BUCKET_VOLUME_ML * 1000.0f) /                                                     \
      (3.14159265f * RAIN_METER_FUNNEL_RADIUS_MM * RAIN_METER_FUNNEL_RADIUS_MM))
