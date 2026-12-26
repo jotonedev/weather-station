@@ -1426,7 +1426,7 @@ TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {
     EXPECT_EQ(link.sentOk(), 2u);
 }
 
-TEST(FakeRadioArq, Preamble128BitsAndContinuousRxInit) {
+TEST(FakeRadioArq, ConfiguredPreambleAndContinuousRxInit) {
     FakeRadio radio;
     ARQ::ARQ arq(radio, 2);
 

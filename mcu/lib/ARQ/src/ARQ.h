@@ -22,12 +22,12 @@ constexpr uint8_t HEADER_SIZE = 7;
 constexpr uint8_t ACK_PACKET_LENGTH = HEADER_SIZE + 1;
 constexpr uint8_t MAX_RETRIES = 3;
 constexpr size_t RX_FRAME_BUFFER_SIZE = 64;
-// 19.2 kBaud GFSK (h ~= 1.04 at 10 kHz deviation inside the 100 kHz channel filter).
-// 128-bit preamble (6.67 ms) covers the 5 ms TX MARCSTATE poll plus RX autocal on ACK turnaround.
-constexpr double DATA_RATE_KBAUD = 19.2;
-constexpr double FREQUENCY_DEVIATION_KHZ = 10.0;
+// 4.8 kBaud GFSK (h ~= 2.17 at 5.2 kHz deviation inside the 100 kHz channel filter).
+// 64-bit preamble (13.3 ms) covers the 5 ms TX MARCSTATE poll plus RX autocal on ACK turnaround.
+constexpr double DATA_RATE_KBAUD = 4.8;
+constexpr double FREQUENCY_DEVIATION_KHZ = 5.2;
 constexpr double RX_BANDWIDTH_KHZ = 100.0;
-constexpr uint8_t PREAMBLE_BITS = 128;
+constexpr uint8_t PREAMBLE_BITS = 64;
 // Private CC1101 sync word (DC-balanced per byte, max run 3, low preamble/self correlation).
 constexpr uint16_t SYNC_WORD = 0xB447;
 
