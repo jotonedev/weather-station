@@ -51,10 +51,10 @@
 #define NODE_ID "weather-mast"
 
 // Wind vane calibration offset in degrees, added to incoming wind_angle
-// (wrapped to [0, 360)) when control-node firmware is frozen at 0.0f.
+// (wrapped to [0, 360)). Zeroed now that calibration lives on the control node.
 // Override in gitignored src/base-station/secrets.h if needed.
 #ifndef WIND_VANE_CALIBRATION_OFFSET
-#define WIND_VANE_CALIBRATION_OFFSET 243.0f
+#define WIND_VANE_CALIBRATION_OFFSET 0.0f
 #endif
 
 // NTP server used to timestamp received readings.
