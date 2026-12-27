@@ -25,16 +25,15 @@ uint32_t nowMillis() {
 #endif
 }
 
-ARQ* ARQ::instance = nullptr;
+std::atomic<ARQ*> ARQ::instance{nullptr};
 
 uint32_t ARQ::currentMillis() const {
     return (clockFn != nullptr) ? clockFn() : nowMillis();
 }
 
 ARQ::~ARQ() {
-    if (instance == this) {
-        instance = nullptr;
-    }
+    ARQ* expected = this;
+    instance.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 }
 
 Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
@@ -42,11 +41,13 @@ Status ARQ::initializeCC1101(uint8_t packetLength, int8_t txPowerDbm) {
         return STATUS_INVALID_PARAM;
     }
 
-    instance = this;
+    instance.store(this, std::memory_order_release);
     this->packetLength = packetLength - 1; // Subtract 1 for the address byte in the packet
     this->hasNewMessage = false;
     this->hasLastReceived = false;
-    this->currentTxSeq = 0;
+    this->retryCount = 0;
+    this->packetDone.store(false, std::memory_order_release);
+    this->currentState.store(RadioState::IDLE, std::memory_order_release);
 
     txBuffer.fill(0);
     rxPayloadBuffer.fill(0);
@@ -197,6 +198,15 @@ Status ARQ::sleep() {
     return STATUS_OK;
 }
 
+void ARQ::resetToIdle() {
+    auto const fullPacketLength = static_cast<uint8_t>(this->packetLength + 1);
+    radio.idle();
+    radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
+    packetDone.store(false, std::memory_order_release);
+    retryCount = 0;
+    currentState.store(RadioState::IDLE, std::memory_order_release);
+}
+
 Status ARQ::poll(uint32_t ackTimeoutMs) {
     switch (currentState.load(std::memory_order_acquire)) {
     case RadioState::IDLE:
@@ -253,8 +263,8 @@ Status ARQ::handleStateWaitingAck(uint32_t ackTimeoutMs) {
     // Check if timeout for this attempt expired
     if (currentMillis() - opStartTime >= ackTimeoutMs) {
         retryCount++;
-        totalRetries++;
         if (retryCount < MAX_RETRIES) {
+            totalRetries++;
             // Restore full fixed frame length before retransmitting saved txBuffer
             radio.setPacketLengthMode(PacketLengthMode::Fixed, fullPacketLength);
             RadioStatus status;
@@ -494,16 +504,18 @@ Status ARQ::sendMessage(Message& message, address_t target) {
     return STATUS_OK;
 }
 
-void ARQ::isrHandler() {
-    if (instance != nullptr) {
-        instance->handleInterrupt();
+void ARQ_IRAM_ATTR ARQ::isrHandler() {
+    ARQ* active = instance.load(std::memory_order_acquire);
+    if (active != nullptr) {
+        active->handleInterrupt();
     }
 }
 
-void ARQ::handleInterrupt() {
+void ARQ_IRAM_ATTR ARQ::handleInterrupt() {
     packetDone.store(true, std::memory_order_release);
-    if (packetInterruptCallback != nullptr) {
-        packetInterruptCallback();
+    InterruptCallback cb = packetInterruptCallback.load(std::memory_order_acquire);
+    if (cb != nullptr) {
+        cb();
     }
 }
 

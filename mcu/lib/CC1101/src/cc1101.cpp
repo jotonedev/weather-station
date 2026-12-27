@@ -91,6 +91,8 @@ void Radio::setRegs() {
   writeReg(CC1101_REG_FOCCFG, 0x16);   /* FOC_BS_CS_GATE=0, 3K/K/2, limit +/- BW_CHAN/4 */
   writeReg(CC1101_REG_FSCAL3, 0xE9);   /* SmartRF pre-cal config, CHP_CURR_CAL_EN=10b */
   writeReg(CC1101_REG_FSCAL0, 0x1F);   /* SmartRF synth calibration control */
+  writeReg(CC1101_REG_TEST2, 0x81);    /* SmartRF RX BW < 325 kHz (SWRS061I Sec 29.2) */
+  writeReg(CC1101_REG_TEST1, 0x35);    /* SmartRF RX BW < 325 kHz (SWRS061I Sec 29.2) */
 
   /* GDO2 is unused; hold it constant low to avoid unnecessary pin toggling. */
   writeReg(CC1101_REG_IOCFG2, GDO_CFG_CONSTANT_LOW);

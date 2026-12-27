@@ -792,7 +792,7 @@ TEST(Arq, WaitingAckRetryHandlesChannelBusyAndError) {
     EXPECT_EQ(busyArq.getState(), ARQ::RadioState::WAITING_ACK);
     EXPECT_EQ(busyArq.poll(0), ARQ::STATUS_TIMEOUT);
     EXPECT_EQ(busyArq.getTxTimeoutCount(), 1u);
-    EXPECT_EQ(busyArq.getTxRetryCount(), 3u);
+    EXPECT_EQ(busyArq.getTxRetryCount(), 2u);
     EXPECT_EQ(busyArq.getState(), ARQ::RadioState::IDLE);
 
     NiceMock<MockRadio> errMock;
@@ -1340,6 +1340,11 @@ TEST(TxLink, HardTimeoutStallTriggersRequestStallResync) {
 
     EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5)).WillOnce(Return(ARQ::RadioStatus::Ok));
     EXPECT_CALL(mock, startReceive(1)).WillOnce(Return(ARQ::RadioStatus::Ok));
+    EXPECT_CALL(mock, idle()).Times(1);
+    EXPECT_CALL(mock, setPacketLengthMode(ARQ::PacketLengthMode::Fixed, ARQ::ACK_PACKET_LENGTH))
+        .Times(1);
+    EXPECT_CALL(mock, setPacketLengthMode(ARQ::PacketLengthMode::Fixed, 48)).Times(1);
+    EXPECT_CALL(mock, sleep()).Times(1);
     ON_CALL(mock, hasRxPacket()).WillByDefault(Return(false));
 
     ARQ::TxLinkStepResult step = link.poll(1000);
@@ -1353,6 +1358,39 @@ TEST(TxLink, HardTimeoutStallTriggersRequestStallResync) {
     EXPECT_FALSE(step.requestReinit);
     EXPECT_TRUE(step.requestStallResync);
     EXPECT_EQ(link.phase(), ARQ::SendPhase::Dropped);
+    EXPECT_EQ(arq.getState(), ARQ::RadioState::SLEEPING);
+}
+
+TEST(Arq, ReinitializePreservesSequenceAndResetsStateOnFailure) {
+    NiceMock<MockRadio> mock;
+    ARQ::ARQ arq(mock, 1);
+    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+
+    std::vector<uint8_t> capturedSeqs;
+    EXPECT_CALL(mock, transmitWithCca(_, 47, 2, 5))
+        .WillRepeatedly([&](uint8_t* data, size_t, uint8_t, uint8_t) {
+            capturedSeqs.push_back(data[3]);
+            return ARQ::RadioStatus::Ok;
+        });
+    EXPECT_CALL(mock, startReceive(1)).WillRepeatedly(Return(ARQ::RadioStatus::Ok));
+
+    const uint8_t payload[2] = {0xAA, 0xBB};
+    ASSERT_EQ(arq.startSendData(payload, sizeof(payload), 2), ARQ::STATUS_OK);
+    ASSERT_EQ(arq.getState(), ARQ::RadioState::WAITING_ACK);
+    ASSERT_EQ(capturedSeqs.size(), 1u);
+    EXPECT_EQ(capturedSeqs[0], 1u);
+
+    // Re-init failure resets state to IDLE instead of leaving WAITING_ACK stale.
+    EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Error));
+    EXPECT_EQ(arq.initializeCC1101(), ARQ::STATUS_CHIP_NOT_FOUND);
+    EXPECT_EQ(arq.getState(), ARQ::RadioState::IDLE);
+
+    // Successful re-init preserves monotonic sequence counter.
+    EXPECT_CALL(mock, begin()).WillOnce(Return(ARQ::RadioStatus::Ok));
+    ASSERT_EQ(arq.initializeCC1101(), ARQ::STATUS_OK);
+    ASSERT_EQ(arq.startSendData(payload, sizeof(payload), 2), ARQ::STATUS_OK);
+    ASSERT_EQ(capturedSeqs.size(), 2u);
+    EXPECT_EQ(capturedSeqs[1], 2u);
 }
 
 TEST(TxLink, LastDeliveredClearsOnDropAndRecoversOnAck) {

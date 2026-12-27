@@ -6,6 +6,13 @@
 #include <cstddef>
 #include <cstdint>
 
+#ifdef ESP32
+#include <esp_attr.h>
+#define ARQ_IRAM_ATTR IRAM_ATTR
+#else
+#define ARQ_IRAM_ATTR
+#endif
+
 #include "RadioInterface.h"
 
 namespace ARQ {
@@ -98,8 +105,11 @@ class ARQ {
     // Main unified polling loop called inside void loop()
     Status poll(uint32_t ackTimeoutMs = 1000);
     Status sleep();
+    void resetToIdle();
     using InterruptCallback = void (*)();
-    void setPacketInterruptCallback(InterruptCallback cb) { packetInterruptCallback = cb; }
+    void setPacketInterruptCallback(InterruptCallback cb) {
+        packetInterruptCallback.store(cb, std::memory_order_release);
+    }
 
     // Internal received message access
     bool available() const { return hasNewMessage; }
@@ -168,11 +178,11 @@ class ARQ {
     static Status handleStateSendingAck();
     Status handleStateReceiving();
 
-    static ARQ* instance;
+    static std::atomic<ARQ*> instance;
     static void isrHandler();
     void handleInterrupt();
     uint32_t currentMillis() const;
-    InterruptCallback packetInterruptCallback = nullptr;
+    std::atomic<InterruptCallback> packetInterruptCallback{nullptr};
     ClockFn clockFn = nullptr;
 };
 

@@ -102,6 +102,7 @@ TxLinkStepResult TxLinkController::poll(uint32_t nowMs) {
             const bool succeeded = arq_.getTxSuccessCount() != successSnapshot_;
             completeAttempt(succeeded, nowMs, result);
         } else if (nowMs - phaseStartMs_ > config_.hardTimeoutMs) {
+            arq_.resetToIdle();
             dropReading("stalled", result);
             if (!result.requestReinit) {
                 result.requestStallResync = true;

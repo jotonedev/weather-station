@@ -16,10 +16,10 @@
 #define CC1101_CRYSTAL_FREQ       26    /* 26 MHz */
 
 #ifndef CC1101_RECV_TIMEOUT_MS
-#define CC1101_RECV_TIMEOUT_MS    5000  /* 5 s */
+#define CC1101_RECV_TIMEOUT_MS    1000  /* 1 s */
 #endif
 #ifndef CC1101_XMIT_TIMEOUT_MS
-#define CC1101_XMIT_TIMEOUT_MS    5000  /* 5 s */
+#define CC1101_XMIT_TIMEOUT_MS    1000  /* 1 s */
 #endif
 #ifndef CC1101_FIFO_BYTES_MAX_READS
 #define CC1101_FIFO_BYTES_MAX_READS 8   /* errata RX/TXBYTES re-read cap */
