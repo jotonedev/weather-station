@@ -46,7 +46,7 @@
 // Single calibration offset applied on the control node (base station and data-ingest are 0).
 #define WIND_VANE_SDA_PIN 41
 #define WIND_VANE_SCL_PIN 40
-#define WIND_VANE_CALIBRATION_OFFSET 327.5f
+#define WIND_VANE_CALIBRATION_OFFSET 46.0f
 
 // --- Calibration settings ---
 // Set to 1 to disable radio transmissions and stream telemetry to Serial.
