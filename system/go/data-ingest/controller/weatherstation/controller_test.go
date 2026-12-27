@@ -743,7 +743,9 @@ func TestControllerMaintenanceMode(t *testing.T) {
 			}
 
 			core, logs := observer.New(zap.InfoLevel)
-			telemetryStore := NewTelemetryStore()
+			telemetryStore := NewTelemetryStoreWithLimits(defaultTelemetryMaxEntries, defaultTelemetryTTL, func() time.Time {
+				return testTime
+			})
 			controller, err := New(ControllerParams{
 				Logger:    zap.New(core),
 				Database:  dbGateway,
