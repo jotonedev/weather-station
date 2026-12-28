@@ -29,11 +29,12 @@ constexpr uint8_t HEADER_SIZE = 7;
 constexpr uint8_t ACK_PACKET_LENGTH = HEADER_SIZE + 1;
 constexpr uint8_t MAX_RETRIES = 3;
 constexpr size_t RX_FRAME_BUFFER_SIZE = 64;
-// 2.4 kBaud GFSK (h ~= 4.30 at 5.2 kHz deviation inside the 58 kHz channel filter).
+// 2.4 kBaud GFSK (h ~= 4.30 at 5.2 kHz deviation inside the 58.04 kHz channel filter).
+// Must stay >= 26000 / 448 = 58.036 kHz so CC1101::Radio::setRxBandwidth() accepts it.
 // 64-bit preamble (26.7 ms) covers the 5 ms TX MARCSTATE poll plus RX autocal on ACK turnaround.
 constexpr double DATA_RATE_KBAUD = 2.4;
 constexpr double FREQUENCY_DEVIATION_KHZ = 5.2;
-constexpr double RX_BANDWIDTH_KHZ = 58.0;
+constexpr double RX_BANDWIDTH_KHZ = 58.1;
 constexpr uint8_t PREAMBLE_BITS = 64;
 // Private CC1101 sync word (DC-balanced per byte, max run 3, low preamble/self correlation).
 constexpr uint16_t SYNC_WORD = 0xB447;
