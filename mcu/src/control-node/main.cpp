@@ -12,6 +12,7 @@
 #endif
 
 #include <ARQ.h>
+#include <AS5600.h>
 #include <Adafruit_AHTX0.h>
 #include <Adafruit_BMP085.h>
 #include <Anemometer.h>
@@ -154,7 +155,8 @@ void setup() {
     anemometer.setBusMutex(wireMutex);
     anemometer.initialize();
     windVane.setStandstillQuery(isAnemometerStandstill, &anemometer);
-    windVane.initialize();
+    // Hardware DIR is tied to GND, and the vane sensor geometry reads CCW from above.
+    windVane.initialize(AS5600_SW_DIRECTION_PIN, AS5600_COUNTERCLOCK_WISE);
     rainMeter.initialize();
 
     if (!startSensorPollerTask(anemometer, rainMeter, windVane)) {

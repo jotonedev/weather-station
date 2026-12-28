@@ -43,10 +43,11 @@
 
 // --- I2C Bus 3 (Software I2C / SoftWire) ---
 // Dedicated: Wind Vane AS5600 (@ 0x36)
-// Single calibration offset applied on the control node (base station and data-ingest are 0).
+// Single calibration offset applied on the control node after software CCW inversion
+// (base station and data-ingest offsets are 0).
 #define WIND_VANE_SDA_PIN 41
 #define WIND_VANE_SCL_PIN 40
-#define WIND_VANE_CALIBRATION_OFFSET 46.0f
+#define WIND_VANE_CALIBRATION_OFFSET 256.5f
 
 // --- Calibration settings ---
 // Set to 1 to disable radio transmissions and stream telemetry to Serial.
