@@ -76,10 +76,12 @@
 #ifndef REPORT_INTERVAL_MS
 #define REPORT_INTERVAL_MS 180000uL
 #endif
-// How long a send waits for an ACK before ARQ retransmits (4.8 kBaud RTT is ~260 ms).
+// ACK wait before ARQ retransmits (2.4 kBaud airtime RTT ~507 ms, ACK wait ~130 ms).
 #define TX_ACK_TIMEOUT_MS 600uL
+// CC1101 TX output power in dBm (valid 433 MHz steps: -30, -20, -15, -10, 0, 5, 7, 10).
+#define RADIO_TX_POWER_DBM 10
 // Attempts per reading before it is dropped.
-#define TX_MAX_ATTEMPTS 1
+#define TX_MAX_ATTEMPTS 3
 // Delay before retrying a busy or failed send attempt.
 #define TX_BACKOFF_MS 2000uL
 // Upper bound for one attempt to settle, forces a radio re-sync when exceeded.
