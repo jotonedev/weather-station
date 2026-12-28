@@ -79,7 +79,7 @@
 // ACK wait before ARQ retransmits (2.4 kBaud airtime RTT ~507 ms, ACK wait ~130 ms).
 #define TX_ACK_TIMEOUT_MS 600uL
 // CC1101 TX output power in dBm (valid 433 MHz steps: -30, -20, -15, -10, 0, 5, 7, 10).
-#define RADIO_TX_POWER_DBM 10
+#define RADIO_TX_POWER_DBM 7
 // Attempts per reading before it is dropped.
 #define TX_MAX_ATTEMPTS 3
 // Delay before retrying a busy or failed send attempt.
