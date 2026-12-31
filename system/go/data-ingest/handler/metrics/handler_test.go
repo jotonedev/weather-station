@@ -426,6 +426,7 @@ func TestNormalizeMagnetStatus(t *testing.T) {
 		{name: "ok with reserved bits 103", raw: new(int32(103)), want: new(magnetStatusOK)},
 		{name: "too strong 40", raw: new(int32(40)), want: new(magnetStatusTooStrong)},
 		{name: "too weak 48", raw: new(int32(48)), want: new(magnetStatusTooWeak)},
+		{name: "i2c error 128", raw: new(int32(128)), want: new(magnetStatusI2CError)},
 		{name: "i2c error 255", raw: new(int32(255)), want: new(magnetStatusI2CError)},
 	}
 

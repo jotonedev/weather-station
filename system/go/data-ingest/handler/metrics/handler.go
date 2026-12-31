@@ -93,11 +93,12 @@ const (
 	magnetStatusTooWeak   int32 = 3
 	magnetStatusI2CError  int32 = 4
 
-	as5600StatusMask       = 0x38
-	as5600MagnetDetect     = 0x20
-	as5600MagnetLow        = 0x10
-	as5600MagnetHigh       = 0x08
-	as5600I2CErrorSentinel = 255
+	as5600StatusMask             = 0x38
+	as5600MagnetDetect           = 0x20
+	as5600MagnetLow              = 0x10
+	as5600MagnetHigh             = 0x08
+	as5600I2CErrorSentinel       = 0x80
+	as5600LegacyI2CErrorSentinel = 0xFF
 )
 
 func normalizeMagnetStatus(raw *int32) *int32 {
@@ -107,7 +108,7 @@ func normalizeMagnetStatus(raw *int32) *int32 {
 	v := *raw
 	var code int32
 	switch {
-	case v == as5600I2CErrorSentinel:
+	case v == as5600I2CErrorSentinel || v == as5600LegacyI2CErrorSentinel:
 		code = magnetStatusI2CError
 	case (v & as5600StatusMask) == as5600MagnetDetect:
 		code = magnetStatusOK
