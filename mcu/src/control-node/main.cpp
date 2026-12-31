@@ -86,7 +86,7 @@ void IRAM_ATTR onRadioPacketIsr() {
 #if !CALIBRATION_MODE
 static void reinitRadio() {
     arq.setPacketInterruptCallback(onRadioPacketIsr);
-    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
+    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
     txLink.noteRadioResync();
     if (radioStatus != ARQ::STATUS_OK) {
         DBG_PRINTF("[ERROR] Radio re-init failed, status %d\n", radioStatus);
@@ -169,7 +169,7 @@ void setup() {
     // Single-transmitter 433 MHz link; default CCA threshold trips on board/ambient noise.
     arq.enableCca(false);
 
-    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength);
+    ARQ::Status radioStatus = arq.initializeCC1101(weather::kArqPacketLength, RADIO_TX_POWER_DBM);
     if (radioStatus != ARQ::STATUS_OK) {
         DBG_PRINTF("[ERROR] Radio init failed, status %d\n", radioStatus);
         nodeWatchdog().storeLastError("radio_init");
