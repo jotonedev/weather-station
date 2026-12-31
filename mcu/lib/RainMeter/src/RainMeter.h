@@ -34,6 +34,7 @@ class RainMeter {
     float getRainfall1h();
     sensors::RainMeterSnapshot getSnapshotAndReset();
     sensors::RainMeterDebugInfo getDebugInfo();
+    uint8_t getLastStatus();
     uint32_t getLastHeartbeatMs();
 
   private:

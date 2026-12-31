@@ -92,6 +92,7 @@
 #define I2C_TIMEOUT_MS 20u
 #define I2C_CLOCK_HZ 100000uL
 #define I2C_RECOVERY_FAIL_THRESHOLD 3u
+#define I2C_RECOVERY_COOLDOWN_MS 10000uL
 
 // PMS7003 duty-cycling policy: wake for 30s every 30 minutes (60 min backoff on timeout).
 #define PMS_BAUD_RATE 9600uL

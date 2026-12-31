@@ -31,6 +31,33 @@ inline uint32_t alignToIdleGrid(uint32_t anchorDueMs, uint32_t periodMs, uint32_
     return anchorDueMs + (periodMs - gridStepMs);
 }
 
+struct RecoveryGate {
+    uint8_t consecutiveFailures = 0;
+    bool hasRecovered = false;
+    uint32_t lastRecoveryMs = 0;
+
+    bool recordPoll(bool failed, uint32_t nowMs, uint8_t threshold, uint32_t cooldownMs) {
+        if (!failed) {
+            consecutiveFailures = 0;
+            return false;
+        }
+        const uint8_t effectiveThreshold = (threshold > 0u) ? threshold : 1u;
+        if (consecutiveFailures < effectiveThreshold) {
+            consecutiveFailures++;
+        }
+        if (consecutiveFailures < effectiveThreshold) {
+            return false;
+        }
+        if (hasRecovered && (nowMs - lastRecoveryMs) < cooldownMs) {
+            return false;
+        }
+        consecutiveFailures = 0;
+        hasRecovered = true;
+        lastRecoveryMs = nowMs;
+        return true;
+    }
+};
+
 } // namespace poll_schedule
 
 #endif // POLL_SCHEDULE_H

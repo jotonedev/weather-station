@@ -30,6 +30,7 @@ class Anemometer {
     float getWindSpeed();
     bool isStandstill() const;
     sensors::AnemometerSnapshot getSnapshotAndReset();
+    uint8_t getLastStatus();
     uint32_t getLastHeartbeatMs();
 
   private:

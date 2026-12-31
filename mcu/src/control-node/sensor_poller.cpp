@@ -1,6 +1,7 @@
 #include "sensor_poller.h"
 
 #include <Arduino.h>
+#include <MagnetDiagnostics.h>
 #include <PollSchedule.h>
 #include <algorithm>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include "boot_watchdog.h"
 #include "constants.h"
 #include "debug_log.h"
+#include "sensor_sampler.h"
 
 namespace {
 
@@ -23,7 +25,26 @@ struct SensorPollerContext {
     Anemometer* anemometer = nullptr;
     RainMeter* rainMeter = nullptr;
     WindVane* windVane = nullptr;
+    SemaphoreHandle_t wireMutex = nullptr;
 };
+
+void recoverAnemoWireBus(void* ctx) {
+    recoverWireBus(static_cast<SemaphoreHandle_t>(ctx));
+}
+
+void recoverRainWireBus(void* /*ctx*/) {
+    recoverRainBus();
+}
+
+bool maybeRecoverBus(bool i2cError, poll_schedule::RecoveryGate& gate, uint32_t nowMs,
+                     void (*recoverFn)(void*), void* ctx) {
+    if (!gate.recordPoll(i2cError, nowMs, I2C_RECOVERY_FAIL_THRESHOLD, I2C_RECOVERY_COOLDOWN_MS)) {
+        return false;
+    }
+    recoverFn(ctx);
+    gate.lastRecoveryMs = millis();
+    return true;
+}
 
 SensorPollerContext s_pollerCtx;
 TaskHandle_t s_pollerTaskHandle = nullptr;
@@ -48,6 +69,8 @@ void sensorPollTask(void* arg) {
     uint32_t nextRainMs = nowMs;
     uint32_t nextVaneMs = nowMs;
     bool wasStandstill = ctx->anemometer->isStandstill();
+    poll_schedule::RecoveryGate wireRecovery;
+    poll_schedule::RecoveryGate rainRecovery;
 
     while (true) {
         if (wdtRegistered) {
@@ -58,6 +81,15 @@ void sensorPollTask(void* arg) {
         if (poll_schedule::isDue(nowMs, nextAnemoMs)) {
             const uint32_t anemoPeriodMs = ctx->anemometer->pollOnce(
                 ANEMOMETER_ACTIVE_PERIOD_MS, ANEMOMETER_STANDSTILL_PERIOD_MS);
+            // Refresh nowMs after polling so an I2C timeout (>= anemoPeriodMs) advances the
+            // next deadline into the future instead of starving RainMeter and WindVane.
+            nowMs = millis();
+            const bool anemoI2cErr =
+                (ctx->anemometer->getLastStatus() == sensors::MagnetDiagnostics::kStatusI2cError);
+            if (maybeRecoverBus(anemoI2cErr, wireRecovery, nowMs, recoverAnemoWireBus,
+                                ctx->wireMutex)) {
+                nowMs = millis();
+            }
             const bool standstill = ctx->anemometer->isStandstill();
             if (wasStandstill && !standstill) {
                 nextVaneMs = nowMs;
@@ -75,6 +107,12 @@ void sensorPollTask(void* arg) {
             (anemoStandstill || !poll_schedule::isDue(nowMs, nextAnemoMs))) {
             const uint32_t rainPeriodMs =
                 ctx->rainMeter->pollOnce(RAIN_METER_ACTIVE_PERIOD_MS, RAIN_METER_REST_PERIOD_MS);
+            nowMs = millis();
+            const bool rainI2cErr =
+                (ctx->rainMeter->getLastStatus() == sensors::MagnetDiagnostics::kStatusI2cError);
+            if (maybeRecoverBus(rainI2cErr, rainRecovery, nowMs, recoverRainWireBus, nullptr)) {
+                nowMs = millis();
+            }
             if (anemoStandstill && rainPeriodMs >= ANEMOMETER_STANDSTILL_PERIOD_MS) {
                 nextRainMs = poll_schedule::alignToIdleGrid(nextAnemoMs, rainPeriodMs,
                                                             ANEMOMETER_STANDSTILL_PERIOD_MS);
@@ -88,6 +126,7 @@ void sensorPollTask(void* arg) {
             (anemoStandstill || !poll_schedule::isDue(nowMs, nextAnemoMs))) {
             const uint32_t vanePeriodMs =
                 ctx->windVane->pollOnce(WIND_VANE_ACTIVE_PERIOD_MS, WIND_VANE_STANDSTILL_PERIOD_MS);
+            nowMs = millis();
             if (anemoStandstill && vanePeriodMs >= ANEMOMETER_STANDSTILL_PERIOD_MS) {
                 nextVaneMs = poll_schedule::alignToIdleGrid(nextAnemoMs, vanePeriodMs,
                                                             ANEMOMETER_STANDSTILL_PERIOD_MS);
@@ -114,13 +153,15 @@ void sensorPollTask(void* arg) {
 
 } // namespace
 
-bool startSensorPollerTask(Anemometer& anemometer, RainMeter& rainMeter, WindVane& windVane) {
+bool startSensorPollerTask(Anemometer& anemometer, RainMeter& rainMeter, WindVane& windVane,
+                           SemaphoreHandle_t wireMutex) {
     if (s_pollerTaskHandle != nullptr) {
         return true;
     }
     s_pollerCtx.anemometer = &anemometer;
     s_pollerCtx.rainMeter = &rainMeter;
     s_pollerCtx.windVane = &windVane;
+    s_pollerCtx.wireMutex = wireMutex;
     const BaseType_t res = xTaskCreatePinnedToCore(sensorPollTask, "SensorPollTask", 4096,
                                                    &s_pollerCtx, 2, &s_pollerTaskHandle, 0);
     return res == pdPASS;

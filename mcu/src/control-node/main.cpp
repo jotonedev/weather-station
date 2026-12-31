@@ -159,7 +159,7 @@ void setup() {
     windVane.initialize(AS5600_SW_DIRECTION_PIN, AS5600_COUNTERCLOCK_WISE);
     rainMeter.initialize();
 
-    if (!startSensorPollerTask(anemometer, rainMeter, windVane)) {
+    if (!startSensorPollerTask(anemometer, rainMeter, windVane, wireMutex)) {
         DBG_PRINTLN("[ERROR] Sensor poller task start failed");
         nodeWatchdog().storeLastError("task_start");
     }

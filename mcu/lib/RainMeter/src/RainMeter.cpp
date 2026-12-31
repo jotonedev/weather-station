@@ -144,6 +144,11 @@ sensors::RainMeterDebugInfo RainMeter::getDebugInfo() {
     return logic_.debugInfo();
 }
 
+uint8_t RainMeter::getLastStatus() {
+    CriticalSection lock(spinlock_);
+    return logic_.lastStatus();
+}
+
 uint32_t RainMeter::getLastHeartbeatMs() {
     CriticalSection lock(spinlock_);
     return logic_.lastHeartbeatMs();

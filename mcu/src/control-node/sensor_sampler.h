@@ -17,6 +17,7 @@
 #include <WindVane.h>
 
 void recoverWireBus(SemaphoreHandle_t wireMutex);
+void recoverRainBus();
 
 WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& windVane,
                              RainMeter& rainMeter, Adafruit_AHTX0& aht, Adafruit_BMP085& bmp180,

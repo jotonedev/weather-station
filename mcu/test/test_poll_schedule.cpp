@@ -59,3 +59,30 @@ TEST(PollSchedule, AlignToIdleGridLocksMultiplesToAnchor) {
     constexpr uint32_t kWrapAnchor = 0xFFFFFF80u;
     EXPECT_EQ(poll_schedule::alignToIdleGrid(kWrapAnchor, 640u, 160u), kWrapAnchor + 480u);
 }
+
+TEST(PollSchedule, RecoveryGateTriggersAfterThresholdAndRespectsCooldown) {
+    poll_schedule::RecoveryGate gate;
+
+    // First two failures stay below threshold=3.
+    EXPECT_FALSE(gate.recordPoll(true, 1000u, 3u, 10000u));
+    EXPECT_FALSE(gate.recordPoll(true, 1020u, 3u, 10000u));
+    // Healthy poll resets consecutive failure count.
+    EXPECT_FALSE(gate.recordPoll(false, 1040u, 3u, 10000u));
+    EXPECT_FALSE(gate.recordPoll(true, 1060u, 3u, 10000u));
+    EXPECT_FALSE(gate.recordPoll(true, 1080u, 3u, 10000u));
+    // Third consecutive failure triggers recovery.
+    EXPECT_TRUE(gate.recordPoll(true, 1100u, 3u, 10000u));
+
+    // Failures during cooldown saturate without re-triggering.
+    EXPECT_FALSE(gate.recordPoll(true, 2000u, 3u, 10000u));
+    EXPECT_FALSE(gate.recordPoll(true, 3000u, 3u, 10000u));
+    EXPECT_FALSE(gate.recordPoll(true, 11099u, 3u, 10000u));
+
+    // Once cooldown expires, next failure triggers recovery immediately.
+    EXPECT_TRUE(gate.recordPoll(true, 11100u, 3u, 10000u));
+
+    // Wraparound across UINT32_MAX respects cooldown.
+    gate.lastRecoveryMs = 0xFFFFFF00u;
+    EXPECT_FALSE(gate.recordPoll(true, 0x00000100u, 1u, 10000u));
+    EXPECT_TRUE(gate.recordPoll(true, 0x00002700u, 1u, 10000u));
+}

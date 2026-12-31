@@ -23,6 +23,15 @@ void recoverWireBus(SemaphoreHandle_t wireMutex) {
     recoverI2cBusPins(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, true);
     Wire.begin(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, I2C_CLOCK_HZ);
     Wire.setTimeOut(I2C_TIMEOUT_MS);
+    enableI2cSleepPullups(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN);
+}
+
+void recoverRainBus() {
+    Wire1.end();
+    recoverI2cBusPins(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN, true);
+    Wire1.begin(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN, I2C_CLOCK_HZ);
+    Wire1.setTimeOut(I2C_TIMEOUT_MS);
+    enableI2cSleepPullups(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN);
 }
 
 WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& windVane,

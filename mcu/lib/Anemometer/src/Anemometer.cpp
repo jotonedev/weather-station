@@ -83,6 +83,11 @@ sensors::AnemometerSnapshot Anemometer::getSnapshotAndReset() {
     return state_.getSnapshotAndReset();
 }
 
+uint8_t Anemometer::getLastStatus() {
+    CriticalSection lock(spinlock_);
+    return state_.lastStatus();
+}
+
 uint32_t Anemometer::getLastHeartbeatMs() {
     CriticalSection lock(spinlock_);
     return state_.lastHeartbeatMs();
