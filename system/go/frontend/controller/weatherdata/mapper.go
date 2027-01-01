@@ -62,14 +62,14 @@ func readingsLimitForMaxAge(maxAge time.Duration) uint32 {
 	if maxAge <= 0 {
 		return latestReadingsLimit
 	}
-	needed := uint32(maxAge/(2*time.Minute)) + 5
+	needed := int64(maxAge/(2*time.Minute)) + 5
 	if needed < latestReadingsLimit {
 		return latestReadingsLimit
 	}
 	if needed > maxLatestReadingsLimit {
 		return maxLatestReadingsLimit
 	}
-	return needed
+	return uint32(needed)
 }
 
 // mergeLatestReadings returns a synthetic reading whose metadata (node ID,
