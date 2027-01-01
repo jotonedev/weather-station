@@ -1,6 +1,8 @@
 #ifndef AHT20_CODEC_H
 #define AHT20_CODEC_H
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -55,6 +57,96 @@ inline bool decodeAht20Frame(const uint8_t frame[7], Aht20Reading& out) {
     out.humidityPct = humidity;
     return true;
 }
+
+struct TemperatureJumpGuardConfig {
+    float minValidTempC;
+    float maxValidTempC;
+    float maxJumpC;
+    float maxRateCPerMin;
+    uint32_t maxWindowMs;
+    float stepConfirmToleranceC;
+};
+
+class TemperatureJumpGuard {
+  public:
+    explicit TemperatureJumpGuard(const TemperatureJumpGuardConfig& cfg) : _cfg(cfg) {}
+
+    bool isWithinOperatingBounds(float tempC) const {
+        return std::isfinite(tempC) && tempC >= _cfg.minValidTempC && tempC <= _cfg.maxValidTempC;
+    }
+
+    bool needsResetAndRetry(float tempC, uint32_t nowMs) const {
+        if (!isWithinOperatingBounds(tempC)) {
+            return true;
+        }
+        uint32_t elapsedMs = 0u;
+        if (!_hasBaseline || !elapsedWithinWindow(nowMs, _lastValidMs, elapsedMs, false)) {
+            return false;
+        }
+        return std::fabs(tempC - _lastValidTempC) > allowedDeltaC(elapsedMs);
+    }
+
+    bool accept(float tempC, uint32_t nowMs) {
+        if (!isWithinOperatingBounds(tempC)) {
+            _hasPendingStep = false;
+            return false;
+        }
+        uint32_t elapsedMs = 0u;
+        if (!_hasBaseline || !elapsedWithinWindow(nowMs, _lastValidMs, elapsedMs, false)) {
+            _hasBaseline = true;
+            _lastValidTempC = tempC;
+            _lastValidMs = nowMs;
+            _hasPendingStep = false;
+            return true;
+        }
+        if (std::fabs(tempC - _lastValidTempC) <= allowedDeltaC(elapsedMs)) {
+            _lastValidTempC = tempC;
+            _lastValidMs = nowMs;
+            _hasPendingStep = false;
+            return true;
+        }
+        uint32_t pendingElapsedMs = 0u;
+        if (_hasPendingStep && elapsedWithinWindow(nowMs, _pendingStepMs, pendingElapsedMs, true) &&
+            std::fabs(tempC - _pendingStepTempC) <= _cfg.stepConfirmToleranceC) {
+            _lastValidTempC = tempC;
+            _lastValidMs = nowMs;
+            _hasPendingStep = false;
+            return true;
+        }
+        _hasPendingStep = true;
+        _pendingStepTempC = tempC;
+        _pendingStepMs = nowMs;
+        return false;
+    }
+
+  private:
+    bool elapsedWithinWindow(uint32_t nowMs, uint32_t prevMs, uint32_t& elapsedOut,
+                             bool requirePositive) const {
+        const int32_t signedDelta = static_cast<int32_t>(nowMs - prevMs);
+        if (requirePositive ? (signedDelta <= 0) : (signedDelta < 0)) {
+            return false;
+        }
+        const uint32_t elapsed = static_cast<uint32_t>(signedDelta);
+        if (elapsed > _cfg.maxWindowMs) {
+            return false;
+        }
+        elapsedOut = elapsed;
+        return true;
+    }
+
+    float allowedDeltaC(uint32_t elapsedMs) const {
+        const float elapsedMin = static_cast<float>(elapsedMs) / 60000.0f;
+        return std::max(_cfg.maxJumpC, _cfg.maxRateCPerMin * elapsedMin);
+    }
+
+    TemperatureJumpGuardConfig _cfg;
+    bool _hasBaseline = false;
+    float _lastValidTempC = 0.0f;
+    uint32_t _lastValidMs = 0u;
+    bool _hasPendingStep = false;
+    float _pendingStepTempC = 0.0f;
+    uint32_t _pendingStepMs = 0u;
+};
 
 } // namespace aht20
 

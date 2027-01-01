@@ -2,8 +2,6 @@
 
 #include <Wire.h>
 
-#include <Sync.h>
-
 #include "SoftTwoWire.h"
 #include "boot_watchdog.h"
 #include "constants.h"
@@ -11,25 +9,20 @@
 
 namespace {
 
-uint8_t wireEnvFailures = 0;
+uint8_t envBusFailures = 0;
 
 } // namespace
 
-void recoverWireBus(SemaphoreHandle_t wireMutex) {
-    MutexGuard wireLock(wireMutex);
-    if (!wireLock.locked()) {
-        DBG_PRINTLN("[WARN] Wire bus recovery skipped: mutex unavailable");
-        return;
-    }
+void recoverWireBus() {
     Wire.end();
-    recoverI2cBusPins(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, true);
-    const bool ok = Wire.begin(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, I2C_CLOCK_HZ);
+    recoverI2cBusPins(ANEMOMETER_SDA_PIN, ANEMOMETER_SCL_PIN, true);
+    const bool ok = Wire.begin(ANEMOMETER_SDA_PIN, ANEMOMETER_SCL_PIN, I2C_CLOCK_HZ);
     if (ok) {
         Wire.setTimeOut(I2C_TIMEOUT_MS);
     } else {
         DBG_PRINTLN("[ERROR] Wire.begin() failed during bus recovery");
     }
-    enableI2cSleepPullups(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN);
+    enableI2cSleepPullups(ANEMOMETER_SDA_PIN, ANEMOMETER_SCL_PIN);
 }
 
 void recoverRainBus() {
@@ -44,9 +37,17 @@ void recoverRainBus() {
     enableI2cSleepPullups(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN);
 }
 
+void recoverEnvBus(SoftTwoWire& envBus) {
+    envBus.end();
+    if (!envBus.beginSoftwareI2C()) {
+        DBG_PRINTLN("[WARN] Env SoftTwoWire bus still busy after recovery");
+    }
+}
+
 WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& windVane,
                              RainMeter& rainMeter, Adafruit_AHTX0& aht, Adafruit_BMP085& bmp180,
-                             Pms7003Driver& pms, SemaphoreHandle_t wireMutex, const ARQ::ARQ& arq,
+                             SoftTwoWire& envBus, aht20::TemperatureJumpGuard& tempGuard,
+                             Pms7003Driver& pms, const ARQ::ARQ& arq,
                              const ARQ::TxLinkController& txLink, bool& sampledHasPms) {
     WeatherData reading = {};
     reading.windData.windSpeed = weather::kInvalidUint16;
@@ -90,11 +91,17 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     bool ahtReadOk = false;
     float ahtHumidityPct = 0.0f;
     if (!aht.isOk()) {
-        aht.begin(&Wire, wireMutex);
+        aht.begin(&envBus);
     }
     if (aht.isOk()) {
         aht20::Aht20Reading ahtReading;
-        if (aht.read(ahtReading)) {
+        bool readOk = aht.read(ahtReading);
+        if (readOk && tempGuard.needsResetAndRetry(ahtReading.temperatureC, nowMs)) {
+            DBG_PRINTF("[WARN] AHT20 temperature jump/bound (%.1f C); issuing soft reset\n",
+                       ahtReading.temperatureC);
+            readOk = aht.softReset() && aht.read(ahtReading);
+        }
+        if (readOk && tempGuard.accept(ahtReading.temperatureC, nowMs)) {
             reading.airData.temperature = weather::encodeTemperature(ahtReading.temperatureC);
             reading.airData.humidity = weather::encodeHumidity(ahtReading.humidityPct);
             ahtHumidityPct = ahtReading.humidityPct;
@@ -105,7 +112,7 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     pms.updateHumidity(ahtHumidityPct, ahtReadOk);
 
     if (!bmp180.isOk()) {
-        bmp180.begin(BMP085_ULTRAHIGHRES, &Wire, wireMutex);
+        bmp180.begin(BMP085_ULTRAHIGHRES, &envBus);
     }
     if (bmp180.isOk()) {
         int32_t pascal = 0;
@@ -116,12 +123,12 @@ WeatherData sampleAllSensors(uint32_t nowMs, Anemometer& anemometer, WindVane& w
     }
 
     if (envReadOk) {
-        wireEnvFailures = 0;
+        envBusFailures = 0;
     } else {
-        wireEnvFailures++;
-        if (wireEnvFailures >= I2C_RECOVERY_FAIL_THRESHOLD) {
-            recoverWireBus(wireMutex);
-            wireEnvFailures = 0;
+        envBusFailures++;
+        if (envBusFailures >= I2C_RECOVERY_FAIL_THRESHOLD) {
+            recoverEnvBus(envBus);
+            envBusFailures = 0;
         }
     }
 

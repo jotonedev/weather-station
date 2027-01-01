@@ -50,8 +50,8 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 
 - Do not assign ESP32-S3 reserved pins listed in `src/control-node/constants.h`
 - All AS5600 sensors have `DIR` tied to `GND`
-- Guard every access to shared `Wire` between `SensorPollTask` and `loop()` with `wireMutex`
-- Release `wireMutex` before sensor conversion waits so AHT20 and BMP180 delays never starve the anemometer task
+- Keep Anemometer on dedicated hardware `Wire` and environmental sensors on dedicated `SoftTwoWire` so tasks never share an I2C bus
+- Release bus mutexes before sensor conversion waits in library drivers so shared-bus callers never starve high-rate polling tasks
 - Guard FreeRTOS critical sections and mutexes with `CriticalSection` and `MutexGuard` from `lib/Sync/src/Sync.h`
 - Use `std::atomic` instead of `volatile` for cross-core shared flags and heartbeat timestamps
 - Keep `CriticalSection` scopes to tiny copies and never run CRC32 or floating-point loops inside them

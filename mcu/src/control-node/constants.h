@@ -19,13 +19,10 @@
 #define RADIO_GDO0_PIN 14
 
 // --- I2C Bus 1 (Hardware Wire) ---
-// Shared: Anemometer AS5600 (@ 0x36) + Environmental: AHT20 (@ 0x38), BMP180 (@ 0x77)
+// Dedicated: Anemometer AS5600 (@ 0x36)
 // All AS5600 DIR pins are tied to GND in hardware.
-#define I2C_1_SDA_PIN 42
-#define I2C_1_SCL_PIN 2
-
-#define SENSOR_I2C_SDA_PIN I2C_1_SDA_PIN
-#define SENSOR_I2C_SCL_PIN I2C_1_SCL_PIN
+#define ANEMOMETER_SDA_PIN 42
+#define ANEMOMETER_SCL_PIN 2
 
 // --- I2C Bus 2 (Hardware Wire1) ---
 // Dedicated: Rain Meter AS5600 (@ 0x36)
@@ -48,6 +45,11 @@
 #define WIND_VANE_SDA_PIN 41
 #define WIND_VANE_SCL_PIN 40
 #define WIND_VANE_CALIBRATION_OFFSET 256.5f
+
+// --- I2C Bus 4 (Software I2C / SoftWire) ---
+// Dedicated: Environmental AHT20 (@ 0x38) + BMP180 (@ 0x77)
+#define ENV_I2C_SDA_PIN 4
+#define ENV_I2C_SCL_PIN 5
 
 // --- Calibration settings ---
 // Set to 1 to disable radio transmissions and stream telemetry to Serial.
@@ -95,6 +97,14 @@
 #define I2C_CLOCK_HZ 100000uL
 #define I2C_RECOVERY_FAIL_THRESHOLD 3u
 #define I2C_RECOVERY_COOLDOWN_MS 10000uL
+
+// AHT20 operating bounds and jump-guard thresholds (soft reset + re-read on spike).
+#define AHT20_MIN_VALID_TEMP_C (-20.0f)
+#define AHT20_MAX_VALID_TEMP_C 50.0f
+#define AHT20_MAX_TEMP_JUMP_C 5.0f
+#define AHT20_MAX_TEMP_RATE_C_PER_MIN 1.5f
+#define AHT20_JUMP_WINDOW_MS 1800000uL
+#define AHT20_STEP_CONFIRM_TOLERANCE_C 2.0f
 
 // PMS7003 duty-cycling policy: wake for 30s every 30 minutes (60 min backoff on timeout).
 #define PMS_BAUD_RATE 9600uL

@@ -4,10 +4,7 @@
 #include <Anemometer.h>
 #include <RainMeter.h>
 #include <WindVane.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/semphr.h>
 
-bool startSensorPollerTask(Anemometer& anemometer, RainMeter& rainMeter, WindVane& windVane,
-                           SemaphoreHandle_t wireMutex);
+bool startSensorPollerTask(Anemometer& anemometer, RainMeter& rainMeter, WindVane& windVane);
 
 #endif // CONTROL_NODE_SENSOR_POLLER_H

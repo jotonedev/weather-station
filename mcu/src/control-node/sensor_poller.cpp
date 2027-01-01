@@ -28,23 +28,14 @@ struct SensorPollerContext {
     Anemometer* anemometer = nullptr;
     RainMeter* rainMeter = nullptr;
     WindVane* windVane = nullptr;
-    SemaphoreHandle_t wireMutex = nullptr;
 };
 
-void recoverAnemoWireBus(void* ctx) {
-    recoverWireBus(static_cast<SemaphoreHandle_t>(ctx));
-}
-
-void recoverRainWireBus(void* /*ctx*/) {
-    recoverRainBus();
-}
-
 bool maybeRecoverBus(bool i2cError, poll_schedule::RecoveryGate& gate, uint32_t nowMs,
-                     void (*recoverFn)(void*), void* ctx) {
+                     void (*recoverFn)()) {
     if (!gate.recordPoll(i2cError, nowMs, I2C_RECOVERY_FAIL_THRESHOLD, I2C_RECOVERY_COOLDOWN_MS)) {
         return false;
     }
-    recoverFn(ctx);
+    recoverFn();
     gate.lastRecoveryMs = millis();
     return true;
 }
@@ -89,8 +80,7 @@ void sensorPollTask(void* arg) {
             nowMs = millis();
             const bool anemoI2cErr =
                 (ctx->anemometer->getLastStatus() == sensors::MagnetDiagnostics::kStatusI2cError);
-            if (maybeRecoverBus(anemoI2cErr, wireRecovery, nowMs, recoverAnemoWireBus,
-                                ctx->wireMutex)) {
+            if (maybeRecoverBus(anemoI2cErr, wireRecovery, nowMs, recoverWireBus)) {
                 nowMs = millis();
             }
             const bool standstill = ctx->anemometer->isStandstill();
@@ -116,7 +106,7 @@ void sensorPollTask(void* arg) {
             nowMs = millis();
             const bool rainI2cErr =
                 (ctx->rainMeter->getLastStatus() == sensors::MagnetDiagnostics::kStatusI2cError);
-            if (maybeRecoverBus(rainI2cErr, rainRecovery, nowMs, recoverRainWireBus, nullptr)) {
+            if (maybeRecoverBus(rainI2cErr, rainRecovery, nowMs, recoverRainBus)) {
                 nowMs = millis();
             }
             if (anemoStandstill && rainPeriodMs >= ANEMOMETER_STANDSTILL_PERIOD_MS) {
@@ -161,15 +151,13 @@ void sensorPollTask(void* arg) {
 
 } // namespace
 
-bool startSensorPollerTask(Anemometer& anemometer, RainMeter& rainMeter, WindVane& windVane,
-                           SemaphoreHandle_t wireMutex) {
+bool startSensorPollerTask(Anemometer& anemometer, RainMeter& rainMeter, WindVane& windVane) {
     if (s_pollerTaskHandle != nullptr) {
         return true;
     }
     s_pollerCtx.anemometer = &anemometer;
     s_pollerCtx.rainMeter = &rainMeter;
     s_pollerCtx.windVane = &windVane;
-    s_pollerCtx.wireMutex = wireMutex;
     const BaseType_t res = xTaskCreatePinnedToCore(sensorPollTask, "SensorPollTask", 4096,
                                                    &s_pollerCtx, 2, &s_pollerTaskHandle, 0);
     return res == pdPASS;

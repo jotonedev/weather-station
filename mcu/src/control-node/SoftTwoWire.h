@@ -111,7 +111,12 @@ class SoftTwoWire : public TwoWire {
             return 4;
         }
         const uint8_t res = _softWire.endTransmission(stopBit);
-        _inTransaction = !stopBit;
+        if (res != 0 && !stopBit) {
+            _softWire.stop();
+            _inTransaction = false;
+            return res;
+        }
+        _inTransaction = (res == 0) && !stopBit;
         return res;
     }
 
@@ -123,7 +128,12 @@ class SoftTwoWire : public TwoWire {
         }
         const size_t res = _softWire.requestFrom(address, static_cast<uint8_t>(len),
                                                  static_cast<uint8_t>(stopBit));
-        _inTransaction = !stopBit;
+        if (res == 0 && !stopBit) {
+            _softWire.stop();
+            _inTransaction = false;
+            return 0;
+        }
+        _inTransaction = (res > 0) && !stopBit;
         return res;
     }
 

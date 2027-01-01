@@ -50,11 +50,13 @@ public:
   bool isOk() const;
 
   bool read(aht20::Aht20Reading &out);
+  bool softReset(void);
   uint8_t getStatus(void);
 
 private:
   static constexpr uint8_t kMaxConsecutiveFailures = 3;
 
+  bool resetAndCalibrate(void);
   bool writeBytes(const uint8_t *data, size_t len);
   bool readBytes(uint8_t *data, size_t len);
   uint8_t getStatusLocked(void);

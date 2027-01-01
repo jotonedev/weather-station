@@ -108,29 +108,10 @@ bool Adafruit_AHTX0::waitNotBusy(uint32_t maxAttempts, uint32_t delayMs) {
   return false;
 }
 
-/*!
- *    @brief  Sets up the hardware and initializes I2C
- *    @param  wire
- *            The Wire object to be used for I2C connections.
- *    @param  busMutex
- *            Optional FreeRTOS mutex protecting the shared I2C bus.
- *    @param  i2c_address
- *            The I2C address used to communicate with the sensor
- *    @return True if initialization was successful, otherwise false.
- */
-bool Adafruit_AHTX0::begin(TwoWire *wire, SemaphoreHandle_t busMutex,
-                           uint8_t i2c_address) {
-  _wire = wire;
-  _busMutex = busMutex;
-  _addr = i2c_address;
-  _ok = false;
-  _consecutiveFailures = 0;
-
+bool Adafruit_AHTX0::resetAndCalibrate(void) {
   if (_wire == nullptr) {
     return false;
   }
-
-  vTaskDelay(pdMS_TO_TICKS(40)); // 40 ms to power up
 
   uint8_t cmd[3];
   cmd[0] = AHTX0_CMD_SOFTRESET;
@@ -172,7 +153,44 @@ bool Adafruit_AHTX0::begin(TwoWire *wire, SemaphoreHandle_t busMutex,
   }
 
   _ok = true;
+  _consecutiveFailures = 0;
   return true;
+}
+
+/*!
+ *    @brief  Sets up the hardware and initializes I2C
+ *    @param  wire
+ *            The Wire object to be used for I2C connections.
+ *    @param  busMutex
+ *            Optional FreeRTOS mutex protecting the shared I2C bus.
+ *    @param  i2c_address
+ *            The I2C address used to communicate with the sensor
+ *    @return True if initialization was successful, otherwise false.
+ */
+bool Adafruit_AHTX0::begin(TwoWire *wire, SemaphoreHandle_t busMutex,
+                           uint8_t i2c_address) {
+  _wire = wire;
+  _busMutex = busMutex;
+  _addr = i2c_address;
+  _ok = false;
+  _consecutiveFailures = 0;
+
+  if (_wire == nullptr) {
+    return false;
+  }
+
+  vTaskDelay(pdMS_TO_TICKS(40)); // 40 ms to power up
+  return resetAndCalibrate();
+}
+
+bool Adafruit_AHTX0::softReset(void) {
+  if (_wire == nullptr) {
+    return false;
+  }
+  if (resetAndCalibrate()) {
+    return true;
+  }
+  return noteReadFailure();
 }
 
 /**

@@ -36,7 +36,7 @@ flowchart LR
         FE["frontend (Go)"]
     end
 
-    AirBox -->|I2C / UART| CN
+    AirBox -->|SoftI2C / UART| CN
     Wind -->|I2C / SoftI2C| CN
     Rain -->|I2C| CN
 

@@ -5,7 +5,6 @@
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <freertos/FreeRTOS.h>
-#include <freertos/semphr.h>
 #include <freertos/task.h>
 #if !DEBUG_SERIAL && !CALIBRATION_MODE
 #include <soc/soc.h>
@@ -16,11 +15,11 @@
 #include <AS5600.h>
 #include <Adafruit_AHTX0.h>
 #include <Adafruit_BMP085.h>
+#include <Aht20Codec.h>
 #include <Anemometer.h>
 #include <PMS.h>
 #include <RadioAdapter.h>
 #include <RainMeter.h>
-#include <Sync.h>
 #include <TxLink.h>
 #include <Weather.h>
 #include <WindVane.h>
@@ -61,8 +60,17 @@ Anemometer anemometer(Wire, ANEMOMETER_SPEED_FACTOR, AS5600_DIAG_INTERVAL_MS);
 RainMeter rainMeter(Wire1, RAIN_METER_CALIBRATION_MM_PER_TIP, AS5600_DIAG_INTERVAL_MS);
 SoftTwoWire softWireWindVane(WIND_VANE_SDA_PIN, WIND_VANE_SCL_PIN);
 WindVane windVane(softWireWindVane, WIND_VANE_CALIBRATION_OFFSET, AS5600_DIAG_INTERVAL_MS);
+SoftTwoWire softWireEnv(ENV_I2C_SDA_PIN, ENV_I2C_SCL_PIN);
+constexpr aht20::TemperatureJumpGuardConfig kAhtJumpGuardConfig = {
+    .minValidTempC = AHT20_MIN_VALID_TEMP_C,
+    .maxValidTempC = AHT20_MAX_VALID_TEMP_C,
+    .maxJumpC = AHT20_MAX_TEMP_JUMP_C,
+    .maxRateCPerMin = AHT20_MAX_TEMP_RATE_C_PER_MIN,
+    .maxWindowMs = AHT20_JUMP_WINDOW_MS,
+    .stepConfirmToleranceC = AHT20_STEP_CONFIRM_TOLERANCE_C,
+};
+aht20::TemperatureJumpGuard ahtTempGuard(kAhtJumpGuardConfig);
 
-static SemaphoreHandle_t wireMutex = nullptr;
 static TaskHandle_t mainLoopTaskHandle = nullptr;
 #if !DEBUG_SERIAL && !CALIBRATION_MODE
 static bool jtagPhyDisabled = false;
@@ -130,25 +138,23 @@ void setup() {
     nodeWatchdog().loadBootCounter();
     setupPowerManagement();
 
-    wireMutex = xSemaphoreCreateMutex();
-    if (wireMutex == nullptr) {
-        DBG_PRINTLN("[ERROR] Failed to create wireMutex");
-        nodeWatchdog().storeLastError("wire_mutex");
-    }
-    recoverI2cBusPins(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, true);
-    Wire.begin(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN, I2C_CLOCK_HZ);
+    recoverI2cBusPins(ANEMOMETER_SDA_PIN, ANEMOMETER_SCL_PIN, true);
+    Wire.begin(ANEMOMETER_SDA_PIN, ANEMOMETER_SCL_PIN, I2C_CLOCK_HZ);
     Wire.setTimeOut(I2C_TIMEOUT_MS);
-    enableI2cSleepPullups(SENSOR_I2C_SDA_PIN, SENSOR_I2C_SCL_PIN);
+    enableI2cSleepPullups(ANEMOMETER_SDA_PIN, ANEMOMETER_SCL_PIN);
     recoverI2cBusPins(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN, true);
     Wire1.begin(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN, I2C_CLOCK_HZ);
     Wire1.setTimeOut(I2C_TIMEOUT_MS);
     enableI2cSleepPullups(RAIN_METER_SDA_PIN, RAIN_METER_SCL_PIN);
     Serial2.begin(PMS_BAUD_RATE, SERIAL_8N1, PMS_RX_PIN, PMS_TX_PIN);
     softWireWindVane.beginSoftwareI2C();
+    softWireEnv.beginSoftwareI2C();
 
-    aht.begin(&Wire, wireMutex);
+    aht.begin(&softWireEnv);
     aht20::Aht20Reading initialAht;
-    const bool initialAhtOk = aht.isOk() && aht.read(initialAht);
+    const bool initialAhtReadOk = aht.isOk() && aht.read(initialAht);
+    const bool initialAhtOk =
+        initialAhtReadOk && ahtTempGuard.accept(initialAht.temperatureC, millis());
     pms.updateHumidity(initialAhtOk ? initialAht.humidityPct : 0.0f, initialAhtOk);
 #if CALIBRATION_MODE
     pms.begin(millis(), false);
@@ -161,16 +167,15 @@ void setup() {
     const bool deferPmsWake = wdtReset || (nodeWatchdog().bootCount() >= 2uL);
     pms.begin(millis(), deferPmsWake);
 #endif
-    bmpSensor.begin(BMP085_ULTRAHIGHRES, &Wire, wireMutex);
+    bmpSensor.begin(BMP085_ULTRAHIGHRES, &softWireEnv);
 
-    anemometer.setBusMutex(wireMutex);
     anemometer.initialize();
     windVane.setStandstillQuery(isAnemometerStandstill, &anemometer);
     // Hardware DIR is tied to GND, and the vane sensor geometry reads CCW from above.
     windVane.initialize(AS5600_SW_DIRECTION_PIN, AS5600_COUNTERCLOCK_WISE);
     rainMeter.initialize();
 
-    if (!startSensorPollerTask(anemometer, rainMeter, windVane, wireMutex)) {
+    if (!startSensorPollerTask(anemometer, rainMeter, windVane)) {
         DBG_PRINTLN("[ERROR] Sensor poller task start failed");
         nodeWatchdog().storeLastError("task_start");
     }
@@ -242,8 +247,8 @@ void loop() {
         lastReadingMs = nowMs;
         bool sampledHasPms = false;
         WeatherData reading =
-            sampleAllSensors(nowMs, anemometer, windVane, rainMeter, aht, bmpSensor, pms, wireMutex,
-                             arq, txLink, sampledHasPms);
+            sampleAllSensors(nowMs, anemometer, windVane, rainMeter, aht, bmpSensor, softWireEnv,
+                             ahtTempGuard, pms, arq, txLink, sampledHasPms);
         uint8_t wire[sizeof(WeatherData)];
         if (weather::packWeatherData(reading, wire, sizeof(wire)) &&
             txLink.submit(wire, sizeof(wire))) {
