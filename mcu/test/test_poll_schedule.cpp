@@ -22,6 +22,19 @@ TEST(PollSchedule, IsDueAndRemainingAcrossWraparound) {
     // Past wrapped deadline.
     EXPECT_TRUE(poll_schedule::isDue(0x00000020u, kWrappedDue));
     EXPECT_EQ(poll_schedule::remainingMs(0x00000020u, kWrappedDue), 0u);
+
+    // Overdue threshold check including future deadlines, zero threshold, large threshold, and
+    // wraparound across UINT32_MAX.
+    EXPECT_FALSE(poll_schedule::isOverdueBy(99u, 100u, 1000u));
+    EXPECT_FALSE(poll_schedule::isOverdueBy(kNearMax, kWrappedDue, 1000u));
+    EXPECT_FALSE(poll_schedule::isOverdueBy(99u, 100u, 0u));
+    EXPECT_TRUE(poll_schedule::isOverdueBy(100u, 100u, 0u));
+    EXPECT_FALSE(poll_schedule::isOverdueBy(1099u, 100u, 1000u));
+    EXPECT_TRUE(poll_schedule::isOverdueBy(1100u, 100u, 1000u));
+    EXPECT_FALSE(poll_schedule::isOverdueBy(0x000003DFu, 0xFFFFFFF8u, 1000u));
+    EXPECT_TRUE(poll_schedule::isOverdueBy(0x000003E0u, 0xFFFFFFF8u, 1000u));
+    EXPECT_FALSE(poll_schedule::isOverdueBy(99u, 100u, 0x80000000u));
+    EXPECT_FALSE(poll_schedule::isOverdueBy(1000u, 100u, 0x80000000u));
 }
 
 TEST(PollSchedule, AdvanceDeadlineHandlesCatchUpZeroPeriodAndWraparound) {

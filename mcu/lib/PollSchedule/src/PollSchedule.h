@@ -9,6 +9,11 @@ inline bool isDue(uint32_t nowMs, uint32_t nextDueMs) {
     return static_cast<int32_t>(nowMs - nextDueMs) >= 0;
 }
 
+inline bool isOverdueBy(uint32_t nowMs, uint32_t nextDueMs, uint32_t maxOverdueMs) {
+    const int32_t diff = static_cast<int32_t>(nowMs - nextDueMs);
+    return diff >= 0 && static_cast<uint32_t>(diff) >= maxOverdueMs;
+}
+
 inline uint32_t remainingMs(uint32_t nowMs, uint32_t nextDueMs) {
     const int32_t diff = static_cast<int32_t>(nextDueMs - nowMs);
     return (diff > 0) ? static_cast<uint32_t>(diff) : 0u;

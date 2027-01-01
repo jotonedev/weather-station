@@ -20,6 +20,9 @@ static_assert(ANEMOMETER_ACTIVE_PERIOD_MS > 0u && ANEMOMETER_STANDSTILL_PERIOD_M
                   RAIN_METER_ACTIVE_PERIOD_MS > 0u && RAIN_METER_REST_PERIOD_MS > 0u &&
                   WIND_VANE_ACTIVE_PERIOD_MS > 0u && WIND_VANE_STANDSTILL_PERIOD_MS > 0u,
               "Sensor polling periods must be non-zero");
+static_assert(SENSOR_POLLER_MAX_OVERDUE_MS > 0u &&
+                  SENSOR_POLLER_MAX_OVERDUE_MS < WATCHDOG_TIMEOUT_MS,
+              "Poller starvation bound must be within watchdog timeout");
 
 struct SensorPollerContext {
     Anemometer* anemometer = nullptr;
@@ -101,10 +104,13 @@ void sensorPollTask(void* arg) {
         const bool anemoStandstill = ctx->anemometer->isStandstill();
 
         // Refresh nowMs before lower-priority sensors; if anemometer is already due again
-        // in active wind, loop back immediately to protect its 10 ms cadence.
+        // in active wind, loop back immediately unless this sensor is overdue past the
+        // starvation bound so it can never miss its watchdog heartbeat.
         nowMs = millis();
+        const bool rainOverdue =
+            poll_schedule::isOverdueBy(nowMs, nextRainMs, SENSOR_POLLER_MAX_OVERDUE_MS);
         if (poll_schedule::isDue(nowMs, nextRainMs) &&
-            (anemoStandstill || !poll_schedule::isDue(nowMs, nextAnemoMs))) {
+            (anemoStandstill || rainOverdue || !poll_schedule::isDue(nowMs, nextAnemoMs))) {
             const uint32_t rainPeriodMs =
                 ctx->rainMeter->pollOnce(RAIN_METER_ACTIVE_PERIOD_MS, RAIN_METER_REST_PERIOD_MS);
             nowMs = millis();
@@ -122,8 +128,10 @@ void sensorPollTask(void* arg) {
         }
 
         nowMs = millis();
+        const bool vaneOverdue =
+            poll_schedule::isOverdueBy(nowMs, nextVaneMs, SENSOR_POLLER_MAX_OVERDUE_MS);
         if (poll_schedule::isDue(nowMs, nextVaneMs) &&
-            (anemoStandstill || !poll_schedule::isDue(nowMs, nextAnemoMs))) {
+            (anemoStandstill || vaneOverdue || !poll_schedule::isDue(nowMs, nextAnemoMs))) {
             const uint32_t vanePeriodMs =
                 ctx->windVane->pollOnce(WIND_VANE_ACTIVE_PERIOD_MS, WIND_VANE_STANDSTILL_PERIOD_MS);
             nowMs = millis();

@@ -163,11 +163,12 @@ As5600Reading As5600Device::poll() {
                     }
                 }
                 if (reading.i2cOk) {
+                    const bool validStatus = sensors::MagnetDiagnostics::isValidStatus(status);
                     reading.hasDiag = true;
                     reading.diagStatus = status;
                     reading.diagAgc = agc;
                     reading.diagMagnitude = mag;
-                    needsDiag_ = false;
+                    needsDiag_ = !validStatus;
                     hasLastDiag_ = true;
                     lastDiagMs_ = nowMs;
                     lastMagnetHealthy_ = sensors::MagnetDiagnostics::isHealthyStatus(status);

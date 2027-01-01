@@ -118,6 +118,7 @@
 #define WIND_VANE_ACTIVE_PERIOD_MS 3000uL
 #define WIND_VANE_STANDSTILL_PERIOD_MS 60000uL
 #define WIND_VANE_WATCHDOG_TIMEOUT_MS 75000uL
+#define SENSOR_POLLER_MAX_OVERDUE_MS 1000uL
 
 // NVS keys for the boot counter and last failure tag.
 #define NVS_NAMESPACE "control"
