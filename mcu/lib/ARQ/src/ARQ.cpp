@@ -32,7 +32,8 @@ uint32_t ARQ::currentMillis() const {
 }
 
 ARQ::~ARQ() {
-    ARQ* expected = this;
+    // std::atomic<ARQ*>::compare_exchange_strong requires a non-const ARQ*& argument.
+    ARQ* expected = this; // NOLINT(misc-const-correctness)
     instance.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 }
 
