@@ -1571,9 +1571,12 @@
   }
 
   .station-selector {
-    inline-size: 100%;
     flex-wrap: wrap;
     gap: 0.5rem;
+  }
+
+  .station-selector:has(form) {
+    inline-size: 100%;
   }
 
   .station-selector form {
