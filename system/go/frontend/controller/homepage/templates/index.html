@@ -372,9 +372,9 @@
                 </g>
                 <polygon fill="url(#temp-spark-fill)" points="{{ $.TempChart.AreaPoints }}"></polygon>
                 <polyline class="spark-line spark-line-temp" points="{{ $.TempChart.Points }}"></polyline>
-                <line class="spark-hover-line" x1="0" y1="10" x2="0" y2="82" hidden></line>
+                <line class="spark-hover-line" x1="0" y1="10" x2="0" y2="82"></line>
                 <circle class="spark-dot spark-dot-temp" cx="{{ $.TempChart.LastX }}" cy="{{ $.TempChart.LastY }}" r="3.5"></circle>
-                <circle class="spark-hover-dot spark-dot-temp" cx="0" cy="0" r="4" hidden></circle>
+                <circle class="spark-hover-dot spark-dot-temp" cx="0" cy="0" r="4"></circle>
                 <g class="spark-points" aria-hidden="true">
                   {{ range $.TempChart.DataPoints }}
                   <circle class="spark-hit" cx="{{ .X }}" cy="{{ .Y }}" r="10" data-time-iso="{{ .TimeISO }}" data-time-label="{{ .TimeLabel }}" data-value="{{ .Value }}"></circle>
@@ -424,9 +424,9 @@
                 </g>
                 <polygon fill="url(#pressure-spark-fill)" points="{{ $.PressureChart.AreaPoints }}"></polygon>
                 <polyline class="spark-line spark-line-pressure" points="{{ $.PressureChart.Points }}"></polyline>
-                <line class="spark-hover-line" x1="0" y1="10" x2="0" y2="82" hidden></line>
+                <line class="spark-hover-line" x1="0" y1="10" x2="0" y2="82"></line>
                 <circle class="spark-dot spark-dot-pressure" cx="{{ $.PressureChart.LastX }}" cy="{{ $.PressureChart.LastY }}" r="3.5"></circle>
-                <circle class="spark-hover-dot spark-dot-pressure" cx="0" cy="0" r="4" hidden></circle>
+                <circle class="spark-hover-dot spark-dot-pressure" cx="0" cy="0" r="4"></circle>
                 <g class="spark-points" aria-hidden="true">
                   {{ range $.PressureChart.DataPoints }}
                   <circle class="spark-hit" cx="{{ .X }}" cy="{{ .Y }}" r="10" data-time-iso="{{ .TimeISO }}" data-time-label="{{ .TimeLabel }}" data-value="{{ .Value }}"></circle>
@@ -645,17 +645,17 @@
           const timeText = formatHitTime(hit);
           hoverLine.setAttribute("x1", x);
           hoverLine.setAttribute("x2", x);
-          hoverLine.hidden = false;
+          hoverLine.classList.add("is-visible");
           hoverDot.setAttribute("cx", x);
           hoverDot.setAttribute("cy", y);
-          hoverDot.hidden = false;
+          hoverDot.classList.add("is-visible");
           readout.textContent = timeText ? `${timeText} · ${val}` : val;
         };
 
         const clearHit = () => {
           activeIdx = -1;
-          hoverLine.hidden = true;
-          hoverDot.hidden = true;
+          hoverLine.classList.remove("is-visible");
+          hoverDot.classList.remove("is-visible");
           readout.textContent = defaultLabel;
         };
 

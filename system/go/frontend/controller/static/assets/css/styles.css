@@ -1085,6 +1085,16 @@
     stroke-width: 1.5;
   }
 
+  .spark-hover-line,
+  .spark-hover-dot {
+    pointer-events: none;
+  }
+
+  .spark-hover-line:not(.is-visible),
+  .spark-hover-dot:not(.is-visible) {
+    display: none;
+  }
+
   .spark-hover-line {
     stroke: var(--text-muted);
     stroke-width: 1;

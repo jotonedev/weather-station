@@ -371,6 +371,51 @@ func TestWebsiteHandlerErrorAndEmptyStates(t *testing.T) {
 			},
 		},
 		{
+			name: "trend charts omit HTML hidden attribute on SVG hover indicators",
+			url:  "/?node_id=weather-mast",
+			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
+				t1, t2 := float32(5.0), float32(6.5)
+				p1, p2 := float32(990.0), float32(992.5)
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{{NodeId: "weather-mast"}},
+					}, nil)
+				readingClient.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{NodeId: "weather-mast", Temperature: &t2},
+						},
+					}, nil)
+				predictionClient.EXPECT().
+					GetForecast(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetForecastResponse{}, nil)
+				aggregateClient.EXPECT().
+					GetClimateAggregates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetClimateAggregatesResponse{
+						Aggregates: []*protodatabasev1.ClimateAggregate{
+							{BucketStart: pb.Time(issueTime.Add(-2 * time.Hour)), AvgTemperatureC: &t1, AvgPressureHpa: &p1},
+							{BucketStart: pb.Time(issueTime), AvgTemperatureC: &t2, AvgPressureHpa: &p2},
+						},
+					}, nil)
+			},
+			wantContains: []string{
+				`<line class="spark-hover-line" x1="0" y1="10" x2="0" y2="82"></line>`,
+				`<circle class="spark-hover-dot spark-dot-temp" cx="0" cy="0" r="4"></circle>`,
+				`<circle class="spark-hover-dot spark-dot-pressure" cx="0" cy="0" r="4"></circle>`,
+				`hoverLine.classList.add("is-visible")`,
+				`hoverDot.classList.remove("is-visible")`,
+			},
+			wantNotContain: []string{
+				`spark-hover-line" x1="0" y1="10" x2="0" y2="82" hidden`,
+				`spark-hover-dot spark-dot-temp" cx="0" cy="0" r="4" hidden`,
+				`spark-hover-dot spark-dot-pressure" cx="0" cy="0" r="4" hidden`,
+				`hoverLine.hidden`,
+				`hoverDot.hidden`,
+			},
+		},
+		{
 			name: "truly empty workspace shows No Weather Stations Available with Manage Nodes link",
 			url:  "/",
 			setup: func(readingClient *mocks.MockReadingDatabaseServiceClient, predictionClient *mocks.MockPredictionDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient, aggregateClient *mocks.MockReadingAggregateServiceClient) {
