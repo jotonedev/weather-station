@@ -1057,3 +1057,30 @@ func TestGetDashboardDataDefaultNodeEnv(t *testing.T) {
 		})
 	}
 }
+
+func TestNewControllerReadingMaxAgeEnv(t *testing.T) {
+	t.Run("accepts valid duration", func(t *testing.T) {
+		t.Setenv("READING_MAX_AGE", "45m")
+		ctrl, err := New(ControllerParams{Logger: zap.NewNop()})
+		if err != nil {
+			t.Fatalf("New() unexpected error = %v", err)
+		}
+		if ctrl.readingMaxAge != 45*time.Minute {
+			t.Fatalf("readingMaxAge = %v, want 45m", ctrl.readingMaxAge)
+		}
+	})
+
+	t.Run("rejects invalid duration", func(t *testing.T) {
+		t.Setenv("READING_MAX_AGE", "not-a-duration")
+		if _, err := New(ControllerParams{Logger: zap.NewNop()}); err == nil {
+			t.Fatal("expected error for invalid READING_MAX_AGE")
+		}
+	})
+
+	t.Run("rejects non-positive duration", func(t *testing.T) {
+		t.Setenv("READING_MAX_AGE", "-5m")
+		if _, err := New(ControllerParams{Logger: zap.NewNop()}); err == nil {
+			t.Fatal("expected error for non-positive READING_MAX_AGE")
+		}
+	})
+}

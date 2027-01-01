@@ -53,8 +53,35 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 						},
 					}, nil)
 			},
-			wantStatusCode: http.StatusOK,
-			wantContains:   "Weather Station",
+			wantStatusCode:  http.StatusOK,
+			wantContains:    "Weather Station",
+			wantNotContains: `id="node_id"`,
+		},
+		{
+			name:   "shows station selector without duplicate subtitle when multiple stations exist",
+			method: http.MethodGet,
+			url:    "/?node_id=station-beta",
+			setup: func(client *mocks.MockReadingDatabaseServiceClient, nodeClient *mocks.MockNodeDatabaseServiceClient) {
+				temp := float32(20.0)
+				nodeClient.EXPECT().
+					ListNodeCoordinates(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.ListNodeCoordinatesResponse{
+						Nodes: []*protodatabasev1.NodeCoordinates{
+							{NodeId: "station-alpha"},
+							{NodeId: "station-beta"},
+						},
+					}, nil)
+				client.EXPECT().
+					GetLatestReadings(gomock.Any(), gomock.Any()).
+					Return(&protodatabasev1.GetLatestReadingsResponse{
+						Readings: []*protodatabasev1.Reading{
+							{NodeId: "station-beta", Temperature: &temp},
+						},
+					}, nil)
+			},
+			wantStatusCode:  http.StatusOK,
+			wantContainsAll: []string{`id="node_id"`, "station-alpha", "station-beta"},
+			wantNotContains: "station-subtitle",
 		},
 		{
 			name:   "success querying specific station via node_id query param",
@@ -68,6 +95,9 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 				client.EXPECT().
 					GetLatestReadings(gomock.Any(), gomock.Any()).
 					DoAndReturn(func(ctx context.Context, in *protodatabasev1.GetLatestReadingsRequest, opts ...any) (*protodatabasev1.GetLatestReadingsResponse, error) {
+						if in.NodeId != "station-omega" {
+							t.Fatalf("GetLatestReadings NodeId = %q, want station-omega", in.NodeId)
+						}
 						return &protodatabasev1.GetLatestReadingsResponse{
 							Readings: []*protodatabasev1.Reading{
 								{NodeId: in.NodeId, Temperature: &temp},
@@ -76,7 +106,7 @@ func TestWebsiteHandlerServeHTTP(t *testing.T) {
 					})
 			},
 			wantStatusCode: http.StatusOK,
-			wantContains:   "station-omega",
+			wantContains:   "20.0 °C",
 		},
 		{
 			name:   "omits status badge when station is online",

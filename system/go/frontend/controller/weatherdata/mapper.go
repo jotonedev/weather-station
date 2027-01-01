@@ -43,18 +43,110 @@ func classifyStationStatus(readingTime, now time.Time, status protodatabasev1.Re
 }
 
 const (
-	// pmWithinWindow is how old a PM sample can be and still be displayed
-	// across the 30-minute PMS7003 duty cycle and a single skipped sample.
-	pmWithinWindow = 65 * time.Minute
-	// latestReadingsLimit covers the PM window at the 3-minute control-node
-	// report rate with headroom for retries.
+	// unavailableValue is displayed when a sensor has no recent valid reading.
+	unavailableValue = "No data"
+	// defaultReadingMaxAge is how old a per-field sensor value can be and still
+	// be displayed when newer readings omit that field.
+	defaultReadingMaxAge = 1 * time.Hour
+	// latestReadingsLimit covers the default 1h window at the 3-minute
+	// control-node report rate with headroom for retries.
 	latestReadingsLimit = 35
+	// maxLatestReadingsLimit caps the number of readings fetched for large
+	// READING_MAX_AGE values.
+	maxLatestReadingsLimit = 200
 )
 
+// readingsLimitForMaxAge computes how many recent readings to request so the
+// configured max-age window is covered at the 3-minute sampling cadence.
+func readingsLimitForMaxAge(maxAge time.Duration) uint32 {
+	if maxAge <= 0 {
+		return latestReadingsLimit
+	}
+	needed := uint32(maxAge/(2*time.Minute)) + 5
+	if needed < latestReadingsLimit {
+		return latestReadingsLimit
+	}
+	if needed > maxLatestReadingsLimit {
+		return maxLatestReadingsLimit
+	}
+	return needed
+}
+
+// mergeLatestReadings returns a synthetic reading whose metadata (node ID,
+// timestamp, status) comes from readings[0] and whose individual sensor fields
+// are filled from the newest non-nil reading within maxAge of now.
+func mergeLatestReadings(now time.Time, readings []*protodatabasev1.Reading, maxAge time.Duration) *protodatabasev1.Reading {
+	if len(readings) == 0 || readings[0] == nil {
+		return nil
+	}
+	if maxAge <= 0 {
+		maxAge = defaultReadingMaxAge
+	}
+
+	merged := &protodatabasev1.Reading{
+		NodeId:    readings[0].NodeId,
+		Timestamp: readings[0].Timestamp,
+		Status:    readings[0].Status,
+	}
+
+	for idx, reading := range readings {
+		if reading == nil {
+			continue
+		}
+		ts := readingTime(reading)
+		if !ts.IsZero() {
+			if now.Sub(ts) > maxAge {
+				continue
+			}
+		} else if idx > 0 {
+			continue
+		}
+
+		if merged.Temperature == nil && reading.Temperature != nil {
+			merged.Temperature = reading.Temperature
+		}
+		if merged.Humidity == nil && reading.Humidity != nil {
+			merged.Humidity = reading.Humidity
+		}
+		if merged.Pressure == nil && reading.Pressure != nil {
+			merged.Pressure = reading.Pressure
+		}
+		if merged.WindSpeed == nil && reading.WindSpeed != nil {
+			merged.WindSpeed = reading.WindSpeed
+		}
+		if merged.WindAngle == nil && reading.WindAngle != nil {
+			merged.WindAngle = reading.WindAngle
+		}
+		if merged.Rain1H == nil && reading.Rain1H != nil {
+			merged.Rain1H = reading.Rain1H
+		}
+		if merged.Rain24H == nil && reading.Rain24H != nil {
+			merged.Rain24H = reading.Rain24H
+		}
+		if merged.RainRate == nil && reading.RainRate != nil {
+			merged.RainRate = reading.RainRate
+		}
+		if merged.Pm1 == nil && reading.Pm1 != nil {
+			merged.Pm1 = reading.Pm1
+		}
+		if merged.Pm25 == nil && reading.Pm25 != nil {
+			merged.Pm25 = reading.Pm25
+		}
+		if merged.Pm10 == nil && reading.Pm10 != nil {
+			merged.Pm10 = reading.Pm10
+		}
+	}
+
+	return merged
+}
+
 // pbLatestPM returns the newest reading with particle values from inside the
-// PM window, newest first, so air quality stays visible when the PMS7003
-// pauses between samples.
-func pbLatestPM(now time.Time, readings []*protodatabasev1.Reading) *ReadingView {
+// configured maxAge window, newest first, so air quality stays visible when
+// the PMS7003 pauses between samples.
+func pbLatestPM(now time.Time, readings []*protodatabasev1.Reading, maxAge time.Duration) *ReadingView {
+	if maxAge <= 0 {
+		maxAge = defaultReadingMaxAge
+	}
 	for _, reading := range readings {
 		if reading == nil {
 			continue
@@ -65,7 +157,7 @@ func pbLatestPM(now time.Time, readings []*protodatabasev1.Reading) *ReadingView
 		if reading.Timestamp == nil || reading.Timestamp.AsTime().IsZero() {
 			continue
 		}
-		if now.Sub(reading.Timestamp.AsTime()) > pmWithinWindow {
+		if now.Sub(reading.Timestamp.AsTime()) > maxAge {
 			continue
 		}
 		view := pbReadingToView(reading)
@@ -76,7 +168,7 @@ func pbLatestPM(now time.Time, readings []*protodatabasev1.Reading) *ReadingView
 
 func formatFloat(value *float32, format string, unit string) string {
 	if value == nil {
-		return "—"
+		return unavailableValue
 	}
 	formatted := fmt.Sprintf(format, *value)
 	if unit != "" {
@@ -87,7 +179,7 @@ func formatFloat(value *float32, format string, unit string) string {
 
 func formatInt(value *int32, unit string) string {
 	if value == nil {
-		return "—"
+		return unavailableValue
 	}
 	formatted := fmt.Sprintf("%d", *value)
 	if unit != "" {
@@ -98,7 +190,7 @@ func formatInt(value *int32, unit string) string {
 
 func formatWindSpeedKmH(speedMps *float32) string {
 	if speedMps == nil {
-		return "—"
+		return unavailableValue
 	}
 	return fmt.Sprintf("%.1f km/h", *speedMps*3.6)
 }
@@ -107,7 +199,7 @@ func formatWindSpeedKmH(speedMps *float32) string {
 // formula from temperature, relative humidity, and wind speed in m/s.
 func apparentTemperatureC(tempC, humidityPct, windMps *float32) string {
 	if tempC == nil || humidityPct == nil || windMps == nil {
-		return "—"
+		return unavailableValue
 	}
 	t := float64(*tempC)
 	e := float64(*humidityPct) / 100.0 * 6.105 * math.Exp(17.27*t/(237.7+t))
@@ -120,14 +212,14 @@ func apparentTemperatureC(tempC, humidityPct, windMps *float32) string {
 // omitted in that case.
 func dewPointC(tempC, humidityPct *float32) string {
 	if tempC == nil || humidityPct == nil || *humidityPct <= 0 {
-		return "—"
+		return unavailableValue
 	}
 	t := float64(*tempC)
 	b := 243.12
 	gamma := math.Log(float64(*humidityPct)/100.0) + 17.62*t/(b+t)
 	dewPoint := b * gamma / (17.62 - gamma)
 	if math.IsNaN(dewPoint) || math.IsInf(dewPoint, 0) {
-		return "—"
+		return unavailableValue
 	}
 	return fmt.Sprintf("%.1f °C", dewPoint)
 }
@@ -146,7 +238,7 @@ func formatRange(low, high *float32, format string, unit string) string {
 // degreesToCardinal converts a compass angle in degrees to an 8-point cardinal label and normalized rotation.
 func degreesToCardinal(angle *float32) (string, int, bool) {
 	if angle == nil {
-		return "—", 0, false
+		return unavailableValue, 0, false
 	}
 	normalized := math.Mod(float64(*angle), 360.0)
 	if normalized < 0 {
@@ -218,7 +310,7 @@ func classifyAirQuality(pm25, pm10 *int32) (string, string) {
 // formatProbability formats a [0, 1] probability as a percentage string and integer.
 func formatProbability(prob *float32) (string, int) {
 	if prob == nil {
-		return "—", 0
+		return unavailableValue, 0
 	}
 	pct := max(0, min(100, int(math.Round(float64(*prob)*100.0))))
 	return fmt.Sprintf("%d%%", pct), pct
@@ -251,7 +343,7 @@ func pbReadingToView(reading *protodatabasev1.Reading) ReadingView {
 		return ReadingView{}
 	}
 
-	formattedTime := "—"
+	formattedTime := unavailableValue
 	var timestampISO string
 	if reading.Timestamp != nil && !reading.Timestamp.AsTime().IsZero() {
 		utcTime := reading.Timestamp.AsTime().UTC()
@@ -270,6 +362,8 @@ func pbReadingToView(reading *protodatabasev1.Reading) ReadingView {
 	if reading.Humidity != nil {
 		humidityPct = math.Max(0, math.Min(100, float64(*reading.Humidity)))
 	}
+	feelsLike := apparentTemperatureC(reading.Temperature, reading.Humidity, reading.WindSpeed)
+	dewPoint := dewPointC(reading.Temperature, reading.Humidity)
 
 	return ReadingView{
 		TimestampISO:   timestampISO,
@@ -277,15 +371,21 @@ func pbReadingToView(reading *protodatabasev1.Reading) ReadingView {
 		ConditionIcon:  condIcon,
 		ConditionLabel: condLabel,
 
-		Temperature: formatFloat(reading.Temperature, "%.1f", "°C"),
-		Humidity:    formatFloat(reading.Humidity, "%.1f", "%"),
-		Pressure:    formatFloat(reading.Pressure, "%.1f", "hPa"),
+		Temperature:    formatFloat(reading.Temperature, "%.1f", "°C"),
+		Humidity:       formatFloat(reading.Humidity, "%.1f", "%"),
+		Pressure:       formatFloat(reading.Pressure, "%.1f", "hPa"),
+		HasTemperature: reading.Temperature != nil,
+		HasHumidity:    reading.Humidity != nil,
+		HasPressure:    reading.Pressure != nil,
 
-		FeelsLike:   apparentTemperatureC(reading.Temperature, reading.Humidity, reading.WindSpeed),
-		DewPoint:    dewPointC(reading.Temperature, reading.Humidity),
-		HumidityPct: humidityPct,
+		FeelsLike:    feelsLike,
+		DewPoint:     dewPoint,
+		HasFeelsLike: feelsLike != unavailableValue,
+		HasDewPoint:  dewPoint != unavailableValue,
+		HumidityPct:  humidityPct,
 
 		WindSpeed:       formatWindSpeedKmH(reading.WindSpeed),
+		HasWindSpeed:    reading.WindSpeed != nil,
 		WindCardinal:    windCardinal,
 		WindRotationDeg: windRot,
 		HasWindAngle:    hasWind,
@@ -293,12 +393,18 @@ func pbReadingToView(reading *protodatabasev1.Reading) ReadingView {
 		PM1_0:           formatInt(reading.Pm1, "µg/m³"),
 		PM2_5:           formatInt(reading.Pm25, "µg/m³"),
 		PM10_0:          formatInt(reading.Pm10, "µg/m³"),
+		HasPM1_0:        reading.Pm1 != nil,
+		HasPM2_5:        reading.Pm25 != nil,
+		HasPM10_0:       reading.Pm10 != nil,
 		AirQualityLabel: aqLabel,
 		AirQualityLevel: aqLevel,
 
-		Rain1h:   formatFloat(reading.Rain1H, "%.1f", "mm"),
-		Rain24h:  formatFloat(reading.Rain24H, "%.1f", "mm"),
-		RainRate: formatFloat(reading.RainRate, "%.1f", "mm/h"),
+		Rain1h:      formatFloat(reading.Rain1H, "%.1f", "mm"),
+		Rain24h:     formatFloat(reading.Rain24H, "%.1f", "mm"),
+		RainRate:    formatFloat(reading.RainRate, "%.1f", "mm/h"),
+		HasRain1h:   reading.Rain1H != nil,
+		HasRain24h:  reading.Rain24H != nil,
+		HasRainRate: reading.RainRate != nil,
 	}
 }
 

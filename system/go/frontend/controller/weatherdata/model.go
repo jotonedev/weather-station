@@ -14,17 +14,23 @@ type ReadingView struct {
 	ConditionLabel string
 
 	// Climate
-	Temperature string
-	Humidity    string
-	Pressure    string
+	Temperature    string
+	Humidity       string
+	Pressure       string
+	HasTemperature bool
+	HasHumidity    bool
+	HasPressure    bool
 
 	// Derived comfort values
-	FeelsLike   string
-	DewPoint    string
-	HumidityPct float64
+	FeelsLike    string
+	DewPoint     string
+	HasFeelsLike bool
+	HasDewPoint  bool
+	HumidityPct  float64
 
 	// Wind
 	WindSpeed       string
+	HasWindSpeed    bool
 	WindCardinal    string
 	WindRotationDeg int
 	HasWindAngle    bool
@@ -33,13 +39,53 @@ type ReadingView struct {
 	PM1_0           string
 	PM2_5           string
 	PM10_0          string
+	HasPM1_0        bool
+	HasPM2_5        bool
+	HasPM10_0       bool
 	AirQualityLabel string
 	AirQualityLevel string
 
 	// Rain
-	Rain1h   string
-	Rain24h  string
-	RainRate string
+	Rain1h      string
+	Rain24h     string
+	RainRate    string
+	HasRain1h   bool
+	HasRain24h  bool
+	HasRainRate bool
+}
+
+// TrendPointView represents a single hourly point on a 24-hour trend chart.
+type TrendPointView struct {
+	X         string
+	Y         string
+	TimeISO   string
+	TimeLabel string
+	Value     string
+}
+
+// TrendChartView holds SVG geometry, axis labels, and summary values for a 24-hour trend chart.
+type TrendChartView struct {
+	Points      string
+	AreaPoints  string
+	MinLabel    string
+	MidLabel    string
+	MaxLabel    string
+	LatestLabel string
+	AxisMin     string
+	AxisMid     string
+	AxisMax     string
+	StartISO    string
+	StartLabel  string
+	MidISO      string
+	MidTimeLbl  string
+	EndISO      string
+	EndLabel    string
+	LastX       string
+	LastY       string
+	TrendBadge  string
+	TrendClass  string
+	HasTrend    bool
+	DataPoints  []TrendPointView
 }
 
 // ForecastItemView represents a single horizon forecast prediction for display.
@@ -101,17 +147,19 @@ type DashboardData struct {
 	// Hero background variant combining condition and time of day.
 	HeroBackdrop string
 
-	// 24-hour trends and 3-hour pressure trend from ReadingAggregateService.
+	// 24-hour trends and 3-hour trend badges from ReadingAggregateService.
 	TempSparkPoints     string
 	TempSparkMin        string
 	TempSparkMax        string
 	TempSparkLatest     string
 	HasTempSpark        bool
+	TempChart           *TrendChartView
 	PressureSparkPoints string
 	PressureSparkMin    string
 	PressureSparkMax    string
 	PressureSparkLatest string
 	HasPressureSpark    bool
+	PressureChart       *TrendChartView
 	PressureTrend       string
 	PressureTrendClass  string
 	HasPressureTrend    bool

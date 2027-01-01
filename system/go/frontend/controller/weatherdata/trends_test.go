@@ -127,3 +127,36 @@ func TestPressureTrend(t *testing.T) {
 		t.Fatalf("empty buckets should produce no trend, got %q %q", label, delta)
 	}
 }
+
+func TestBuildTrendChart(t *testing.T) {
+	now := time.Date(2027, 1, 1, 17, 0, 0, 0, time.UTC)
+	samples := []trendSample{
+		{t: now.Add(-3 * time.Hour), value: 7.0},
+		{t: now.Add(-2 * time.Hour), value: 6.0},
+		{t: now.Add(-1 * time.Hour), value: 5.0},
+	}
+
+	chart := buildTrendChart(samples, "°C", "%.1f°", now, temperatureRiseThreshold)
+	if chart == nil {
+		t.Fatal("expected non-nil chart")
+	}
+	if chart.MinLabel != "5.0 °C" || chart.MaxLabel != "7.0 °C" || chart.LatestLabel != "5.0 °C" {
+		t.Fatalf("summary labels = %q %q %q", chart.MinLabel, chart.MaxLabel, chart.LatestLabel)
+	}
+	if chart.AxisMin != "5.0°" || chart.AxisMid != "6.0°" || chart.AxisMax != "7.0°" {
+		t.Fatalf("axis labels = %q %q %q", chart.AxisMin, chart.AxisMid, chart.AxisMax)
+	}
+	if chart.StartLabel != "14:00 UTC" || chart.EndLabel != "16:00 UTC" {
+		t.Fatalf("time labels = %q .. %q", chart.StartLabel, chart.EndLabel)
+	}
+	if !chart.HasTrend || chart.TrendClass != "falling" || chart.TrendBadge != "▼ Falling · -2.0 °C / 2h" {
+		t.Fatalf("trend = (%v, %q, %q)", chart.HasTrend, chart.TrendClass, chart.TrendBadge)
+	}
+	if len(chart.DataPoints) != 3 {
+		t.Fatalf("DataPoints len = %d, want 3", len(chart.DataPoints))
+	}
+
+	if buildTrendChart(samples[:1], "°C", "%.1f°", now, temperatureRiseThreshold) != nil {
+		t.Fatal("single-sample chart should be nil")
+	}
+}

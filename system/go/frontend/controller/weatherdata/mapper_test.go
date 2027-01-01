@@ -140,7 +140,7 @@ func TestLatestPMIgnoresStaleSamples(t *testing.T) {
 		{NodeId: "station-1", Timestamp: pb.Time(now.Add(-2 * time.Minute))},
 	}
 
-	view := pbLatestPM(now, readings)
+	view := pbLatestPM(now, readings, defaultReadingMaxAge)
 	if view == nil {
 		t.Fatal("expected a recent PM sample")
 	}
@@ -148,16 +148,84 @@ func TestLatestPMIgnoresStaleSamples(t *testing.T) {
 		t.Fatalf("PM2_5 = %q, want 7 µg/m³", view.PM2_5)
 	}
 
-	recentView := pbLatestPM(now, readings[2:])
+	recentView := pbLatestPM(now, readings[2:], defaultReadingMaxAge)
 	if recentView == nil || recentView.PM2_5 != "8 µg/m³" {
 		t.Fatalf("recentView = %+v, want PM2_5 8 µg/m³", recentView)
 	}
 
-	if pbLatestPM(now, readings[:1]) != nil {
+	if pbLatestPM(now, readings[:1], defaultReadingMaxAge) != nil {
 		t.Fatal("stale PM sample should be ignored")
 	}
-	if pbLatestPM(now, nil) != nil {
+	if pbLatestPM(now, nil, defaultReadingMaxAge) != nil {
 		t.Fatal("nil readings should produce no PM view")
+	}
+}
+
+func TestMergeLatestReadingsPerFieldFallback(t *testing.T) {
+	now := time.Date(2027, 1, 1, 17, 0, 0, 0, time.UTC)
+	f32 := func(v float32) *float32 { return &v }
+	i32 := func(v int32) *int32 { return &v }
+	degraded := protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED
+
+	readings := []*protodatabasev1.Reading{
+		{
+			NodeId:    "weather-mast",
+			Timestamp: pb.Time(now.Add(-2 * time.Minute)),
+			Status:    &degraded,
+			WindAngle: f32(183),
+			Rain1H:    f32(0),
+		},
+		{
+			NodeId:      "weather-mast",
+			Timestamp:   pb.Time(now.Add(-25 * time.Minute)),
+			Temperature: f32(5.3),
+			Humidity:    f32(98.0),
+			Pressure:    f32(991.9),
+		},
+		{
+			NodeId:    "weather-mast",
+			Timestamp: pb.Time(now.Add(-50 * time.Minute)),
+			WindSpeed: f32(1.5),
+			Pm25:      i32(10),
+		},
+		{
+			NodeId:      "weather-mast",
+			Timestamp:   pb.Time(now.Add(-90 * time.Minute)),
+			Temperature: f32(9.9),
+			RainRate:    f32(2.4),
+		},
+	}
+
+	merged := mergeLatestReadings(now, readings, time.Hour)
+	if merged == nil {
+		t.Fatal("expected non-nil merged reading")
+	}
+	if merged.GetStatus() != degraded {
+		t.Fatalf("status = %v, want degraded from readings[0]", merged.GetStatus())
+	}
+	if merged.Temperature == nil || *merged.Temperature != 5.3 {
+		t.Fatalf("Temperature = %v, want 5.3 from 25m-old reading", merged.Temperature)
+	}
+	if merged.WindSpeed == nil || *merged.WindSpeed != 1.5 {
+		t.Fatalf("WindSpeed = %v, want 1.5 from 50m-old reading", merged.WindSpeed)
+	}
+	if merged.WindAngle == nil || *merged.WindAngle != 183 {
+		t.Fatalf("WindAngle = %v, want 183 from newest reading", merged.WindAngle)
+	}
+	if merged.RainRate != nil {
+		t.Fatalf("RainRate = %v, want nil because 90m-old reading exceeds 1h maxAge", *merged.RainRate)
+	}
+	if merged.Pm25 == nil || *merged.Pm25 != 10 {
+		t.Fatalf("Pm25 = %v, want 10 from 50m-old reading", merged.Pm25)
+	}
+
+	// Shorter maxAge (30m) should exclude the 50m-old WindSpeed and Pm25.
+	shortMerged := mergeLatestReadings(now, readings, 30*time.Minute)
+	if shortMerged.Temperature == nil || *shortMerged.Temperature != 5.3 {
+		t.Fatalf("shortMerged.Temperature = %v, want 5.3", shortMerged.Temperature)
+	}
+	if shortMerged.WindSpeed != nil {
+		t.Fatalf("shortMerged.WindSpeed = %v, want nil outside 30m window", *shortMerged.WindSpeed)
 	}
 }
 
@@ -196,8 +264,8 @@ func TestApparentTemperature(t *testing.T) {
 	if got := apparentTemperatureC(temp, humidity, wind); got != "24.8 °C" {
 		t.Fatalf("apparentTemperatureC() = %q, want 24.8 °C", got)
 	}
-	if got := apparentTemperatureC(nil, humidity, wind); got != "—" {
-		t.Fatalf("missing temperature should read as a dash, got %q", got)
+	if got := apparentTemperatureC(nil, humidity, wind); got != unavailableValue {
+		t.Fatalf("missing temperature should read as %q, got %q", unavailableValue, got)
 	}
 }
 
@@ -209,16 +277,16 @@ func TestDewPoint(t *testing.T) {
 	if got := dewPointC(temp, humidity); got != "12.0 °C" {
 		t.Fatalf("dewPointC() = %q, want 12.0 °C", got)
 	}
-	if got := dewPointC(nil, humidity); got != "—" {
-		t.Fatalf("missing temperature should read as a dash, got %q", got)
+	if got := dewPointC(nil, humidity); got != unavailableValue {
+		t.Fatalf("missing temperature should read as %q, got %q", unavailableValue, got)
 	}
 	// Non-positive humidity makes the logarithm undefined, so the dew point
-	// must stay a dash instead of rendering NaN.
-	if got := dewPointC(temp, f32(0)); got != "—" {
-		t.Fatalf("zero humidity should read as a dash, got %q", got)
+	// must stay unavailable instead of rendering NaN.
+	if got := dewPointC(temp, f32(0)); got != unavailableValue {
+		t.Fatalf("zero humidity should read as %q, got %q", unavailableValue, got)
 	}
-	if got := dewPointC(temp, f32(-5)); got != "—" {
-		t.Fatalf("negative humidity should read as a dash, got %q", got)
+	if got := dewPointC(temp, f32(-5)); got != unavailableValue {
+		t.Fatalf("negative humidity should read as %q, got %q", unavailableValue, got)
 	}
 }
 
@@ -232,7 +300,7 @@ func TestDegreesToCardinal(t *testing.T) {
 		wantRotDeg int
 		wantHas    bool
 	}{
-		{"no angle", nil, "—", 0, false},
+		{"no angle", nil, unavailableValue, 0, false},
 		{"north", f32(0), "N", 0, true},
 		{"south", f32(180), "S", 180, true},
 		{"west after wrap", f32(-90), "W", 270, true},

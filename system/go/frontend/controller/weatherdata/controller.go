@@ -3,6 +3,7 @@ package weatherdata
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/url"
 	"os"
@@ -28,6 +29,7 @@ type Controller struct {
 	log           *zap.Logger
 	db            *database.Gateway
 	defaultNodeID string
+	readingMaxAge time.Duration
 }
 
 // ControllerParams defines dependencies for Controller.
@@ -40,10 +42,19 @@ type ControllerParams struct {
 
 // New creates a new weatherdata Controller instance.
 func New(params ControllerParams) (*Controller, error) {
+	maxAge := defaultReadingMaxAge
+	if raw := strings.TrimSpace(os.Getenv("READING_MAX_AGE")); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil || parsed <= 0 {
+			return nil, fmt.Errorf("invalid READING_MAX_AGE %q: must be a positive Go duration (e.g. 1h, 30m)", raw)
+		}
+		maxAge = parsed
+	}
 	return &Controller{
 		log:           params.Logger,
 		db:            params.Database,
 		defaultNodeID: strings.TrimSpace(os.Getenv("DEFAULT_NODE_ID")),
+		readingMaxAge: maxAge,
 	}, nil
 }
 
@@ -116,8 +127,9 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 		return nil
 	})
 	if hasRequestedNode {
+		limit := readingsLimitForMaxAge(c.readingMaxAge)
 		group.Go(func() error {
-			readings, readingsErr = c.db.GetLatestReadings(ctx, selectedNodeID, latestReadingsLimit)
+			readings, readingsErr = c.db.GetLatestReadings(ctx, selectedNodeID, limit)
 			return nil
 		})
 		group.Go(func() error {
@@ -199,9 +211,10 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 	data.RetryURL = buildRetryURL(selectedNodeID)
 
 	if !hasRequestedNode {
+		limit := readingsLimitForMaxAge(c.readingMaxAge)
 		group = new(errgroup.Group)
 		group.Go(func() error {
-			readings, readingsErr = c.db.GetLatestReadings(ctx, selectedNodeID, latestReadingsLimit)
+			readings, readingsErr = c.db.GetLatestReadings(ctx, selectedNodeID, limit)
 			return nil
 		})
 		group.Go(func() error {
@@ -223,10 +236,11 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 			"Unable to load the latest readings for this station.",
 		)
 	} else if len(readings) > 0 {
-		latest := pbReadingToView(readings[0])
+		merged := mergeLatestReadings(now, readings, c.readingMaxAge)
+		latest := pbReadingToView(merged)
 		latest.StatusLabel, latest.StatusClass = classifyStationStatus(readingTime(readings[0]), now, readings[0].GetStatus())
 		data.LatestReading = &latest
-		data.LatestPM = pbLatestPM(now, readings)
+		data.LatestPM = pbLatestPM(now, readings, c.readingMaxAge)
 
 		if hasCoordinates {
 			readingTs := readingTime(readings[0])
@@ -323,20 +337,33 @@ func (c *Controller) GetDashboardData(ctx context.Context, requestedNodeID strin
 			return aggregateBucketStart(ordered[i]).Before(aggregateBucketStart(ordered[j]))
 		})
 
-		tempSeries := make([]float64, 0, len(ordered))
-		pressureSeries := make([]float64, 0, len(ordered))
+		tempSamples := make([]trendSample, 0, len(ordered))
+		pressureSamples := make([]trendSample, 0, len(ordered))
 		for _, aggregate := range ordered {
+			ts := aggregateBucketStart(aggregate)
 			if aggregate.AvgTemperatureC != nil {
-				tempSeries = append(tempSeries, float64(*aggregate.AvgTemperatureC))
+				tempSamples = append(tempSamples, trendSample{t: ts, value: float64(*aggregate.AvgTemperatureC)})
 			}
 			if aggregate.AvgPressureHpa != nil {
-				pressureSeries = append(pressureSeries, float64(*aggregate.AvgPressureHpa))
+				pressureSamples = append(pressureSamples, trendSample{t: ts, value: float64(*aggregate.AvgPressureHpa)})
 			}
 		}
-		data.TempSparkPoints, data.TempSparkMin, data.TempSparkMax, data.TempSparkLatest = buildSpark(tempSeries, "°C")
-		data.HasTempSpark = data.TempSparkPoints != ""
-		data.PressureSparkPoints, data.PressureSparkMin, data.PressureSparkMax, data.PressureSparkLatest = buildSpark(pressureSeries, "hPa")
-		data.HasPressureSpark = data.PressureSparkPoints != ""
+		if chart := buildTrendChart(tempSamples, "°C", "%.1f°", now, temperatureRiseThreshold); chart != nil {
+			data.TempChart = chart
+			data.TempSparkPoints = chart.Points
+			data.TempSparkMin = chart.MinLabel
+			data.TempSparkMax = chart.MaxLabel
+			data.TempSparkLatest = chart.LatestLabel
+			data.HasTempSpark = true
+		}
+		if chart := buildTrendChart(pressureSamples, "hPa", "%.0f", now, pressureRiseThreshold); chart != nil {
+			data.PressureChart = chart
+			data.PressureSparkPoints = chart.Points
+			data.PressureSparkMin = chart.MinLabel
+			data.PressureSparkMax = chart.MaxLabel
+			data.PressureSparkLatest = chart.LatestLabel
+			data.HasPressureSpark = true
+		}
 		if data.TodayHigh == "" || data.TodayLow == "" {
 			aggHigh, aggLow := aggregateTemperatureBounds(ordered)
 			if data.TodayHigh == "" {
