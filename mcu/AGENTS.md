@@ -61,6 +61,10 @@ This file extends the root `AGENTS.md` with rules specific to `mcu/`.
 - Saturate narrow retry counters to prevent wraparound during extended outages
 - Never call `Preferences`, I2C, mutexes, `delay`, or `Serial` inside `CriticalSection`, and keep instrument logic pure
 - Keep FreeRTOS tasks and `loop()` non-blocking so task heartbeats reset the watchdog within `WATCHDOG_TIMEOUT_MS`
+- Pair preemptive sensor polling with a starvation bound below `WATCHDOG_TIMEOUT_MS` so lower-priority tasks never miss heartbeats
+- Refresh `millis()` after blocking I2C or SPI calls before advancing scheduler deadlines
+- Drive bus recovery from fresh poll results or force immediate diagnostic retries after invalid status reads
+- Keep `uint32_t` threshold comparisons unsigned after signed wraparound subtraction and test future, zero, and high-bit boundaries
 - Keep `I2C_CLOCK_HZ` at 100 kHz in `src/control-node/constants.h` for signal integrity over 1 m cables
 - Keep active anemometer polling in `SensorPollTask` at 10 ms and slow polling only during sustained standstill
 - Keep `loop()` idle pacing on Core 1 so Core 0 `SensorPollTask` runs unaffected
