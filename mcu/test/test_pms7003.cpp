@@ -611,3 +611,32 @@ TEST(PmsDutyCycleTest, MultiFrameMedianRejectsSpikeAndFinalizesPartialOnTimeout)
     EXPECT_EQ(dc.latestFrame().pm2_5_ae, 13u);
     EXPECT_EQ(dc.latestFrame().pm10_0_ae, 22u);
 }
+
+TEST(PmsDutyCycleTest, StartsSleepingWhenDeferredAndWakesAfterSampleInterval) {
+    pms7003::PmsDutyCycle dc(singleFrameConfig());
+    dc.updateHumidity(50.0f, true);
+    dc.begin(1000u, true);
+
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(1000u), 0u);
+
+    // First poll issues sleep command so an already-spinning fan powers down immediately.
+    pms7003::PmsActions actions = dc.poll(1000u, nullptr, 0u);
+    EXPECT_TRUE(actions.sendSleep);
+    EXPECT_TRUE(actions.flushRx);
+    EXPECT_FALSE(actions.sendWakeUp);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+
+    // Remains sleeping for the full sampleIntervalMs (30 min) despite dry humidity.
+    EXPECT_EQ(dc.nextEventDelayMs(1000u), 1800000u);
+    actions = dc.poll(1800999u, nullptr, 0u);
+    EXPECT_FALSE(actions.sendWakeUp);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::Sleeping);
+    EXPECT_EQ(dc.nextEventDelayMs(1800999u), 1u);
+
+    // Wakes normally once sampleIntervalMs elapses.
+    actions = dc.poll(1801000u, nullptr, 0u);
+    EXPECT_TRUE(actions.sendWakeUp);
+    EXPECT_TRUE(actions.flushRx);
+    EXPECT_EQ(dc.state(), pms7003::PmsState::WarmingUp);
+}

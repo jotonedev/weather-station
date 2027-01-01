@@ -28,7 +28,7 @@ uint16_t medianField(const PmsFrame* frames, uint8_t count, FieldPtr field) {
 
 } // namespace
 
-void PmsDutyCycle::begin(uint32_t nowMs) {
+void PmsDutyCycle::begin(uint32_t nowMs, bool startSleeping) {
     parser_.reset();
     cycleStartMs_ = nowMs;
     stateStartMs_ = nowMs;
@@ -40,9 +40,9 @@ void PmsDutyCycle::begin(uint32_t nowMs) {
     pendingReport_ = false;
     timedOut_ = false;
     consecutiveTimeouts_ = 0;
-    if (humidityInhibited_) {
+    if (humidityInhibited_ || startSleeping) {
         state_ = PmsState::Sleeping;
-        hasWokenOnce_ = false;
+        hasWokenOnce_ = startSleeping;
         pendingSleepCmd_ = true;
     } else {
         state_ = PmsState::WarmingUp;

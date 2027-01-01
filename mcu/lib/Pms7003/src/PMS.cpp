@@ -98,9 +98,9 @@ uint32_t PMS::ackCount() const { return _parser.ackCount(); }
 Pms7003Driver::Pms7003Driver(Stream& stream, const pms7003::PmsConfig& config)
   : _stream(stream), _dutyCycle(config) {}
 
-void Pms7003Driver::begin(uint32_t nowMs)
+void Pms7003Driver::begin(uint32_t nowMs, bool startSleeping)
 {
-  _dutyCycle.begin(nowMs);
+  _dutyCycle.begin(nowMs, startSleeping);
 }
 
 void Pms7003Driver::updateHumidity(float humidityPct, bool valid)

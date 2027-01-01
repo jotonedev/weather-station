@@ -144,7 +144,7 @@ class PmsDutyCycle {
 
     explicit PmsDutyCycle(const PmsConfig& config = PmsConfig{}) : config_(config) {}
 
-    void begin(uint32_t nowMs);
+    void begin(uint32_t nowMs, bool startSleeping = false);
     void updateHumidity(float humidityPct, bool valid);
     bool humidityInhibited() const;
     PmsActions poll(uint32_t nowMs, const uint8_t* rxBytes, size_t rxLen);

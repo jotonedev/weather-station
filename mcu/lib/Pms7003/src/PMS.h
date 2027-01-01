@@ -54,7 +54,7 @@ class Pms7003Driver
 public:
   explicit Pms7003Driver(Stream& stream, const pms7003::PmsConfig& config = pms7003::PmsConfig{});
 
-  void begin(uint32_t nowMs);
+  void begin(uint32_t nowMs, bool startSleeping = false);
   void updateHumidity(float humidityPct, bool valid);
   bool humidityInhibited() const;
   pms7003::PmsActions poll(uint32_t nowMs);

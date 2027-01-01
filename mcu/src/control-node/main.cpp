@@ -2,6 +2,7 @@
 #include <Wire.h>
 #include <algorithm>
 #include <driver/gpio.h>
+#include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -149,7 +150,17 @@ void setup() {
     aht20::Aht20Reading initialAht;
     const bool initialAhtOk = aht.isOk() && aht.read(initialAht);
     pms.updateHumidity(initialAhtOk ? initialAht.humidityPct : 0.0f, initialAhtOk);
-    pms.begin(millis());
+#if CALIBRATION_MODE
+    pms.begin(millis(), false);
+#else
+    // Defer initial PMS warmup after watchdog or crash-loop reboots to avoid draining the battery.
+    const uint8_t resetReason = nodeWatchdog().lastResetReason();
+    const bool wdtReset = (resetReason == static_cast<uint8_t>(ESP_RST_TASK_WDT)) ||
+                          (resetReason == static_cast<uint8_t>(ESP_RST_INT_WDT)) ||
+                          (resetReason == static_cast<uint8_t>(ESP_RST_WDT));
+    const bool deferPmsWake = wdtReset || (nodeWatchdog().bootCount() >= 2uL);
+    pms.begin(millis(), deferPmsWake);
+#endif
     bmpSensor.begin(BMP085_ULTRAHIGHRES, &Wire, wireMutex);
 
     anemometer.setBusMutex(wireMutex);
