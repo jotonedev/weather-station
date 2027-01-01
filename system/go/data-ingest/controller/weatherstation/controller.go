@@ -26,6 +26,7 @@ type Controller struct {
 	log                *zap.Logger
 	db                 *database.Gateway
 	telemetry          *TelemetryStore
+	tempGuard          *temperatureGuard
 	publisher          ReadingPublisher
 	windAngleOffsetDeg float64
 }
@@ -47,6 +48,7 @@ func New(params ControllerParams) (*Controller, error) {
 		log:                params.Logger,
 		db:                 params.Database,
 		telemetry:          params.Telemetry,
+		tempGuard:          newTemperatureGuard(),
 		publisher:          params.Publisher,
 		windAngleOffsetDeg: params.Config.WindAngleOffsetDeg,
 	}, nil
@@ -65,8 +67,14 @@ func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 	}
 	reading.WindAngle = applyWindAngleOffset(reading.WindAngle, c.windAngleOffsetDeg)
 
+	batch := []Reading{reading}
+	plan := c.tempGuard.evaluate(batch)
+	spiked := c.stripTemperatureSpikes(batch, plan)
+	reading = batch[0]
+
 	if c.db.MaintenanceMode() {
 		c.logMaintenanceReading(reading, 0, 1)
+		c.tempGuard.commit(plan)
 		if c.telemetry != nil {
 			c.telemetry.Update(readingToTelemetry(reading))
 		}
@@ -74,9 +82,14 @@ func (c *Controller) StoreReading(ctx context.Context, reading Reading) error {
 	}
 
 	pbReading := readingToPB(reading)
+	if spiked[0] {
+		degraded := protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED
+		pbReading.Status = &degraded
+	}
 	if err := c.db.StoreReading(ctx, pbReading); err != nil {
 		return fmt.Errorf("store reading for node %q: %w", reading.NodeID, err)
 	}
+	c.tempGuard.commit(plan)
 	if c.telemetry != nil {
 		c.telemetry.Update(readingToTelemetry(reading))
 	}
@@ -93,7 +106,6 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 		return nil
 	}
 
-	pbReadings := make([]*protodatabasev1.Reading, 0, len(readings))
 	now := time.Now().UTC()
 	for index := range readings {
 		if readings[index].NodeID == "" {
@@ -106,13 +118,16 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 			readings[index].Timestamp = now
 		}
 		readings[index].WindAngle = applyWindAngleOffset(readings[index].WindAngle, c.windAngleOffsetDeg)
-		pbReadings = append(pbReadings, readingToPB(readings[index]))
 	}
+
+	plan := c.tempGuard.evaluate(readings)
+	spiked := c.stripTemperatureSpikes(readings, plan)
 
 	if c.db.MaintenanceMode() {
 		for index, reading := range readings {
 			c.logMaintenanceReading(reading, index, len(readings))
 		}
+		c.tempGuard.commit(plan)
 		if c.telemetry != nil {
 			for _, reading := range readings {
 				c.telemetry.Update(readingToTelemetry(reading))
@@ -121,9 +136,20 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 		return nil
 	}
 
+	pbReadings := make([]*protodatabasev1.Reading, 0, len(readings))
+	for index, reading := range readings {
+		pbReading := readingToPB(reading)
+		if spiked[index] {
+			degraded := protodatabasev1.ReadingStatus_READING_STATUS_DEGRADED
+			pbReading.Status = &degraded
+		}
+		pbReadings = append(pbReadings, pbReading)
+	}
+
 	if err := c.db.StoreReadings(ctx, pbReadings); err != nil {
 		return fmt.Errorf("store readings batch: %w", err)
 	}
+	c.tempGuard.commit(plan)
 	if c.telemetry != nil {
 		for _, reading := range readings {
 			c.telemetry.Update(readingToTelemetry(reading))
@@ -138,6 +164,26 @@ func (c *Controller) StoreReadings(ctx context.Context, readings []Reading) erro
 	}
 
 	return nil
+}
+
+func (c *Controller) stripTemperatureSpikes(readings []Reading, plan tempGuardPlan) map[int]bool {
+	if len(plan.spikes) == 0 {
+		return nil
+	}
+	spiked := make(map[int]bool, len(plan.spikes))
+	for _, spike := range plan.spikes {
+		readings[spike.Index].Temperature = nil
+		spiked[spike.Index] = true
+		c.log.Warn("Stripped temperature spike exceeding rate-of-change limit",
+			zap.String("node_id", readings[spike.Index].NodeID),
+			zap.Time("timestamp", readings[spike.Index].Timestamp),
+			zap.Float32("temperature_c", spike.Temperature),
+			zap.Float32("prev_temperature_c", spike.PrevTemp),
+			zap.Duration("elapsed", spike.Elapsed),
+			zap.Float64("max_delta_c", spike.AllowedDelta),
+		)
+	}
+	return spiked
 }
 
 func (c *Controller) logMaintenanceReading(reading Reading, index, batchSize int) {
@@ -156,10 +202,11 @@ func (c *Controller) logMaintenanceReading(reading Reading, index, batchSize int
 	c.log.Info("Maintenance mode reading", fields...)
 }
 
-// validateReading checks sensor fields against wide physical bounds so only
-// values a real station can never produce are rejected. Health fields are
-// diagnostic counters and pass through unchanged, so unusual or absent link
-// and boot values never drop a valid weather sample.
+// validateReading checks sensor fields against physical and operating bounds
+// so corrupted or impossible station values are rejected. Temperature is
+// bounded to [-20, 50] °C. Health fields are diagnostic counters and pass
+// through unchanged, so unusual or absent link and boot values never drop a
+// valid weather sample.
 func validateReading(reading *Reading) error {
 	floatFields := []struct {
 		name  string
@@ -167,7 +214,7 @@ func validateReading(reading *Reading) error {
 		min   float32
 		max   float32
 	}{
-		{"temperature", reading.Temperature, -100, 100},
+		{"temperature", reading.Temperature, -20, 50},
 		{"humidity", reading.Humidity, 0, 100},
 		{"pressure", reading.Pressure, 300, 1200},
 		{"wind_speed", reading.WindSpeed, 0, 150},

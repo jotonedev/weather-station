@@ -302,11 +302,57 @@ func TestControllerStoreReadingValidation(t *testing.T) {
 			expectedErr: errs.ErrReadingOutOfRange,
 		},
 		{
-			name: "rejects temperature above physical bounds",
+			name: "accepts temperature at lower bound",
 			reading: Reading{
-				NodeID:      "station-hot",
+				NodeID:      "station-cold-ok",
 				Timestamp:   testTime,
-				Temperature: float32Value(500),
+				Temperature: float32Value(-20.0),
+			},
+			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
+				if got.Temperature == nil || *got.Temperature != -20.0 {
+					t.Fatalf("stored Temperature = %v, want -20.0", got.Temperature)
+				}
+			},
+		},
+		{
+			name: "rejects temperature below lower bound",
+			reading: Reading{
+				NodeID:      "station-too-cold",
+				Timestamp:   testTime,
+				Temperature: float32Value(-20.1),
+			},
+			wantErr:     true,
+			expectedErr: errs.ErrReadingOutOfRange,
+		},
+		{
+			name: "accepts temperature at upper bound",
+			reading: Reading{
+				NodeID:      "station-hot-ok",
+				Timestamp:   testTime,
+				Temperature: float32Value(50.0),
+			},
+			checkPB: func(t *testing.T, got *protodatabasev1.Reading) {
+				if got.Temperature == nil || *got.Temperature != 50.0 {
+					t.Fatalf("stored Temperature = %v, want 50.0", got.Temperature)
+				}
+			},
+		},
+		{
+			name: "rejects temperature above upper bound",
+			reading: Reading{
+				NodeID:      "station-too-hot",
+				Timestamp:   testTime,
+				Temperature: float32Value(50.1),
+			},
+			wantErr:     true,
+			expectedErr: errs.ErrReadingOutOfRange,
+		},
+		{
+			name: "rejects 62.5 temperature regression case",
+			reading: Reading{
+				NodeID:      "station-hot-spike",
+				Timestamp:   testTime,
+				Temperature: float32Value(62.5),
 			},
 			wantErr:     true,
 			expectedErr: errs.ErrReadingOutOfRange,
