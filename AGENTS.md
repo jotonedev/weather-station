@@ -45,6 +45,7 @@
 ## Python inference server
 
 - Located in `system/python/inference-server` and managed with `uv`
+- On Windows hosts run `uv` commands in WSL when PyTorch wheels are unavailable natively
 - Verify changes with `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check`, and `uv run pytest`
 
 ## MCU firmware
@@ -52,7 +53,7 @@
 - Located in `mcu/` and built with PlatformIO, with detailed subsystem rules in `mcu/AGENTS.md`
 - Follow `mcu/.clang-format` for all C++ changes (4-space indent, 100-column limit, braces on every `if` and loop, no single-line `if`)
 - Do not reformat vendored third-party files listed in `mcu/AGENTS.md`
-- On Windows hosts lacking C++ linters, run `pio test -e native`, `clang-format`, and `clang-tidy` in WSL using `clang`
+- On Windows hosts run `pio` from `$HOME/.platformio/penv/bin`, `clang-format`, and `clang-tidy` in WSL
 
 ## Protobuf contracts
 
@@ -67,6 +68,7 @@
 - Prefix subjects with `[<system>]`, using `[go,<service_name>]` for Go services and names such as `python`, `mcu`, or `workflow` elsewhere
 - Add a body only when the reason for the change is not clear from the subject
 - Run the relevant tests and linters before committing
+- Pass `--no-gpg-sign` when committing from non-interactive agent shells where GPG pinentry times out
 - Do not amend, rebase, or force push unless the user asks
 
 ## Pull requests

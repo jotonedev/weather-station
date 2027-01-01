@@ -32,6 +32,9 @@ Use this skill to review changes under `mcu/` and `.github/workflows/mcu.yml`.
 - Flag multi-call spinlock reads followed by `resetStats()` (TOCTOU windows) and recommend a single atomic `snapshotAndReset()` method.
 - Flag zero-value sentinels for `millis()`, `micros()`, or sequence numbers instead of an explicit `bool` flag.
 - Check narrow counters such as `uint8_t` retry indices and `uint16_t` sequence deltas for silent wraparound or boundary bugs (`0`, `0x7FFF`, `0x8000`, `0xFFFF`).
+- Verify cooperative sensor pollers enforce a starvation bound (`isOverdueBy`) below `WATCHDOG_TIMEOUT_MS` with a `static_assert` guard.
+- Check that bus-recovery gates use fresh poll results or force immediate diagnostic retries on invalid status reads instead of cached status.
+- Keep `uint32_t` threshold comparisons unsigned after signed wraparound subtraction rather than casting thresholds to `int32_t`.
 
 ## Radio, Persistence, and Configuration Checklist
 
@@ -45,6 +48,7 @@ Use this skill to review changes under `mcu/` and `.github/workflows/mcu.yml`.
 ## Style, Build, and Testing Checklist
 
 - Check `mcu/.clang-format` compliance, `#ifndef` include guards across headers, and `clang-tidy` rules such as `modernize-use-auto` on casts.
+- Document `NOLINT(misc-const-correctness)` when newer `clang-tidy` flags `T*` arguments passed by reference to `std::atomic<T*>::compare_exchange_strong`.
 - Flag node `main.cpp` files exceeding roughly 200 lines, duplicated radio initialization, and copy-pasted logic in assembly test sketches.
 - Verify `.github/workflows/mcu.yml` builds every firmware environment listed in `mcu/AGENTS.md`.
 - Check native unit tests in `mcu/test/test_<lib>.cpp` for real boundary coverage, unused includes, misnamed duplicate tests, and injected clocks or radios without real sleeps.

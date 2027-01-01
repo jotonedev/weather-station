@@ -75,6 +75,8 @@ Each row reports lock `name`, type (`CPU_FREQ_MAX`, `APB_FREQ_MAX`, `NO_LIGHT_SL
 - **Watchdog reset while sleeping**:
   - `control-node` (`CONFIG_ESP_TASK_WDT_TIMEOUT_S=10`): `sleepWithWatchdog()` (`mcu/src/control-node/boot_watchdog.cpp`) caps waits to `WATCHDOG_TIMEOUT_MS / 2` (`5 s`), and `SensorPollTask` is also subscribed to TWDT.
   - `base-station` (`CONFIG_ESP_TASK_WDT_TIMEOUT_S=30`): `waitForRadioWakeup()` (`mcu/src/base-station/power_management.cpp`) uses a `5000 ms` `ulTaskNotifyTake` slice, while Core 0 `NtpSync` and `OutboxSender` tasks slice delays via `delayWithHeartbeat(..., 5000uL)` and `FLUSH_IDLE_DELAY_MS` (`10000 ms`).
+- **PMS7003 stays `Sleeping` for 30 min after reboot**: Expected after `ESP_RST_TASK_WDT`/`ESP_RST_INT_WDT`/`ESP_RST_WDT` or `bootCount >= 2` (`pms.begin(millis(), deferPmsWake)` in `mcu/src/control-node/main.cpp`) to prevent battery/fan drain during crash loops.
+- **Poller starvation & I2C recovery**: `SensorPollTask` enforces `SENSOR_POLLER_MAX_OVERDUE_MS` (1 s) for `RainMeter`/`WindVane` and gates `recoverWireBus()`/`recoverRainBus()` behind `RecoveryGate` (`I2C_RECOVERY_FAIL_THRESHOLD`, `I2C_RECOVERY_COOLDOWN_MS`).
 - **Panic / Guru Meditation over UART0**: Capture the full `Backtrace: 0x...` line on UART0 with `esp32_exception_decoder` (native USB CDC drops characters across sleep and reset).
 
 ## 4. Cleanup Before Committing
